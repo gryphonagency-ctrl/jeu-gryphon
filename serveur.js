@@ -227,6 +227,7 @@ const protectedRoutes = new Set([
     '/peluches-mutantes.html',
     '/noyau-des-abysses.html',
     '/machine-cadeaux.html',
+    '/machine_cadeaux_atelier_d_horlogerie_royale.html',
     '/machina-cadeau-circulaire.html',
     '/machine-a-pinces.html',
     '/memoire-du-cirque.html',
@@ -336,6 +337,7 @@ store.grantGameAccessToExistingCreators('/live-foot-interactif-stadium.html');
 store.grantGameAccessToExistingCreators('/peluches-mutantes.html');
 store.grantGameAccessToExistingCreators('/noyau-des-abysses.html');
 store.grantGameAccessToExistingCreators('/machine-cadeaux.html');
+store.grantGameAccessToExistingCreators('/machine_cadeaux_atelier_d_horlogerie_royale.html');
 store.grantGameAccessToExistingCreators('/machina-cadeau-circulaire.html');
 store.grantGameAccessToExistingCreators('/machine-a-pinces.html');
 store.grantGameAccessToExistingCreators('/memoire-du-cirque.html');
@@ -438,6 +440,7 @@ const staticGameTitles = {
     '/peluches-mutantes.html': 'Le Jeu des Peluches Mutantes',
     '/noyau-des-abysses.html': 'Le Noyau des Abysses',
     '/machine-cadeaux.html': 'Machine à Cadeaux',
+    '/machine_cadeaux_atelier_d_horlogerie_royale.html': 'Atelier d’Horlogerie Royale',
     '/machina-cadeau-circulaire.html': 'Machina Cadeau circulaire',
     '/machine-a-pinces.html': 'Machine à Pinces',
     '/memoire-du-cirque.html': 'Mémoire du Cirque',
@@ -524,6 +527,7 @@ const gameRouteIds = new Map([
     ['/peluches-mutantes.html', '/peluches-mutantes.html'],
     ['/noyau-des-abysses.html', '/noyau-des-abysses.html'],
     ['/machine-cadeaux.html', '/machine-cadeaux.html'],
+    ['/machine_cadeaux_atelier_d_horlogerie_royale.html', '/machine_cadeaux_atelier_d_horlogerie_royale.html'],
     ['/machina-cadeau-circulaire.html', '/machina-cadeau-circulaire.html'],
     ['/machine-a-pinces.html', '/machine-a-pinces.html'],
     ['/memoire-du-cirque.html', '/memoire-du-cirque.html'],
@@ -3911,6 +3915,7 @@ const server = http.createServer((req, res) => {
         ['/peluches-mutantes.html', [plushGameFile, 'text/html; charset=utf-8']],
         ['/noyau-des-abysses.html', [path.join(__dirname, 'noyau-des-abysses.html'), 'text/html; charset=utf-8']],
         ['/machine-cadeaux.html', [path.join(__dirname, 'machine-cadeaux.html'), 'text/html; charset=utf-8']],
+        ['/machine_cadeaux_atelier_d_horlogerie_royale.html', [path.join(__dirname, 'machine_cadeaux_atelier_d_horlogerie_royale.html'), 'text/html; charset=utf-8']],
         ['/machina-cadeau-circulaire.html', [path.join(__dirname, 'machina-cadeau-circulaire.html'), 'text/html; charset=utf-8']],
         ['/machine-a-pinces.html', [path.join(__dirname, 'machine-a-pinces.html'), 'text/html; charset=utf-8']],
         ['/memoire-du-cirque.html', [path.join(__dirname, 'memoire-du-cirque.html'), 'text/html; charset=utf-8']],
