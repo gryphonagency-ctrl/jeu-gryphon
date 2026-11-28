@@ -758,8 +758,11 @@ function getPublicTikTokPlayer(player, owner) {
 function injectArcadeScripts(html, pathname, hasArcadeGameAccess = false) {
     if (pathname === '/coin-pusher-2000/views/index.html' || pathname === '/confidentialite.html') return html;
     const insertBeforeDocumentEnd = (content, script) => {
-        if (/<\/body>/i.test(content)) return content.replace(/<\/body>/i, `${script}</body>`);
-        if (/<\/html>/i.test(content)) return content.replace(/<\/html>/i, `${script}</html>`);
+        // Le premier </body> peut appartenir a un document embarque dans un script.
+        const bodyClose = content.toLowerCase().lastIndexOf('</body>');
+        if (bodyClose !== -1) return `${content.slice(0, bodyClose)}${script}${content.slice(bodyClose)}`;
+        const htmlClose = content.toLowerCase().lastIndexOf('</html>');
+        if (htmlClose !== -1) return `${content.slice(0, htmlClose)}${script}${content.slice(htmlClose)}`;
         return `${content}\n${script}`;
     };
     let content = html;
