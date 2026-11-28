@@ -368,7 +368,7 @@
 
             <!-- Ajouter une récompense -->
             <form id="rewardForm" class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-3 border-t border-neutral-800">
-                <input type="number" id="newRewardStars" placeholder="Étoiles" min="1" step="1" required class="bg-neutral-800 border border-neutral-700 rounded-xl px-3 py-2 text-xs text-white">
+                <input type="number" id="newRewardStars" placeholder="Étoiles (min. 5 000)" min="5000" step="1" required class="bg-neutral-800 border border-neutral-700 rounded-xl px-3 py-2 text-xs text-white">
                 <input type="number" id="newRewardThreshold" placeholder="Seuil de progression" min="1" step="1" required class="bg-neutral-800 border border-neutral-700 rounded-xl px-3 py-2 text-xs text-white">
                 <button type="submit" class="bg-amber-600 hover:bg-amber-500 text-white font-bold py-2 px-3 rounded-xl text-xs transition-all">Ajouter</button>
             </form>
@@ -1452,6 +1452,7 @@
         }
 
         // --- GESTION DES RÉCOMPENSES & CONFIGURATION ---
+        const MIN_CHEST_REWARD_STARS = 5000;
         const defaultRewards = [
             { id: 1, stars: 5000, coinThreshold: 10000 },
             { id: 2, stars: 10000, coinThreshold: 12000 },
@@ -1484,14 +1485,19 @@
                     new Set(parsedRewards.map(reward => reward.id)).size === parsedRewards.length;
 
                 if (!validRewards) throw new Error('Format de récompenses invalide.');
-                if (Array.isArray(parsed)) {
+                const normalizedRewards = parsedRewards.map(reward => ({
+                    ...reward,
+                    stars: Math.max(reward.stars, MIN_CHEST_REWARD_STARS)
+                }));
+                const rewardsChanged = normalizedRewards.some((reward, index) => reward.stars !== parsedRewards[index].stars);
+                if (Array.isArray(parsed) || rewardsChanged) {
                     try {
-                        localStorage.setItem(rewardStorageKey, JSON.stringify({ rewards: parsedRewards }));
+                        localStorage.setItem(rewardStorageKey, JSON.stringify({ rewards: normalizedRewards }));
                     } catch (error) {
                         console.error('Impossible de migrer les anciennes récompenses sauvegardées :', error);
                     }
                 }
-                return parsedRewards;
+                return normalizedRewards;
             } catch (error) {
                 console.error('Impossible de charger les récompenses sauvegardées :', error);
                 return defaultRewards.map(reward => ({ ...reward }));
@@ -1642,7 +1648,7 @@
                     </div>
                     <div class="grid grid-cols-2 gap-2 mt-2">
                         <label class="text-neutral-400">Étoiles
-                            <input type="number" min="1" step="1" required data-reward-field="stars" data-reward-id="${reward.id}" value="${reward.stars}" class="mt-1 w-full bg-neutral-900 border border-neutral-700 rounded-lg px-2 py-1.5 text-white">
+                            <input type="number" min="${MIN_CHEST_REWARD_STARS}" step="1" required data-reward-field="stars" data-reward-id="${reward.id}" value="${reward.stars}" class="mt-1 w-full bg-neutral-900 border border-neutral-700 rounded-lg px-2 py-1.5 text-white">
                         </label>
                         <label class="text-neutral-400">Seuil de progression
                             <input type="number" min="1" step="1" required data-reward-field="coinThreshold" data-reward-id="${reward.id}" value="${reward.coinThreshold}" class="mt-1 w-full bg-neutral-900 border border-neutral-700 rounded-lg px-2 py-1.5 text-white">
@@ -1691,7 +1697,7 @@
                 const stars = starsInput.valueAsNumber;
                 const coinThreshold = thresholdInput.valueAsNumber;
 
-                if (!starsInput.checkValidity() || !Number.isSafeInteger(stars) || stars <= 0) {
+                if (!starsInput.checkValidity() || !Number.isSafeInteger(stars) || stars < MIN_CHEST_REWARD_STARS) {
                     starsInput.reportValidity();
                     return;
                 }
@@ -1718,7 +1724,7 @@
             const stars = starsInput.valueAsNumber;
             const coinThreshold = thresholdInput.valueAsNumber;
 
-            if (!Number.isSafeInteger(stars) || stars <= 0) {
+            if (!Number.isSafeInteger(stars) || stars < MIN_CHEST_REWARD_STARS) {
                 starsInput.reportValidity();
                 return;
             }

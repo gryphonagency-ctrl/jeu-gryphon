@@ -46,3 +46,87 @@ test('Atelier permet de remplacer son image sans ajouter une seconde vignette', 
     assert.match(homepage, /let image = card\.querySelector\('img\.custom-game-image'\)/);
     assert.match(server, /if \(fixedGameImageIds\.has\(gameId\)\)/);
 });
+
+test('récompenses du Coffre : minimum 5 000 étoiles et migration des anciennes valeurs sauvegardées', () => {
+    const coffre = read('../coffre-incandescent.html');
+    const start = coffre.indexOf('function loadRewards()');
+    const end = coffre.indexOf('\n        let rewards = loadRewards();', start);
+    assert.ok(start >= 0 && end > start);
+    let savedRewards;
+    const context = {
+        MIN_CHEST_REWARD_STARS: 5000,
+        defaultRewards: [],
+        rewardStorageKey: 'coffre-incandescent-rewards-v1',
+        localStorage: {
+            getItem: () => JSON.stringify({ rewards: [
+                { id: 1, stars: 1000, coinThreshold: 10000 },
+                { id: 2, stars: 10000, coinThreshold: 12000 }
+            ] }),
+            setItem: (key, value) => { savedRewards = JSON.parse(value).rewards; }
+        },
+        console
+    };
+
+    assert.match(coffre, /const MIN_CHEST_REWARD_STARS = 5000;/);
+    assert.match(coffre, /id="newRewardStars"[^>]*min="5000"/);
+    assert.match(coffre, /stars < MIN_CHEST_REWARD_STARS/);
+    assert.match(coffre, /min="\$\{MIN_CHEST_REWARD_STARS\}"[^>]*data-reward-field="stars"/);
+
+    vm.runInNewContext(`${coffre.slice(start, end)}\nglobalThis.testRewards = loadRewards();`, context);
+
+    assert.equal(context.testRewards[0].stars, 5000);
+    assert.equal(context.testRewards[1].stars, 10000);
+    assert.equal(savedRewards[0].stars, 5000);
+});
+
+test('un cadeau live de 44 000 pièces conserve ses 44 000 tours dans la file et le coffre', () => {
+    const game = read('../machine_cadeaux_atelier_d_horlogerie_royale.html');
+    const start = game.indexOf('function receiveGift(');
+    const end = game.indexOf('\nfunction testGift(', start);
+    assert.ok(start >= 0 && end > start);
+    const calls = [];
+    const diamond = { classList: { remove() {}, add() {} }, getBoundingClientRect() {} };
+    const context = {
+        ensureViewer: () => {},
+        recordLiveStake: (pseudo, coins) => calls.push(['stake', pseudo, coins]),
+        trackDiamondCoins: (pseudo, coins) => calls.push(['diamond', pseudo, coins]),
+        coffreFeed: coins => calls.push(['coffre', coins]),
+        $: () => diamond,
+        setTimeout() {},
+        enqueueResults() { assert.fail('un cadeau ordinaire ne doit pas être réduit à un résultat unique'); },
+        enqueueRuns: (spins, pseudo, label, live) => calls.push(['queue', spins, pseudo, label, live]),
+        refreshPanel() {}
+    };
+
+    vm.runInNewContext(`${game.slice(start, end)}\nreceiveGift('joueur', 1, false, true);\nreceiveGift('joueur', 44000, false, true);`, context);
+
+    assert.deepEqual(calls.map(call => call.slice(0, 3)), [
+        ['stake', 'joueur', 1],
+        ['diamond', 'joueur', 1],
+        ['coffre', 1],
+        ['queue', 1, 'joueur'],
+        ['stake', 'joueur', 44000],
+        ['diamond', 'joueur', 44000],
+        ['coffre', 44000],
+        ['queue', 44000, 'joueur']
+    ]);
+    assert.match(calls[7][3], /44 000|44000/);
+    assert.equal(calls[7][4], true);
+
+    const runStart = game.indexOf('function enqueueRuns(');
+    const runEnd = game.indexOf('\n// Étincelles dorées', runStart);
+    assert.ok(runStart >= 0 && runEnd > runStart);
+    const jobs = [];
+    const runContext = {
+        viewerId: value => value.toLowerCase(),
+        adminControls: { addToQueue() {} },
+        livePayoutSessionId: 'test-session',
+        jobs,
+        drain() {},
+        refreshPanel() {}
+    };
+    assert.match(game, /enqueueRuns\(spent, name,/);
+    vm.runInNewContext(`${game.slice(runStart, runEnd)}\nenqueueRuns(44000, 'joueur', 'RUN', true);`, runContext);
+    assert.equal(jobs[0].repeats, 44000);
+    assert.equal(jobs[0].live, true);
+});
