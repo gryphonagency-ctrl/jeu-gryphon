@@ -31,14 +31,18 @@ test('serveur injecte les scripts hors du HTML du coffre embarqué', () => {
     for (const script of inlineScripts) assert.doesNotThrow(() => new vm.Script(script));
 });
 
-test('Atelier conserve uniquement son image de vitrine fixe', () => {
+test('Atelier permet de remplacer son image sans ajouter une seconde vignette', () => {
     const gameId = '/machine_cadeaux_atelier_d_horlogerie_royale.html';
     const homepage = read('../accueil.html');
     const server = read('../serveur.js');
+    const cardMatch = homepage.match(/<a class="game-card" data-game-id="\/machine_cadeaux_atelier_d_horlogerie_royale\.html"[\s\S]*?<\/a>/);
 
-    assert.ok(fixedImageIds(homepage).has(gameId));
-    assert.ok(fixedImageIds(server).has(gameId));
-    assert.match(homepage, /data-game-id="\/machine_cadeaux_atelier_d_horlogerie_royale\.html"[\s\S]*?<img[^>]*src="\/images-vitrine\/machine-cadeaux\.png"/);
-    assert.match(homepage, /!fixedGameImageIds\.has\(card\.dataset\.gameId\)/);
+    assert.ok(!fixedImageIds(homepage).has(gameId));
+    assert.ok(!fixedImageIds(server).has(gameId));
+    assert.ok(cardMatch);
+    assert.equal([...cardMatch[0].matchAll(/<img\b/g)].length, 1);
+    assert.match(cardMatch[0], /class="game-visual custom-game-image game-art"/);
+    assert.match(cardMatch[0], /src="\/images-vitrine\/machine-cadeaux\.png"/);
+    assert.match(homepage, /let image = card\.querySelector\('img\.custom-game-image'\)/);
     assert.match(server, /if \(fixedGameImageIds\.has\(gameId\)\)/);
 });

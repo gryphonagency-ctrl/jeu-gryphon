@@ -318,7 +318,6 @@ const fixedGameImageIds = new Set([
     '/lunar-interstellar.html',
     '/aegis-city-meteorites.html',
     '/le-rat-mutant.html',
-    '/machine_cadeaux_atelier_d_horlogerie_royale.html'
 ]);
 store.lockCreatorGamesOnce('gryphon.games', ['/pendu.html', '/plinko.html'], '/lock-gryphon.games-2026-10-27');
 store.grantGameAccessToExistingCreators('/monde-du-ballon.html');
