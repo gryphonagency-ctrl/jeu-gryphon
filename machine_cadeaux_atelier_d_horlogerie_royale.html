@@ -37,7 +37,7 @@
     user-select: none;
   }
 
-  /* Arrière-plan vidéo / image personnalisable */
+  /* Vidéo d'arrière-plan */
   #bg {
     position: fixed;
     inset: 0;
@@ -760,15 +760,17 @@
     #diamondWrap {
       position: absolute;
       left: 50%;
-      top: 50%;
+      top: 52vh;
+      height: 18vh;
       transform: translate(-50%, -50%);
     }
+    #queueBox { top: 76vh; }
     #brandWrap {
       position: absolute;
       left: 0;
       right: 0;
       justify-content: center;
-      top: calc(50% + 17vh);
+      top: 35vh;
     }
   }
 
@@ -1031,7 +1033,7 @@
   }
   @media (max-width: 768px) and (orientation: portrait) {
     #diamondWrap { width: 96vw; }
-    #coffreFrame { width: 92vw; height: 29vh; }
+    #coffreFrame { width: 92vw; height: 18vh; }
     #diamond { left: 0; height: 12vh; }
   }
 </style>
@@ -1288,8 +1290,9 @@
     <button onclick="triggerBigGift()">👑 Déclencher</button>
   </div>
 
-  <h3>Vidéo / Image d'arrière-plan</h3>
-  <input id="bgFile" type="file" accept="video/*,image/*" style="width:100%">
+  <h3>Vidéo d'arrière-plan</h3>
+  <input id="bgFile" type="file" accept="video/*" style="width:100%">
+  <div id="bgFileStatus" role="status" aria-live="polite" style="opacity:.8;margin:3px 0;font-size:12px">Aucune vidéo sélectionnée.</div>
 
   <h3>Affichage & Audio</h3>
   <div class="row">
@@ -1338,7 +1341,6 @@
     <input id="newName" placeholder="nom">
     <input id="newVal" type="number" placeholder="valeur">
   </div>
-  <input id="newImg" type="file" accept="image/*" style="width:100%">
   <button onclick="addGift()" style="width:100%;margin-top:4px">+ Ajouter le cadeau</button>
 
   <h3>Import / Export</h3>
@@ -1521,16 +1523,26 @@ class TikTokGameController {
       }
       this.gifts = s.gifts; this.rtp = s.rtp; this.backgroundMedia = s.backgroundMedia;
       this.maxPayoutPercent = maxPayoutPercent;
+      let customImagesRemoved = false;
       this.gifts.forEach(g => {
         if (typeof g.img === 'string') {
           g.img = g.img
             .replace(/^(cadeaux-machine\/(?:donut|manette))\.svg$/, '$1.jpg')
             .replace(/^(cadeaux-machine\/[a-z0-9-]+)\.svg$/, '$1.png');
         }
+        if (typeof g.img !== 'string' || !/^cadeaux-machine\/[a-z0-9-]+\.(?:png|jpe?g|webp)$/i.test(g.img)) {
+          g.img = D + 'gift-1-1.png';
+          customImagesRemoved = true;
+        }
       });
       this.viewers = new Map(s.viewers); this.history = s.history; this.queue = s.queue;
       this.initialGiftIds = new Set([1, 2, 3, 4, 5, 6]);
-      return { success: true, message: "Configuration importée avec succès." };
+      return {
+        success: true,
+        message: customImagesRemoved
+          ? "Configuration importée. Les images personnalisées ont été remplacées par l’icône intégrée."
+          : "Configuration importée avec succès."
+      };
     } catch (e) {
       return { success: false, message: "Échec de l'importation." };
     }
@@ -2481,11 +2493,17 @@ function triggerBigGift() {
 $('bgFile').addEventListener('change', e => {
   const f = e.target.files[0];
   if (!f) return;
+  if (!f.type.startsWith('video/') && !/\.(?:mp4|webm|ogg|mov|m4v)$/i.test(f.name)) {
+    e.target.value = '';
+    $('bgFileStatus').textContent = 'Fichier refusé : seules les vidéos sont acceptées.';
+    return;
+  }
   const url = URL.createObjectURL(f);
   adminControls.setBackground(f.name);
   const v = $('bg');
   v.src = url;
   v.style.display = 'block';
+  $('bgFileStatus').textContent = 'Vidéo active : ' + f.name;
 });
 
 function toggleSound() {
@@ -2651,14 +2669,15 @@ function setBalance() {
 }
 
 function addGift() {
-  const f = $('newImg').files[0], name = $('newName').value.trim();
-  if (!f || !name) return;
-  const rd = new FileReader();
-  rd.onload = () => {
-    adminControls.gifts.push({ id: nextId++, name, value: parseInt($('newVal').value, 10) || 0, img: rd.result });
-    refreshPanel();
-  };
-  rd.readAsDataURL(f);
+  const name = $('newName').value.trim();
+  if (!name) return;
+  adminControls.gifts.push({
+    id: nextId++,
+    name,
+    value: parseInt($('newVal').value, 10) || 0,
+    img: D + 'gift-1-1.png'
+  });
+  refreshPanel();
 }
 
 function removeGift(id) {
@@ -2692,14 +2711,16 @@ function saveAll() {
 function loadSaved() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
-    if (!s || !s.state || !adminControls.importState(s.state).success) return;
+    if (!s || !s.state) return;
+    const result = adminControls.importState(s.state);
+    if (!result.success) return;
     adminControls.isSoundEnabled = s.sound !== false;
     nextId = Math.max(nextId, Number(s.nextId) || 0);
     $('rtp').value = adminControls.rtp * 100;
     $('rtp').dispatchEvent(new Event('input'));
     syncPayoutCapControl();
     $('soundBtn').textContent = adminControls.isSoundEnabled ? '🔊 Son : ON (M)' : '🔇 Son : MUET (M)';
-    $('saveInfo').textContent = `Setup rechargé (enregistré à ${new Date(s.savedAt).toLocaleTimeString('fr-FR')}).`;
+    $('saveInfo').textContent = `Setup rechargé (enregistré à ${new Date(s.savedAt).toLocaleTimeString('fr-FR')}).${result.message.includes('images personnalisées') ? ' Les images personnalisées ont été remplacées par l’icône intégrée.' : ''}`;
   } catch (e) {}
 }
 
