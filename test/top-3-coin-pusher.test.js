@@ -163,6 +163,68 @@ test('les scripts embarqués sont syntaxiquement valides', () => {
     }
 });
 
+test('les pièces montrent la photo du joueur et les cartes son pseudo', () => {
+    const { context } = createGameContext();
+    const avatarUrl = 'https://example.test/alice.png';
+    vm.runInContext(`
+        pusherState.playerAvatars['@alice'] = '${avatarUrl}';
+        pusherState.avatarCache['${avatarUrl}'] = {
+            img: { naturalWidth: 80, naturalHeight: 40 },
+            ok: true
+        };
+    `, context);
+
+    let avatarDrawCount = 0;
+    const avatarContext = {
+        save() {},
+        restore() {},
+        beginPath() {},
+        arc() {},
+        clip() {},
+        stroke() {},
+        drawImage() { avatarDrawCount += 1; }
+    };
+    vm.runInContext('drawCoinOwnerAvatar', context)(avatarContext, '@alice');
+    assert.equal(avatarDrawCount, 1);
+
+    const displayedNameParts = [];
+    const cardContext = {
+        save() {},
+        restore() {},
+        beginPath() {},
+        roundRect() {},
+        fill() {},
+        fillText(text) { displayedNameParts.push(text); }
+    };
+    vm.runInContext('drawCardOwnerLabel', context)(
+        cardContext,
+        '@verylongusername',
+        { w: 72, h: 92 }
+    );
+    assert.deepEqual(displayedNameParts, ['@verylonguser', 'name']);
+});
+
+test('la case Son dé-mute la vidéo et relance sa lecture', () => {
+    const { context } = createGameContext();
+    vm.runInContext(`
+        pusherState.video = {
+            el: {
+                muted: true,
+                playCalls: 0,
+                play() { this.playCalls += 1; return Promise.resolve(); }
+            }
+        };
+    `, context);
+
+    vm.runInContext('setPusherVideoSound(true)', context);
+    assert.equal(vm.runInContext('pusherState.video.el.muted', context), false);
+    assert.equal(vm.runInContext('pusherState.video.el.playCalls', context), 1);
+
+    vm.runInContext('setPusherVideoSound(false)', context);
+    assert.equal(vm.runInContext('pusherState.video.el.muted', context), true);
+    assert.match(game, /onchange="setPusherVideoSound\(this\.checked\)"/);
+});
+
 test('« étoiles » affiche le pseudo, le solde et la photo au centre', () => {
     const elements = createBannerElements();
     const { listeners } = createGameContext({ elements });
@@ -351,7 +413,7 @@ test('un gros arriéré augmente le nombre de chutes par image et accélère la 
     assert.ok(vm.runInContext('Math.max(...pusherState.items.map(item => item.x)) - Math.min(...pusherState.items.map(item => item.x)) > 500', context));
 });
 
-test('la trajectoire physique des jetons reste inchangée', () => {
+test('la nouvelle trajectoire physique lance les jetons sur le plateau', () => {
     const { context } = createGameContext();
 
     vm.runInContext(`
@@ -363,7 +425,7 @@ test('la trajectoire physique des jetons reste inchangée', () => {
     assert.equal(vm.runInContext('pusherState.items.length', context), 1);
     assert.equal(vm.runInContext('pusherState.items[0].kind', context), 'coin');
     assert.equal(vm.runInContext('pusherState.items[0].y', context), 166);
-    assert.equal(vm.runInContext('pusherState.items[0].vy', context), 9.5);
+    assert.equal(vm.runInContext('pusherState.items[0].vy', context), 6);
     assert.equal(vm.runInContext('pusherState.items[0].skyDropping', context), true);
     assert.equal(vm.runInContext('pusherState.items[0].owner', context), '@alice');
 });

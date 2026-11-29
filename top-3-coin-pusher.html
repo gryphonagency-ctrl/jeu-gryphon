@@ -261,6 +261,33 @@
                     </div>
                 </div>
 
+                <!-- Vidéo sur le poussoir supérieur -->
+                <div class="bg-black/35 border border-white/10 rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <div class="text-sm font-bold text-amber-200">🎬 Vidéo sur le poussoir</div>
+                            <div id="pusherVideoName" class="text-xs text-slate-400 truncate">Aucune vidéo</div>
+                        </div>
+                        <button onclick="clearPusherVideo()" class="px-3 py-1.5 rounded-xl bg-rose-600/85 hover:bg-rose-500 text-white text-xs font-bold shrink-0">Retirer</button>
+                    </div>
+                    <input id="pusherVideoFile" type="file" accept="video/*,.mp4,.m4v,.mov,.webm,.mkv,.avi,.wmv,.flv,.mpeg,.mpg,.3gp" onchange="onPusherVideoFile(this)" class="block w-full text-xs text-slate-300 file:mr-3 file:px-3 file:py-1.5 file:rounded-xl file:border-0 file:bg-amber-500 file:text-slate-950 file:font-bold file:cursor-pointer">
+                    <div class="flex gap-2">
+                        <input id="pusherVideoUrl" type="text" placeholder="…ou lien direct d'une vidéo (mp4, webm)" onkeydown="if(event.key==='Enter') loadPusherVideoUrl();" class="flex-1 bg-slate-900/90 border border-white/15 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400">
+                        <button onclick="loadPusherVideoUrl()" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold shrink-0">Charger</button>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-4 text-xs text-slate-300">
+                        <label class="flex items-center gap-2">Affichage
+                            <select id="pusherVideoFit" onchange="setPusherVideoFit(this.value)" class="bg-slate-900/90 border border-white/15 rounded-lg px-2 py-1 text-white">
+                                <option value="contain">Entière (sans rogner)</option>
+                                <option value="cover">Remplir (rogner)</option>
+                                <option value="stretch">Étirer</option>
+                            </select>
+                        </label>
+                        <label class="flex items-center gap-1.5 cursor-pointer"><input id="pusherVideoSound" type="checkbox" onchange="setPusherVideoSound(this.checked)" class="accent-amber-400"> Son</label>
+                    </div>
+                    <p class="text-[11px] leading-relaxed text-slate-400">La lecture dépend des formats et codecs reconnus par ton navigateur (MP4/H.264 et WebM sont les plus courants). Coche « Son » pour entendre l’audio; certains navigateurs peuvent demander une interaction pour l’autoriser.</p>
+                </div>
+
                 <!-- Tableau configurable des cartes et de leurs étoiles -->
                 <div class="bg-black/35 border border-white/10 rounded-2xl p-4 space-y-3">
                     <div class="flex items-center justify-between gap-2">
@@ -1066,8 +1093,8 @@
                 id: Math.random().toString(36).slice(2, 9),
                 x,
                 y,
-                vx: (Math.random() - 0.5) * 0.6,
-                vy: (Math.random() - 0.5) * 0.5,
+                vx: 0,
+                vy: 0,
                 radius: 29,
                 kind: 'coin',
                 starsValue: 0,
@@ -1085,8 +1112,8 @@
                 id: Math.random().toString(36).slice(2, 9),
                 x,
                 y,
-                vx: (Math.random() - 0.5) * 0.6,
-                vy: (Math.random() - 0.5) * 0.5,
+                vx: 0,
+                vy: 0,
                 radius: 32,
                 halfW: 26,
                 halfH: 36,
@@ -1247,8 +1274,11 @@
 
             pusherState.remainingJetons -= 1;
             const newCoin = createTokenItem(bandX, spawnY);
-            newCoin.vx = 0.8 + (Math.random() - 0.5) * 0.5;
-            newCoin.vy = 9.5;
+            newCoin.vx = (Math.random() - 0.5) * 0.5;
+            newCoin.vy = 6;
+            newCoin.flip = Math.random() * 3;
+            newCoin.flipSpeed = (0.3 + Math.random() * 0.25) * (Math.random() < 0.5 ? -1 : 1);
+            newCoin.scale = 1.2;
             newCoin.skyDropping = true;
             newCoin.owner = senderName ? normalizePlayerName(senderName) : 'Joueur';
             newCoin.isReal = Boolean(isReal);
@@ -1383,6 +1413,102 @@
             window.ArcadeEffects.simulateShare();
         }
 
+        function updatePusherVideoLabel(text) {
+            const el = document.getElementById('pusherVideoName');
+            if (el) el.textContent = text;
+        }
+
+        function setPusherVideoSource(src, label) {
+            clearPusherVideo(true);
+            const el = document.createElement('video');
+            el.loop = true;
+            el.playsInline = true;
+            el.preload = 'auto';
+            el.volume = 1;
+            el.style.cssText = 'position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+            const sound = document.getElementById('pusherVideoSound');
+            el.muted = !(sound && sound.checked);
+            el.addEventListener('loadeddata', () => {
+                playPusherVideo(el);
+            });
+            el.addEventListener('error', () => {
+                if (!pusherState.video || pusherState.video.el !== el) return;
+                appendLog('⚠️ Vidéo illisible : vérifie le lien et le format/codec pris en charge par le navigateur.');
+                clearPusherVideo();
+            });
+            el.src = src;
+            document.body.appendChild(el);
+            const fit = document.getElementById('pusherVideoFit');
+            pusherState.video = { el, src, blob: src.startsWith('blob:'), fit: fit ? fit.value : 'contain' };
+            updatePusherVideoLabel(label);
+            appendLog(`🎬 Vidéo ajoutée sur le poussoir : ${label}`);
+        }
+
+        function playPusherVideo(video) {
+            try {
+                const playback = video.play();
+                if (playback && typeof playback.catch === 'function') {
+                    playback.catch((error) => {
+                        if (!pusherState.video || pusherState.video.el !== video) return;
+                        if (error && error.name === 'NotAllowedError' && !video.muted) {
+                            appendLog('⚠️ Le navigateur bloque le son automatique. Coche « Son » après avoir interagi avec la page.');
+                            return;
+                        }
+                        console.error('Lecture de la vidéo du poussoir impossible :', error);
+                        appendLog('⚠️ Le navigateur n’a pas pu démarrer cette vidéo.');
+                    });
+                }
+            } catch (error) {
+                console.error('Lecture de la vidéo du poussoir impossible :', error);
+                appendLog('⚠️ Le navigateur n’a pas pu démarrer cette vidéo.');
+            }
+        }
+
+        function onPusherVideoFile(input) {
+            const file = input.files && input.files[0];
+            if (!file) return;
+            setPusherVideoSource(URL.createObjectURL(file), file.name);
+        }
+
+        function loadPusherVideoUrl() {
+            const input = document.getElementById('pusherVideoUrl');
+            const url = input ? input.value.trim() : '';
+            if (!url) return;
+            setPusherVideoSource(url, url.length > 48 ? url.slice(0, 45) + '…' : url);
+        }
+
+        function clearPusherVideo(keepInputs = false) {
+            const v = pusherState.video;
+            pusherState.video = null;
+            if (v) {
+                try { v.el.pause(); } catch (_) {}
+                v.el.removeAttribute('src');
+                try { v.el.load(); } catch (_) {}
+                v.el.remove();
+                if (v.blob) URL.revokeObjectURL(v.src);
+            }
+            if (!keepInputs) {
+                const f = document.getElementById('pusherVideoFile');
+                const u = document.getElementById('pusherVideoUrl');
+                if (f) f.value = '';
+                if (u) u.value = '';
+                updatePusherVideoLabel('Aucune vidéo');
+            }
+        }
+
+        function setPusherVideoFit(mode) {
+            if (pusherState.video) pusherState.video.fit = mode;
+        }
+
+        function setPusherVideoSound(on) {
+            const v = pusherState.video;
+            if (!v) return;
+            v.el.muted = !on;
+            if (on) {
+                playPusherVideo(v.el);
+            }
+        }
+
         function togglePodium() {
             pusherState.showPodium = !pusherState.showPodium;
         }
@@ -1503,41 +1629,47 @@
                 updatePusherHUD();
             }
 
-            for (let i = pusherState.items.length - 1; i >= 0; i--) {
-                const item = pusherState.items[i];
+            const items = pusherState.items;
+            for (let i = 0; i < items.length; i++) { items[i].px = items[i].x; items[i].py = items[i].y; }
+            const wallL = (it) => BED_LEFT + 8 + it.radius;
+            const wallR = (it) => BED_RIGHT - 8 - it.radius;
+            const resting = [];
+
+            for (let i = items.length - 1; i >= 0; i--) {
+                const item = items[i];
 
                 if (item.falling) {
                     item.fallVy += 0.45;
                     item.y += item.fallVy;
+                    item.rotation = (item.rotation || 0) + (item.spinDir || 1) * 0.04;
                     if (item.y >= TABLE_H - 95) {
                         onItemCollected(item);
-                        pusherState.items.splice(i, 1);
+                        const at = items.indexOf(item);
+                        if (at >= 0) items.splice(at, 1);
                     }
                     continue;
                 }
 
                 if (item.skyDropping) {
-                    item.vy = Math.min(20, item.vy + 0.55);
+                    const landY = pusherFrontY + item.radius + 2;
+                    item.vy = Math.min(18, item.vy + 0.5);
                     item.x += item.vx;
                     item.y += item.vy;
-                    item.scale = 1.18;
+                    item.landY = landY;
+                    item.dropProg = Math.max(0, Math.min(1, (item.y - 166) / Math.max(40, landY - 166)));
+                    item.scale = 1 + 0.2 * (1 - item.dropProg);
+                    if (item.flipSpeed) item.flip = (item.flip || 0) + item.flipSpeed;
+                    item.x = Math.max(wallL(item), Math.min(wallR(item), item.x));
 
-                    if (item.x - item.radius < BED_LEFT + 8) {
-                        item.x = BED_LEFT + 8 + item.radius;
-                        item.vx = Math.abs(item.vx) * 0.4;
-                    }
-                    if (item.x + item.radius > BED_RIGHT - 8) {
-                        item.x = BED_RIGHT - 8 - item.radius;
-                        item.vx = -Math.abs(item.vx) * 0.4;
-                    }
-
-                    const landingY = pusherFrontY + item.radius + 2;
-                    if (item.y >= landingY) {
-                        item.y = landingY;
+                    if (item.y >= landY) {
+                        item.y = landY;
                         item.skyDropping = false;
-                        item.vx = (Math.random() - 0.5) * 1.8;
-                        item.vy = 2.6;
+                        item.vx = 0;
+                        item.vy = 0;
                         item.scale = 1;
+                        item.flip = 0;
+                        item.settle = 1;
+                        item.rotation = (Math.random() - 0.5) * 0.5;
                         spawnSparkles(item.x, item.y, '#fef08a', 6);
                     }
                     continue;
@@ -1545,47 +1677,63 @@
 
                 item.x += item.vx;
                 item.y += item.vy;
-                item.vx *= 0.88;
-                item.vy *= 0.88;
+                item.vx *= 0.8;
+                item.vy *= 0.8;
+                if (item.settle > 0) item.settle = Math.max(0, item.settle - 0.06);
+                item._i = resting.length;
+                resting.push(item);
+            }
 
-                if (pusherDeltaY > 0 && item.y + item.radius >= pusherFrontY - 14 && item.y - item.radius <= pusherFrontY + 8) {
-                    item.y += pusherDeltaY * 1.05;
+            // Poussée sans rebond : aucune vitesse n'est conservée, les pièces se déplacent seulement de ce qu'il faut
+            // pour ne plus se chevaucher (le poussoir et les murs sont des contraintes dures)
+            const CELL = 72, GW = Math.ceil(TABLE_W / CELL) + 2;
+            const iterations = resting.length > 500 ? 3 : 6;
+            const constrain = () => {
+                for (const it of resting) {
+                    if (it.y - it.radius < pusherFrontY) it.y = pusherFrontY + it.radius;
+                    if (it.x < wallL(it)) it.x = wallL(it);
+                    else if (it.x > wallR(it)) it.x = wallR(it);
                 }
-
-                if (item.y - item.radius < pusherFrontY) {
-                    item.y = pusherFrontY + item.radius;
+            };
+            constrain();
+            for (let pass = 0; pass < iterations; pass++) {
+                const grid = new Map();
+                for (const o of resting) {
+                    const key = Math.floor(o.x / CELL) + Math.floor(o.y / CELL) * GW;
+                    const cell = grid.get(key);
+                    if (cell) cell.push(o); else grid.set(key, [o]);
                 }
-
-                if (item.x - item.radius < BED_LEFT + 8) {
-                    item.x = BED_LEFT + 8 + item.radius;
-                    item.vx = Math.abs(item.vx) * 0.4;
-                }
-                if (item.x + item.radius > BED_RIGHT - 8) {
-                    item.x = BED_RIGHT - 8 - item.radius;
-                    item.vx = -Math.abs(item.vx) * 0.4;
-                }
-
-                for (let j = i - 1; j >= 0; j--) {
-                    const other = pusherState.items[j];
-                    if (other.falling) continue;
-                    const dx = item.x - other.x;
-                    const dy = item.y - other.y;
-                    const minDist = item.radius + other.radius - 3;
-                    const dist = Math.hypot(dx, dy);
-                    if (dist > 0.001 && dist < minDist) {
-                        const overlap = (minDist - dist) * 0.5;
-                        const nx = dx / dist;
-                        const ny = dy / dist;
-                        item.x += nx * overlap;
-                        item.y += ny * overlap;
-                        other.x -= nx * overlap;
-                        other.y -= ny * overlap;
+                for (const a of resting) {
+                    const cx = Math.floor(a.x / CELL), cy = Math.floor(a.y / CELL);
+                    for (let gy = cy - 1; gy <= cy + 1; gy++) {
+                        for (let gx = cx - 1; gx <= cx + 1; gx++) {
+                            const cell = grid.get(gx + gy * GW);
+                            if (!cell) continue;
+                            for (const o of cell) {
+                                if (o._i <= a._i) continue;
+                                const dx = a.x - o.x, dy = a.y - o.y;
+                                const minDist = a.radius + o.radius - 3;
+                                const d2 = dx * dx + dy * dy;
+                                if (d2 >= minDist * minDist || d2 < 1e-6) continue;
+                                const dist = Math.sqrt(d2);
+                                const push = Math.min(minDist - dist, 7);
+                                const nx = dx / dist, ny = dy / dist;
+                                // la pièce la plus éloignée du poussoir encaisse l'essentiel de la poussée
+                                const wa = dy > 6 ? 0.72 : (dy < -6 ? 0.28 : 0.5);
+                                a.x += nx * push * wa; a.y += ny * push * wa;
+                                o.x -= nx * push * (1 - wa); o.y -= ny * push * (1 - wa);
+                            }
+                        }
                     }
                 }
+                constrain();
+            }
 
-                if (item.y - item.radius * 0.35 > BED_FRONT) {
-                    item.falling = true;
-                    item.fallVy = 2.5;
+            for (const it of resting) {
+                if (it.y - it.radius * 0.35 > BED_FRONT) {
+                    it.falling = true;
+                    it.fallVy = 2.5;
+                    it.spinDir = it._i % 2 ? 1 : -1;
                 }
             }
 
@@ -1670,6 +1818,74 @@
                 pusherState.avatarCache[url] = rec;
             }
             return rec.ok ? rec.img : null;
+        }
+
+        function getPlayerAvatarUrl(rawName) {
+            const name = normalizePlayerName(rawName);
+            return name ? pusherState.playerAvatars[name] || '' : '';
+        }
+
+        function getCardOwnerLabel(rawName) {
+            const name = normalizePlayerName(rawName);
+            if (!name || name === '@Joueur') return '';
+            return name.length > 25 ? `${name.slice(0, 24)}…` : name;
+        }
+
+        function drawCoinOwnerAvatar(ctx, owner) {
+            const name = normalizePlayerName(owner);
+            if (!name || name === '@Joueur') return;
+
+            const radius = 11;
+            const avatar = getAvatarImage(getPlayerAvatarUrl(name));
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(0, 0, radius, 0, TAU);
+            ctx.clip();
+            if (avatar) {
+                const size = Math.min(avatar.naturalWidth, avatar.naturalHeight);
+                const sx = (avatar.naturalWidth - size) / 2;
+                const sy = (avatar.naturalHeight - size) / 2;
+                ctx.drawImage(avatar, sx, sy, size, size, -radius, -radius, radius * 2, radius * 2);
+            } else {
+                ctx.fillStyle = '#422006';
+                ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
+                ctx.fillStyle = '#fff2c2';
+                ctx.font = 'bold 12px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(name.replace(/^@+/, '').charAt(0).toUpperCase() || '★', 0, 0);
+            }
+            ctx.restore();
+
+            ctx.save();
+            ctx.strokeStyle = '#fff0a8';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, radius, 0, TAU);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawCardOwnerLabel(ctx, owner, sprite) {
+            const label = getCardOwnerLabel(owner);
+            if (!label) return;
+
+            const width = Math.min(42, sprite.w - 10);
+            const rows = label.match(/.{1,13}/g) || [label];
+            const top = -sprite.h / 2 + 12;
+            ctx.save();
+            ctx.fillStyle = 'rgba(20, 10, 4, 0.88)';
+            ctx.beginPath();
+            ctx.roundRect(-width / 2, top, width, rows.length * 5 + 2, 3);
+            ctx.fill();
+            ctx.font = 'bold 5px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#fff4cf';
+            rows.forEach((row, index) => {
+                ctx.fillText(row, 0, top + 3.5 + index * 5, width - 4);
+            });
+            ctx.restore();
         }
 
         function formatStarCount(n) {
@@ -2001,97 +2217,109 @@
             return L;
         }
 
+        /**
+         * HABILLAGE DE LA MACHINE : borne d'arcade laquée bleu nuit, chrome, bandeaux LED, haut-parleurs
+         * (apparence uniquement : aucune règle de jeu ni de physique ici)
+         */
+        function drawArcadeShell(ctx, T) {
+            // Salle d'arcade sombre avec projecteurs colorés
+            const room = ctx.createLinearGradient(0, 0, 0, TABLE_H);
+            room.addColorStop(0, '#02030a'); room.addColorStop(0.6, '#0a0a1c'); room.addColorStop(1, '#14081a');
+            ctx.fillStyle = room;
+            ctx.fillRect(0, 0, TABLE_W, TABLE_H);
+            for (const [sx, col] of [[240, 'rgba(56,189,248,0.18)'], [TABLE_W - 240, 'rgba(236,72,153,0.18)']]) {
+                const sg = ctx.createRadialGradient(sx, 60, 10, sx, 60, 560);
+                sg.addColorStop(0, col); sg.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = sg;
+                ctx.fillRect(0, 0, TABLE_W, TABLE_H);
+            }
+
+            // Corps de la borne : laque bleu nuit
+            const cx = 18, cy = 52, cw = TABLE_W - 36, ch = TABLE_H - 90;
+            ctx.save();
+            ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 34; ctx.shadowOffsetY = 12;
+            ctx.fillStyle = '#050818';
+            ctx.beginPath(); ctx.roundRect(cx, cy, cw, ch, 28); ctx.fill();
+            ctx.restore();
+
+            ctx.save();
+            ctx.beginPath(); ctx.roundRect(cx, cy, cw, ch, 28); ctx.clip();
+            const body = ctx.createLinearGradient(cx, 0, cx + cw, 0);
+            body.addColorStop(0, '#07123d'); body.addColorStop(0.18, '#14207a'); body.addColorStop(0.5, '#1b1478'); body.addColorStop(0.82, '#14207a'); body.addColorStop(1, '#07123d');
+            ctx.fillStyle = body; ctx.fillRect(cx, cy, cw, ch);
+            const bodyV = ctx.createLinearGradient(0, cy, 0, cy + ch);
+            bodyV.addColorStop(0, 'rgba(120,160,255,0.22)'); bodyV.addColorStop(0.15, 'rgba(0,0,0,0)'); bodyV.addColorStop(0.8, 'rgba(0,0,0,0.15)'); bodyV.addColorStop(1, 'rgba(0,0,0,0.6)');
+            ctx.fillStyle = bodyV; ctx.fillRect(cx, cy, cw, ch);
+            // bandes de course sur les flancs
+            for (const base of [cx + 2, cx + cw - 30]) {
+                for (let y = cy + 140, i = 0; y < cy + ch - 40; y += 64, i++) {
+                    ctx.fillStyle = i % 2 ? 'rgba(56,189,248,0.55)' : 'rgba(236,72,153,0.55)';
+                    ctx.beginPath(); ctx.moveTo(base, y + 22); ctx.lineTo(base + 28, y); ctx.lineTo(base + 28, y + 16); ctx.lineTo(base, y + 38); ctx.closePath(); ctx.fill();
+                }
+            }
+            // reflet de laque
+            const lac = ctx.createLinearGradient(0, cy, cw, cy + ch);
+            lac.addColorStop(0, 'rgba(255,255,255,0)'); lac.addColorStop(0.2, 'rgba(200,220,255,0.10)'); lac.addColorStop(0.28, 'rgba(255,255,255,0)');
+            lac.addColorStop(0.7, 'rgba(255,255,255,0)'); lac.addColorStop(0.76, 'rgba(255,200,240,0.06)'); lac.addColorStop(0.82, 'rgba(255,255,255,0)');
+            ctx.fillStyle = lac; ctx.fillRect(cx, cy, cw, ch);
+            ctx.restore();
+
+            // Liseré chromé
+            const chrome = ctx.createLinearGradient(cx, cy, cx + cw, cy + ch);
+            chrome.addColorStop(0, '#ffffff'); chrome.addColorStop(0.25, '#8a97ad'); chrome.addColorStop(0.5, '#e8eef8'); chrome.addColorStop(0.75, '#6d7a91'); chrome.addColorStop(1, '#cfd8e6');
+            ctx.strokeStyle = chrome; ctx.lineWidth = 8;
+            ctx.beginPath(); ctx.roundRect(cx, cy, cw, ch, 28); ctx.stroke();
+            ctx.strokeStyle = 'rgba(0,0,10,0.85)'; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.roundRect(cx - 4, cy - 4, cw + 8, ch + 8, 31); ctx.stroke();
+
+            // Bandeau LED qui court autour de la vitre (chenillard)
+            const led = ctx.createLinearGradient(0, 0, TABLE_W, 0);
+            led.addColorStop(0, '#22d3ee'); led.addColorStop(0.33, '#f472b6'); led.addColorStop(0.66, '#fbbf24'); led.addColorStop(1, '#22d3ee');
+            ctx.save();
+            ctx.lineCap = 'round'; ctx.strokeStyle = led;
+            ctx.setLineDash([16, 14]); ctx.lineDashOffset = -T * 90;
+            ctx.globalAlpha = 0.28; ctx.lineWidth = 11;
+            ctx.beginPath(); ctx.roundRect(38, 74, TABLE_W - 76, TABLE_H - 134, 18); ctx.stroke();
+            ctx.globalAlpha = 1; ctx.lineWidth = 3.6;
+            ctx.beginPath(); ctx.roundRect(38, 74, TABLE_W - 76, TABLE_H - 134, 18); ctx.stroke();
+            ctx.restore();
+
+            // Fosse de récupération des pièces sous le plateau
+            const pitG = ctx.createLinearGradient(0, BED_FRONT, 0, BED_FRONT + 70);
+            pitG.addColorStop(0, '#000000'); pitG.addColorStop(1, '#0b0b1c');
+            ctx.fillStyle = pitG;
+            ctx.beginPath(); ctx.roundRect(BED_LEFT - 34, BED_FRONT, (BED_RIGHT - BED_LEFT) + 68, 70, 10); ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(BED_LEFT - 30, BED_FRONT + 1, (BED_RIGHT - BED_LEFT) + 60, 1.5);
+
+            // Haut-parleurs perforés de part et d'autre de la plaque
+            if (!pusherState.textures.grille) {
+                const gc = document.createElement('canvas'); gc.width = gc.height = 10;
+                const g2 = gc.getContext('2d');
+                g2.fillStyle = '#000'; g2.beginPath(); g2.arc(5, 5, 2.4, 0, Math.PI * 2); g2.fill();
+                g2.fillStyle = 'rgba(255,255,255,0.22)'; g2.beginPath(); g2.arc(5.8, 5.8, 1.2, 0, Math.PI * 2); g2.fill();
+                pusherState.textures.grille = ctx.createPattern(gc, 'repeat');
+            }
+            const sy = BED_FRONT + 66, sh = 96;
+            const spW = 370;
+            for (const sx of [70, TABLE_W - 70 - spW]) {
+                const mg = ctx.createLinearGradient(0, sy, 0, sy + sh);
+                mg.addColorStop(0, '#8b97ad'); mg.addColorStop(0.5, '#4a5568'); mg.addColorStop(1, '#222a3a');
+                ctx.fillStyle = mg; ctx.beginPath(); ctx.roundRect(sx, sy, spW, sh, 12); ctx.fill();
+                ctx.save(); ctx.beginPath(); ctx.roundRect(sx + 8, sy + 8, spW - 16, sh - 16, 8); ctx.clip();
+                ctx.fillStyle = '#10131f'; ctx.fillRect(sx, sy, spW, sh);
+                ctx.fillStyle = pusherState.textures.grille; ctx.fillRect(sx, sy, spW, sh);
+                ctx.restore();
+                ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1.2;
+                ctx.beginPath(); ctx.roundRect(sx, sy, spW, sh, 12); ctx.stroke();
+            }
+        }
+
         function drawPusherTable(ctx) {
             ctx.imageSmoothingEnabled = true;
             ctx.imageSmoothingQuality = 'high';
             const T = pusherState.time;
 
-            // ===== Fond de salle =====
-            const bgGrad = ctx.createLinearGradient(0, 0, 0, TABLE_H);
-            bgGrad.addColorStop(0, '#050814');
-            bgGrad.addColorStop(0.55, '#140e29');
-            bgGrad.addColorStop(1, '#210c19');
-            ctx.fillStyle = bgGrad;
-            ctx.fillRect(0, 0, TABLE_W, TABLE_H);
-
-            const auraGrad = ctx.createRadialGradient(TABLE_W * 0.5, TABLE_H * 0.48, 80, TABLE_W * 0.5, TABLE_H * 0.48, 760);
-            auraGrad.addColorStop(0, 'rgba(251, 191, 36, 0.14)');
-            auraGrad.addColorStop(0.6, 'rgba(236, 72, 153, 0.07)');
-            auraGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-            ctx.fillStyle = auraGrad;
-            ctx.fillRect(0, 0, TABLE_W, TABLE_H);
-
-            // ===== Caisson en acajou =====
-            ctx.save();
-            ctx.shadowColor = 'rgba(0,0,0,0.8)';
-            ctx.shadowBlur = 34;
-            ctx.shadowOffsetY = 12;
-            ctx.fillStyle = '#1a0d06';
-            ctx.beginPath();
-            ctx.roundRect(18, 52, TABLE_W - 36, TABLE_H - 90, 28);
-            ctx.fill();
-            ctx.restore();
-
-            ctx.save();
-            ctx.beginPath();
-            ctx.roundRect(18, 52, TABLE_W - 36, TABLE_H - 90, 28);
-            ctx.fillStyle = pusherState.textures.woodGrain ? (ctx.createPattern(pusherState.textures.woodGrain, 'repeat') || '#2b150b') : '#2b150b';
-            ctx.fill();
-            ctx.clip();
-
-            const cabShade = ctx.createLinearGradient(18, 0, TABLE_W - 18, 0);
-            cabShade.addColorStop(0, 'rgba(0, 0, 0, 0.55)');
-            cabShade.addColorStop(0.1, 'rgba(255, 190, 120, 0.06)');
-            cabShade.addColorStop(0.5, 'rgba(0, 0, 0, 0.0)');
-            cabShade.addColorStop(0.9, 'rgba(255, 190, 120, 0.05)');
-            cabShade.addColorStop(1, 'rgba(0, 0, 0, 0.6)');
-            ctx.fillStyle = cabShade;
-            ctx.fillRect(18, 52, TABLE_W - 36, TABLE_H - 90);
-
-            const cabV = ctx.createLinearGradient(0, 52, 0, TABLE_H - 38);
-            cabV.addColorStop(0, 'rgba(255, 200, 140, 0.16)');
-            cabV.addColorStop(0.12, 'rgba(255, 200, 140, 0.0)');
-            cabV.addColorStop(0.85, 'rgba(0, 0, 0, 0.0)');
-            cabV.addColorStop(1, 'rgba(0, 0, 0, 0.5)');
-            ctx.fillStyle = cabV;
-            ctx.fillRect(18, 52, TABLE_W - 36, TABLE_H - 90);
-
-            // vernis : reflet diagonal
-            const varnish = ctx.createLinearGradient(0, 52, TABLE_W, TABLE_H);
-            varnish.addColorStop(0, 'rgba(255,255,255,0.0)');
-            varnish.addColorStop(0.18, 'rgba(255,230,190,0.07)');
-            varnish.addColorStop(0.26, 'rgba(255,255,255,0.0)');
-            varnish.addColorStop(0.62, 'rgba(255,255,255,0.0)');
-            varnish.addColorStop(0.7, 'rgba(255,230,190,0.05)');
-            varnish.addColorStop(0.76, 'rgba(255,255,255,0.0)');
-            ctx.fillStyle = varnish;
-            ctx.fillRect(18, 52, TABLE_W - 36, TABLE_H - 90);
-            ctx.restore();
-
-            // liseré laiton poli
-            ctx.strokeStyle = brassDiag(ctx, 18, 52, TABLE_W - 18, TABLE_H - 38);
-            ctx.lineWidth = 7;
-            ctx.beginPath();
-            ctx.roundRect(18, 52, TABLE_W - 36, TABLE_H - 90, 28);
-            ctx.stroke();
-            ctx.strokeStyle = 'rgba(30,14,2,0.85)';
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.roundRect(14.5, 48.5, TABLE_W - 29, TABLE_H - 83, 31);
-            ctx.stroke();
-            ctx.strokeStyle = 'rgba(255,244,190,0.55)';
-            ctx.lineWidth = 1.4;
-            ctx.beginPath();
-            ctx.roundRect(23, 57, TABLE_W - 46, TABLE_H - 100, 24);
-            ctx.stroke();
-
-            // ===== Guirlande d'ampoules (chenillard) =====
-            let bi = 0;
-            const bR = 3.6;
-            for (let x = 62; x <= TABLE_W - 62; x += 40) drawBulb(ctx, x, 138, bR, T * 7 - (bi++) * 0.55);
-            for (let y = 138; y <= TABLE_H - 60; y += 40) drawBulb(ctx, TABLE_W - 36, y, bR, T * 7 - (bi++) * 0.55);
-            for (let x = TABLE_W - 62; x >= 62; x -= 40) drawBulb(ctx, x, TABLE_H - 48, bR, T * 7 - (bi++) * 0.55);
-            for (let y = TABLE_H - 60; y >= 138; y -= 40) drawBulb(ctx, 36, y, bR, T * 7 - (bi++) * 0.55);
+            drawArcadeShell(ctx, T);
 
             // ===== Plaque noire : podium des 3 meilleurs gagnants d'étoiles =====
             drawStarPodium(ctx, T);
@@ -2100,7 +2328,9 @@
             ctx.save();
             ctx.beginPath();
             ctx.rect(BED_LEFT, BED_TOP, BED_RIGHT - BED_LEFT, BED_FRONT - BED_TOP);
-            ctx.fillStyle = pusherState.textures.feltPattern ? (ctx.createPattern(pusherState.textures.feltPattern, 'repeat') || '#0f172a') : '#0f172a';
+            const deckG = ctx.createLinearGradient(BED_LEFT, 0, BED_RIGHT, 0);
+            deckG.addColorStop(0, '#0d1c4a'); deckG.addColorStop(0.5, '#1c2b78'); deckG.addColorStop(1, '#0d1c4a');
+            ctx.fillStyle = deckG;
             ctx.fill();
             ctx.clip();
 
@@ -2129,6 +2359,36 @@
             sideShadowR.addColorStop(1, 'rgba(0, 0, 0, 0.7)');
             ctx.fillStyle = sideShadowR;
             ctx.fillRect(BED_RIGHT - 34, BED_TOP, 34, BED_FRONT - BED_TOP);
+
+            if (!pusherState.textures.fiberPat) {
+                const fc = document.createElement('canvas'); fc.width = fc.height = 128;
+                const fg = fc.getContext('2d');
+                for (let k = 0; k < 2600; k++) {
+                    fg.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.10)';
+                    fg.fillRect(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 1.5, 1);
+                }
+                pusherState.textures.fiberPat = ctx.createPattern(fc, 'repeat');
+            }
+            ctx.fillStyle = pusherState.textures.fiberPat;
+            ctx.fillRect(BED_LEFT, BED_TOP, BED_RIGHT - BED_LEFT, BED_FRONT - BED_TOP);
+
+            const dropEdge = ctx.createLinearGradient(0, BED_FRONT - 46, 0, BED_FRONT);
+            dropEdge.addColorStop(0, 'rgba(0,0,0,0)');
+            dropEdge.addColorStop(1, 'rgba(0,0,0,0.5)');
+            ctx.fillStyle = dropEdge;
+            ctx.fillRect(BED_LEFT, BED_FRONT - 46, BED_RIGHT - BED_LEFT, 46);
+            ctx.fillStyle = 'rgba(255,230,180,0.22)';
+            ctx.fillRect(BED_LEFT, BED_FRONT - 3, BED_RIGHT - BED_LEFT, 1.5);
+            ctx.save();
+            ctx.lineCap = 'round'; ctx.setLineDash([22, 16]); ctx.lineWidth = 2.5;
+            for (let k = 1; k < 7; k++) {
+                const lx = BED_LEFT + k * (BED_RIGHT - BED_LEFT) / 7;
+                const lg = ctx.createLinearGradient(0, BED_TOP, 0, BED_FRONT);
+                lg.addColorStop(0, 'rgba(56,189,248,0)'); lg.addColorStop(0.3, 'rgba(56,189,248,0.35)'); lg.addColorStop(1, 'rgba(236,72,153,0.4)');
+                ctx.strokeStyle = lg;
+                ctx.beginPath(); ctx.moveTo(lx, BED_TOP); ctx.lineTo(lx, BED_FRONT); ctx.stroke();
+            }
+            ctx.restore();
             ctx.restore();
 
             // cadre chromé du plateau
@@ -2143,8 +2403,21 @@
             ctx.strokeStyle = 'rgba(0,0,0,0.55)';
             ctx.lineWidth = 1.2;
             ctx.strokeRect(BED_LEFT - 2.8, BED_TOP - 2.8, BED_RIGHT - BED_LEFT + 5.6, BED_FRONT - BED_TOP + 5.6);
+            {
+                const gx = BED_LEFT + ((T * 140) % ((BED_RIGHT - BED_LEFT) + 300)) - 150;
+                const gg = ctx.createLinearGradient(gx - 90, 0, gx + 90, 0);
+                gg.addColorStop(0, 'rgba(255,255,255,0)'); gg.addColorStop(0.5, 'rgba(255,255,255,0.75)'); gg.addColorStop(1, 'rgba(255,255,255,0)');
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(BED_LEFT - 4, BED_TOP - 4, BED_RIGHT - BED_LEFT + 8, BED_FRONT - BED_TOP + 8);
+                ctx.rect(BED_LEFT + 3, BED_TOP + 3, BED_RIGHT - BED_LEFT - 6, BED_FRONT - BED_TOP - 6);
+                ctx.clip('evenodd');
+                ctx.fillStyle = gg;
+                ctx.fillRect(BED_LEFT - 4, BED_TOP - 4, BED_RIGHT - BED_LEFT + 8, BED_FRONT - BED_TOP + 8);
+                ctx.restore();
+            }
 
-            // ===== Parois latérales : laiton poli + insert acajou =====
+            // ===== Parois latérales : montants chromés + vitre acrylique + bandeau LED =====
             const drawSideWall = (isLeft) => {
                 const wallW = 34;
                 const wallTop = BED_TOP - 8;
@@ -2153,110 +2426,49 @@
                 const flip = (p) => (isLeft ? p : 1 - p);
 
                 ctx.save();
-                ctx.shadowColor = 'rgba(0,0,0,0.7)';
-                ctx.shadowBlur = 18;
-                ctx.shadowOffsetX = isLeft ? -4 : 4;
-                ctx.shadowOffsetY = 6;
-                ctx.fillStyle = '#2a1805';
-                ctx.beginPath();
-                ctx.roundRect(wallX, wallTop, wallW, wallH, 9);
-                ctx.fill();
+                ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 18;
+                ctx.shadowOffsetX = isLeft ? -4 : 4; ctx.shadowOffsetY = 6;
+                ctx.fillStyle = '#0a0f1f';
+                ctx.beginPath(); ctx.roundRect(wallX, wallTop, wallW, wallH, 8); ctx.fill();
                 ctx.restore();
 
-                // cylindre de laiton
-                const brass = ctx.createLinearGradient(wallX, 0, wallX + wallW, 0);
-                const stops = [[0, '#3a2204'], [0.1, '#a9690c'], [0.26, '#fff0a0'], [0.4, '#f0b429'], [0.62, '#a8650a'], [0.82, '#e8b23a'], [1, '#3a2204']];
-                stops.forEach(([p, col]) => brass.addColorStop(flip(p), col));
-                ctx.fillStyle = brass;
-                ctx.beginPath();
-                ctx.roundRect(wallX, wallTop, wallW, wallH, 9);
-                ctx.fill();
+                const col = ctx.createLinearGradient(wallX, 0, wallX + wallW, 0);
+                [[0, '#2b3445'], [0.12, '#aab6ca'], [0.3, '#ffffff'], [0.5, '#9aa6bb'], [0.78, '#e2e8f3'], [1, '#2b3445']].forEach(([p, c]) => col.addColorStop(flip(p), c));
+                ctx.fillStyle = col;
+                ctx.beginPath(); ctx.roundRect(wallX, wallTop, wallW, wallH, 8); ctx.fill();
 
-                ctx.save();
-                ctx.beginPath();
-                ctx.roundRect(wallX, wallTop, wallW, wallH, 9);
-                ctx.clip();
+                // vitre acrylique teintée en retrait
+                const gx = wallX + 7, gw = wallW - 14, gy = wallTop + 14, gh = wallH - 28;
+                ctx.fillStyle = '#04081a'; ctx.fillRect(gx, gy, gw, gh);
+                const gl = ctx.createLinearGradient(gx, 0, gx + gw, 0);
+                gl.addColorStop(flip(0), 'rgba(90,170,255,0.38)'); gl.addColorStop(flip(0.5), 'rgba(90,170,255,0.08)'); gl.addColorStop(flip(1), 'rgba(160,220,255,0.3)');
+                ctx.fillStyle = gl; ctx.fillRect(gx, gy, gw, gh);
 
-                // insert acajou en retrait
-                const inX = wallX + 7;
-                const inY = wallTop + 12;
-                const inW = wallW - 14;
-                const inH = wallH - 24;
-                ctx.fillStyle = pusherState.textures.woodGrain ? (ctx.createPattern(pusherState.textures.woodGrain, 'repeat') || '#3d1d0e') : '#3d1d0e';
-                ctx.fillRect(inX, inY, inW, inH);
-                const woodRound = ctx.createLinearGradient(inX, 0, inX + inW, 0);
-                woodRound.addColorStop(0, 'rgba(0,0,0,0.65)');
-                woodRound.addColorStop(0.3, 'rgba(255,190,120,0.10)');
-                woodRound.addColorStop(0.7, 'rgba(0,0,0,0.0)');
-                woodRound.addColorStop(1, 'rgba(0,0,0,0.6)');
-                ctx.fillStyle = woodRound;
-                ctx.fillRect(inX, inY, inW, inH);
-                const woodTop = ctx.createLinearGradient(0, inY, 0, inY + 22);
-                woodTop.addColorStop(0, 'rgba(0,0,0,0.55)');
-                woodTop.addColorStop(1, 'rgba(0,0,0,0)');
-                ctx.fillStyle = woodTop;
-                ctx.fillRect(inX, inY, inW, 22);
-
-                ctx.strokeStyle = 'rgba(20,9,1,0.9)';
-                ctx.lineWidth = 1.6;
-                ctx.strokeRect(inX - 0.8, inY - 0.8, inW + 1.6, inH + 1.6);
-                ctx.strokeStyle = 'rgba(255,240,170,0.5)';
-                ctx.lineWidth = 0.8;
-                ctx.strokeRect(inX - 2.2, inY - 2.2, inW + 4.4, inH + 4.4);
-
-                // barrettes de laiton transversales
-                for (let by = inY + 104; by < inY + inH - 40; by += 104) {
-                    const bar = ctx.createLinearGradient(0, by - 3, 0, by + 3);
-                    bar.addColorStop(0, '#fff0a0');
-                    bar.addColorStop(0.5, '#d99410');
-                    bar.addColorStop(1, '#6b3d06');
-                    ctx.fillStyle = bar;
-                    ctx.fillRect(inX - 2, by - 3, inW + 4, 6);
-                    ctx.fillStyle = 'rgba(0,0,0,0.5)';
-                    ctx.fillRect(inX, by + 3, inW, 2.5);
+                // bandeau LED animé sur le bord côté plateau
+                const lx = isLeft ? gx + gw - 5 : gx + 1;
+                for (let y = gy + 2; y < gy + gh - 8; y += 26) {
+                    const hue = (T * 70 + y * 0.35) % 360;
+                    ctx.fillStyle = `hsla(${hue},100%,62%,0.28)`; ctx.fillRect(lx - 2, y - 1, 8, 24);
+                    ctx.fillStyle = `hsl(${hue},100%,66%)`; ctx.fillRect(lx, y, 4, 20);
                 }
 
-                // vis cruciformes en laiton
-                const screwX = wallX + wallW / 2;
-                let n = 0;
-                for (let sy = inY + 26; sy < inY + inH - 12; sy += 52) {
-                    drawScrew(ctx, screwX, sy, 4.4, 0.5 + (n++) * 0.7);
-                }
-
-                // reflet qui glisse le long du laiton
+                // reflet qui glisse sur l'acrylique
                 const sweepY = wallTop + ((T * 110) % (wallH + 220)) - 110;
-                const shine = ctx.createLinearGradient(0, sweepY - 80, 0, sweepY + 80);
-                shine.addColorStop(0, 'rgba(255,255,255,0)');
-                shine.addColorStop(0.5, 'rgba(255,255,255,0.30)');
-                shine.addColorStop(1, 'rgba(255,255,255,0)');
-                ctx.fillStyle = shine;
-                ctx.fillRect(wallX, wallTop, wallW, wallH);
-
-                // chapeaux haut / bas
-                for (const capY of [wallTop, wallTop + wallH - 11]) {
-                    const cap = ctx.createLinearGradient(0, capY, 0, capY + 11);
-                    cap.addColorStop(0, '#fff2a8');
-                    cap.addColorStop(0.5, '#c9840f');
-                    cap.addColorStop(1, '#5a3205');
-                    ctx.fillStyle = cap;
-                    ctx.fillRect(wallX, capY, wallW, 11);
-                }
-
-                // filet lumineux côté plateau
-                const hx = isLeft ? wallX + wallW - 2.2 : wallX + 2.2;
-                ctx.strokeStyle = 'rgba(255,252,220,0.85)';
-                ctx.lineWidth = 1.6;
-                ctx.beginPath();
-                ctx.moveTo(hx, wallTop + 6);
-                ctx.lineTo(hx, wallTop + wallH - 6);
-                ctx.stroke();
+                const sg = ctx.createLinearGradient(0, sweepY - 60, 0, sweepY + 60);
+                sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.22)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+                ctx.save(); ctx.beginPath(); ctx.rect(gx, gy, gw, gh); ctx.clip();
+                ctx.fillStyle = sg; ctx.fillRect(gx, gy, gw, gh);
                 ctx.restore();
 
-                ctx.strokeStyle = 'rgba(25,12,2,0.95)';
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-                ctx.roundRect(wallX, wallTop, wallW, wallH, 9);
-                ctx.stroke();
+                // boulons chromés
+                for (let by = wallTop + 8; by < wallTop + wallH - 6; by += 150) {
+                    const bgd = ctx.createRadialGradient(wallX + wallW / 2 - 1, by - 1, 0.5, wallX + wallW / 2, by, 4.5);
+                    bgd.addColorStop(0, '#ffffff'); bgd.addColorStop(0.6, '#8e9ab0'); bgd.addColorStop(1, '#2b3445');
+                    ctx.fillStyle = bgd; ctx.beginPath(); ctx.arc(wallX + wallW / 2, by, 4.5, 0, Math.PI * 2); ctx.fill();
+                }
+
+                ctx.strokeStyle = 'rgba(5,8,20,0.95)'; ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.roundRect(wallX, wallTop, wallW, wallH, 8); ctx.stroke();
             };
 
             drawSideWall(true);
@@ -2330,16 +2542,77 @@
 
             // lèvre avant en laiton biseauté
             const trimGrad = ctx.createLinearGradient(0, pusherFrontY - 12, 0, pusherFrontY);
-            trimGrad.addColorStop(0, '#fff6bd');
-            trimGrad.addColorStop(0.35, '#f5c030');
-            trimGrad.addColorStop(0.7, '#b8700c');
-            trimGrad.addColorStop(1, '#5a3205');
+            trimGrad.addColorStop(0, '#ffffff');
+            trimGrad.addColorStop(0.35, '#dbe4f2');
+            trimGrad.addColorStop(0.7, '#8795ad');
+            trimGrad.addColorStop(1, '#2b3445');
             ctx.fillStyle = trimGrad;
             ctx.fillRect(BED_LEFT + 6, pusherFrontY - 12, (BED_RIGHT - BED_LEFT) - 12, 12);
             ctx.fillStyle = 'rgba(255,255,255,0.7)';
             ctx.fillRect(BED_LEFT + 6, pusherFrontY - 12, (BED_RIGHT - BED_LEFT) - 12, 1.2);
             ctx.fillStyle = 'rgba(0,0,0,0.5)';
             ctx.fillRect(BED_LEFT + 6, pusherFrontY - 0.8, (BED_RIGHT - BED_LEFT) - 12, 0.8);
+
+            // ===== Plateau du poussoir : tôle larmée en acier, rails latéraux, bandeau d'avertissement =====
+            if (!pusherState.textures.diamond) {
+                const dc = document.createElement('canvas'); dc.width = dc.height = 22;
+                const dg = dc.getContext('2d');
+                dg.fillStyle = 'rgba(255,255,255,0.35)'; dg.beginPath(); dg.moveTo(11, 3); dg.lineTo(15, 11); dg.lineTo(11, 19); dg.lineTo(7, 11); dg.closePath(); dg.fill();
+                dg.fillStyle = 'rgba(0,0,0,0.25)'; dg.beginPath(); dg.moveTo(11, 6); dg.lineTo(14, 11); dg.lineTo(11, 16); dg.closePath(); dg.fill();
+                pusherState.textures.diamond = ctx.createPattern(dc, 'repeat');
+            }
+            ctx.save();
+            ctx.beginPath(); ctx.rect(BED_LEFT + 4, BED_TOP + 2, (BED_RIGHT - BED_LEFT) - 8, pusherFrontY - 12 - (BED_TOP + 2)); ctx.clip();
+            const plateG = ctx.createLinearGradient(0, BED_TOP, 0, pusherFrontY);
+            plateG.addColorStop(0, '#6e7b92'); plateG.addColorStop(0.5, '#b4bfd1'); plateG.addColorStop(1, '#8794ab');
+            ctx.fillStyle = plateG; ctx.fillRect(BED_LEFT, BED_TOP, BED_RIGHT - BED_LEFT, pusherFrontY - BED_TOP);
+            ctx.fillStyle = pusherState.textures.diamond; ctx.fillRect(BED_LEFT, BED_TOP, BED_RIGHT - BED_LEFT, pusherFrontY - BED_TOP);
+            const plateVid = pusherState.video && pusherState.video.el;
+            const plateHasVideo = Boolean(plateVid && plateVid.readyState >= 2 && plateVid.videoWidth > 0);
+            if (plateHasVideo) {
+                const vx = BED_LEFT + 14, vy = BED_TOP + 2, vw = (BED_RIGHT - BED_LEFT) - 28, vh = pusherFrontY - 12 - vy;
+                const sw = plateVid.videoWidth, sh = plateVid.videoHeight;
+                ctx.save();
+                ctx.beginPath(); ctx.rect(vx, vy, vw, vh); ctx.clip();
+                ctx.fillStyle = '#000'; ctx.fillRect(vx, vy, vw, vh);
+                if (pusherState.video.fit === 'stretch') {
+                    ctx.drawImage(plateVid, vx, vy, vw, vh);
+                } else {
+                    const k = pusherState.video.fit === 'cover' ? Math.max(vw / sw, vh / sh) : Math.min(vw / sw, vh / sh);
+                    const dw = sw * k, dh = sh * k;
+                    ctx.drawImage(plateVid, vx + (vw - dw) / 2, vy + (vh - dh) / 2, dw, dh);
+                }
+                const gloss = ctx.createLinearGradient(0, vy, 0, vy + vh);
+                gloss.addColorStop(0, 'rgba(255,255,255,0.12)'); gloss.addColorStop(0.45, 'rgba(255,255,255,0)'); gloss.addColorStop(1, 'rgba(0,0,0,0.25)');
+                ctx.fillStyle = gloss; ctx.fillRect(vx, vy, vw, vh);
+                ctx.restore();
+                ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1.5;
+                ctx.strokeRect(vx, vy, vw, vh);
+            }
+            const plateBack = ctx.createLinearGradient(0, BED_TOP, 0, BED_TOP + 70);
+            plateBack.addColorStop(0, 'rgba(0,0,0,0.65)'); plateBack.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.globalAlpha = plateHasVideo ? 0.2 : 1; ctx.fillStyle = plateBack; ctx.fillRect(BED_LEFT, BED_TOP, BED_RIGHT - BED_LEFT, 70); ctx.globalAlpha = 1;
+            ctx.fillStyle = 'rgba(0,0,0,0.35)';
+            ctx.fillRect(BED_LEFT + 4, BED_TOP, 10, pusherFrontY - BED_TOP);
+            ctx.fillRect(BED_RIGHT - 14, BED_TOP, 10, pusherFrontY - BED_TOP);
+            ctx.restore();
+
+            ctx.save();
+            ctx.beginPath(); ctx.rect(BED_LEFT + 6, pusherFrontY - 12, (BED_RIGHT - BED_LEFT) - 12, 6); ctx.clip();
+            ctx.fillStyle = '#111111'; ctx.fillRect(BED_LEFT + 6, pusherFrontY - 12, (BED_RIGHT - BED_LEFT) - 12, 6);
+            ctx.fillStyle = '#facc15';
+            for (let hx = BED_LEFT - 6; hx < BED_RIGHT; hx += 24) {
+                ctx.beginPath(); ctx.moveTo(hx, pusherFrontY - 6); ctx.lineTo(hx + 12, pusherFrontY - 6); ctx.lineTo(hx + 18, pusherFrontY - 12); ctx.lineTo(hx + 6, pusherFrontY - 12); ctx.closePath(); ctx.fill();
+            }
+            ctx.restore();
+
+            ctx.save();
+            ctx.beginPath(); ctx.rect(BED_LEFT, BED_TOP, BED_RIGHT - BED_LEFT, BED_FRONT - BED_TOP); ctx.clip();
+            const castSh = ctx.createLinearGradient(0, pusherFrontY, 0, pusherFrontY + 42);
+            castSh.addColorStop(0, 'rgba(0,0,0,0.55)'); castSh.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = castSh;
+            ctx.fillRect(BED_LEFT, pusherFrontY, BED_RIGHT - BED_LEFT, 42);
+            ctx.restore();
 
             // visée
             ctx.save();
@@ -2353,9 +2626,25 @@
             ctx.restore();
 
             // ===== Pièces et cartes (sprites pré-rendus) =====
+            const alphaI = pusherState.alpha || 0;
             for (const item of pusherState.items) {
+                const ix = item.px === undefined ? item.x : item.px + (item.x - item.px) * alphaI;
+                const iy = item.py === undefined ? item.y : item.py + (item.y - item.py) * alphaI;
+                if (item.skyDropping) {
+                    const pr = item.dropProg || 0;
+                    ctx.fillStyle = `rgba(0,0,0,${0.12 + 0.3 * pr})`;
+                    ctx.beginPath();
+                    ctx.ellipse(ix, item.landY === undefined ? iy : item.landY + item.radius * 0.35, item.radius * (0.55 + 0.4 * pr), item.radius * (0.2 + 0.12 * pr), 0, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                if (!item.skyDropping && !item.falling) {
+                    ctx.fillStyle = 'rgba(0,0,0,0.34)';
+                    ctx.beginPath();
+                    ctx.ellipse(ix + 3, iy + 5, item.radius * 0.96, item.radius * 0.9, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                }
                 ctx.save();
-                ctx.translate(item.x, item.y);
+                ctx.translate(ix, iy);
                 ctx.rotate(item.rotation || 0);
                 ctx.scale(item.scale, item.scale);
 
@@ -2369,13 +2658,25 @@
                     ctx.fill();
                 }
 
+                if (item.skyDropping && item.kind === 'coin') {
+                    ctx.scale(1, Math.max(0.22, Math.abs(Math.cos(item.flip || 0))));
+                } else if (item.settle > 0) {
+                    ctx.scale(1, 1 - 0.1 * item.settle * Math.abs(Math.sin(item.settle * 9)));
+                }
+
                 if (item.kind === 'card') {
                     const spr = getCardSprite(Math.max(1, Number(item.starsValue) || 1));
                     ctx.drawImage(spr.c, -spr.w / 2, -spr.h / 2, spr.w, spr.h);
+                    drawCardOwnerLabel(ctx, item.owner, spr);
                 } else {
+                    ctx.fillStyle = '#7a4a08';
+                    ctx.beginPath();
+                    ctx.ellipse(0, 2.4, item.radius * 0.97, item.radius * 0.97, 0, 0, Math.PI * 2);
+                    ctx.fill();
                     const variant = (String(item.id || 'a').charCodeAt(0) || 0) % 3;
                     const spr = getCoinSprite(variant);
                     ctx.drawImage(spr.c, -spr.w / 2, -spr.h / 2, spr.w, spr.h);
+                    drawCoinOwnerAvatar(ctx, item.owner);
                 }
 
                 ctx.restore();
@@ -2396,6 +2697,13 @@
             glass.addColorStop(1.00, 'rgba(255,255,255,0.02)');
             ctx.fillStyle = glass;
             ctx.fillRect(BED_LEFT, BED_TOP, BED_RIGHT - BED_LEFT, BED_FRONT - BED_TOP);
+            {
+                const swx = BED_LEFT + (((T * 0.06) % 1) * ((BED_RIGHT - BED_LEFT) + 700)) - 350;
+                const swG = ctx.createLinearGradient(swx - 120, BED_TOP, swx + 120, BED_FRONT);
+                swG.addColorStop(0, 'rgba(255,255,255,0)'); swG.addColorStop(0.5, 'rgba(255,255,255,0.07)'); swG.addColorStop(1, 'rgba(255,255,255,0)');
+                ctx.fillStyle = swG;
+                ctx.fillRect(BED_LEFT, BED_TOP, BED_RIGHT - BED_LEFT, BED_FRONT - BED_TOP);
+            }
             const glassEdge = ctx.createLinearGradient(0, BED_TOP, 0, BED_TOP + 26);
             glassEdge.addColorStop(0, 'rgba(0,0,0,0.35)');
             glassEdge.addColorStop(1, 'rgba(0,0,0,0)');
@@ -2594,7 +2902,18 @@
             try {
                 const ctx = pusherState.ctx;
                 if (ctx && pusherState.width && pusherState.height) {
-                    stepPusherPhysics();
+                    const nowT = performance.now();
+                    const frameDt = Math.min(100, nowT - (pusherState.lastFrameT || nowT));
+                    pusherState.lastFrameT = nowT;
+                    pusherState.accum = (pusherState.accum || 0) + frameDt;
+                    let steps = 0;
+                    while (pusherState.accum >= 16.667 && steps < 5) {
+                        stepPusherPhysics();
+                        pusherState.accum -= 16.667;
+                        steps++;
+                    }
+                    if (steps === 5) pusherState.accum = 0;
+                    pusherState.alpha = pusherState.accum / 16.667;
 
                     ctx.save();
                     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -2605,7 +2924,10 @@
                     ctx.translate(offsetX, offsetY);
                     ctx.scale(scale * stretchX, scale);
 
+                    const realOffset = pusherState.pusherOffset;
+                    pusherState.pusherOffset = pusherState.prevPusherOffset + (realOffset - pusherState.prevPusherOffset) * pusherState.alpha;
                     drawPusherTable(ctx);
+                    pusherState.pusherOffset = realOffset;
 
                     ctx.restore();
                 }
