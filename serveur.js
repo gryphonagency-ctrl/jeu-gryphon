@@ -239,6 +239,7 @@ const protectedRoutes = new Set([
     '/tower-up.html',
     '/tir-a-la-corde.html',
     '/tir_a_la_corde_tiktok_realiste.html',
+    '/stand_piscine_de_ballons_en_pagaille.html',
     '/pont-de-verre.html',
     '/flipper-neon.html',
     '/gryphon-blackjack.html',
@@ -395,6 +396,7 @@ store.grantGameAccessToExistingCreators('/petits-chevaux.html');
 store.grantGameAccessToExistingCreators('/lunar-interstellar.html');
 store.grantGameAccessToExistingCreators('/monopoly-royal-tiktok-live.html');
 store.grantGameAccessToExistingCreators('/tir_a_la_corde_tiktok_realiste.html');
+store.grantGameAccessToExistingCreators('/stand_piscine_de_ballons_en_pagaille.html');
 const staticGameTitles = {
     '/combat-goku-luffy.html': 'Luffy contre Goku',
     '/showdown-tiktok.html': 'Showdown A vs B',
@@ -479,6 +481,7 @@ const staticGameTitles = {
     '/tower-up.html': 'Tower Up — La tour du LIVE',
     '/tir-a-la-corde.html': 'Tir à la corde — Griffon Arcade',
     '/tir_a_la_corde_tiktok_realiste.html': 'Tir à la Corde — Stand de Fête Foraine',
+    '/stand_piscine_de_ballons_en_pagaille.html': 'Stand Piscine de Ballons',
     '/pont-de-verre.html': 'Le Pont de Verre — Griffon Arcade',
     '/coffres': 'Les Coffres',
     '/inedexd.html': 'Six Boîtes'
@@ -557,6 +560,7 @@ const gameRouteIds = new Map([
     ['/tower-up.html', '/tower-up.html'],
     ['/tir-a-la-corde.html', '/tir-a-la-corde.html'],
     ['/tir_a_la_corde_tiktok_realiste.html', '/tir_a_la_corde_tiktok_realiste.html'],
+    ['/stand_piscine_de_ballons_en_pagaille.html', '/stand_piscine_de_ballons_en_pagaille.html'],
     ['/pont-de-verre.html', '/pont-de-verre.html'],
     ['/roue-du-cirque.html', '/roue-du-cirque.html'],
     ['/multirou.html', '/multirou.html'],
@@ -3973,6 +3977,7 @@ const server = http.createServer((req, res) => {
         ['/tower-up.html', [towerUpFile, 'text/html; charset=utf-8']],
         ['/tir-a-la-corde.html', [path.join(__dirname, 'tir-a-la-corde.html'), 'text/html; charset=utf-8']],
         ['/tir_a_la_corde_tiktok_realiste.html', [path.join(__dirname, 'tir_a_la_corde_tiktok_realiste.html'), 'text/html; charset=utf-8']],
+        ['/stand_piscine_de_ballons_en_pagaille.html', [path.join(__dirname, 'stand_piscine_de_ballons_en_pagaille.html'), 'text/html; charset=utf-8']],
         ['/pont-de-verre.html', [path.join(__dirname, 'pont-de-verre.html'), 'text/html; charset=utf-8']],
         ['/gryphon-plinko', [gryphonPlinkoFile, 'text/html; charset=utf-8']],
         ['/index.html', [gryphonPlinkoFile, 'text/html; charset=utf-8']],
@@ -4063,6 +4068,7 @@ const server = http.createServer((req, res) => {
         ['/images-vitrine/tower-up.png', [path.join(__dirname, 'images-vitrine', 'tower-up.png'), 'image/png']],
         ['/images-vitrine/tir-a-la-corde.svg', [path.join(__dirname, 'images-vitrine', 'tir-a-la-corde.svg'), 'image/svg+xml; charset=utf-8']],
         ['/images-vitrine/tir-a-la-corde-tiktok-realiste.png', [path.join(__dirname, 'images-vitrine', 'tir-a-la-corde-tiktok-realiste.png'), 'image/png']],
+        ['/images-vitrine/stand-piscine-de-ballons-en-pagaille.png', [path.join(__dirname, 'images-vitrine', 'stand-piscine-de-ballons-en-pagaille.png'), 'image/png']],
         ['/images-vitrine/pont-de-verre.svg', [path.join(__dirname, 'images-vitrine', 'pont-de-verre.svg'), 'image/svg+xml; charset=utf-8']],
         ['/images-vitrine/noyau-des-abysses.svg', [path.join(__dirname, 'images-vitrine', 'noyau-des-abysses.svg'), 'image/svg+xml; charset=utf-8']],
         ['/images-vitrine/mot-du-live.svg', [path.join(__dirname, 'images-vitrine', 'mot-du-live.svg'), 'image/svg+xml; charset=utf-8']],

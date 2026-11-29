@@ -1,0 +1,1946 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Stand Piscine de Ballons - TikTok Live</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #090d1f;
+            font-family: 'Inter', sans-serif;
+            color: #f8fafc;
+        }
+        .font-display {
+            font-family: 'Fredoka', sans-serif;
+        }
+        #balloonCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            touch-action: none;
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.88);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(251, 191, 36, 0.28);
+            box-shadow: 0 14px 35px rgba(0, 0, 0, 0.65);
+        }
+        #walletBanner[hidden] { display: none; }
+        #walletBanner {
+            position: fixed;
+            inset: 0;
+            z-index: 60;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            pointer-events: none;
+        }
+        #walletBannerCard {
+            display: flex;
+            width: min(440px, calc(100vw - 32px));
+            align-items: center;
+            gap: 18px;
+            padding: 22px;
+            border: 3px solid #f5d36b;
+            border-radius: 20px;
+            background: linear-gradient(145deg, rgba(46, 26, 15, 0.98), rgba(15, 9, 6, 0.98));
+            box-shadow: 0 0 42px rgba(245, 158, 11, 0.35), inset 0 1px 0 rgba(255, 220, 170, 0.2);
+            animation: wallet-pop-in 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) both;
+        }
+        #walletBannerAvatar, #walletBannerFallback {
+            display: grid;
+            width: 82px;
+            height: 82px;
+            flex: 0 0 82px;
+            place-items: center;
+            overflow: hidden;
+            border: 3px solid #f5d36b;
+            border-radius: 50%;
+            background: #422006;
+            color: #ffe3a3;
+            font-size: 32px;
+            font-weight: 900;
+            object-fit: cover;
+        }
+        #walletBannerAvatar[hidden], #walletBannerFallback[hidden] { display: none; }
+        @keyframes wallet-pop-in {
+            from { transform: scale(0.82); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+        @media (max-width: 520px) {
+            #walletBannerCard { gap: 12px; padding: 16px; }
+            #walletBannerAvatar, #walletBannerFallback { width: 64px; height: 64px; flex-basis: 64px; }
+        }
+    </style>
+</head>
+<body class="relative">
+
+    <!-- Toile du stand de fête foraine et de la piscine de ballons -->
+    <canvas id="balloonCanvas"></canvas>
+
+    <!-- Contrôles rapides en haut à gauche -->
+    <div class="fixed top-3 left-3 sm:top-4 sm:left-4 z-20 flex items-center gap-2">
+        <div class="glass-panel px-3.5 h-10 rounded-xl flex items-center gap-3 text-xs sm:text-sm font-semibold">
+            <span class="text-amber-300 font-display" id="hudScore">0 ★</span>
+            <span class="text-slate-500">|</span>
+            <span class="text-slate-200">Ballons : <strong id="hudRemaining" class="text-emerald-300">680</strong></span>
+        </div>
+    </div>
+
+    <!-- Boutons d'action en haut à droite -->
+    <div class="fixed top-3 right-3 sm:top-4 sm:right-4 z-20 flex items-center gap-2">
+        <button onclick="toggleQueuePin()" class="glass-panel px-3.5 h-10 rounded-xl text-xs sm:text-sm font-semibold text-amber-200 hover:text-white transition flex items-center gap-1.5 cursor-pointer">
+            <span>📌</span>
+            <span id="pinBtnText">Épingler la file</span>
+        </button>
+        <button onclick="toggleConfigModal(true)" class="glass-panel px-3.5 h-10 rounded-xl text-xs sm:text-sm font-semibold text-amber-200 hover:text-white transition flex items-center gap-1.5 cursor-pointer">
+            <span>⚙️</span>
+            <span>Configuration</span>
+        </button>
+    </div>
+
+    <!-- Bannière d'impact et révélation de la récompense cachée -->
+    <div id="hitBanner" class="fixed inset-x-0 top-20 z-30 flex justify-center pointer-events-none hidden px-4">
+        <div class="glass-panel px-6 py-3.5 rounded-2xl border border-amber-400/50 text-center max-w-md">
+            <div id="hitPlayer" class="text-xs uppercase tracking-wider font-bold text-pink-400">@Joueur</div>
+            <div id="hitHeadline" class="font-display text-xl sm:text-2xl font-bold text-amber-300 mt-0.5">0 ÉTOILE !</div>
+            <div id="hitDetail" class="text-xs text-slate-300 mt-1">Récompense révélée</div>
+        </div>
+    </div>
+
+    <!-- File d'attente épinglable et librement déplaçable -->
+    <div id="pinnedQueueWidget" style="left: 16px; bottom: 16px;" class="fixed z-20 hidden w-64 max-w-[calc(100vw-2rem)] glass-panel rounded-2xl p-3.5">
+        <div id="pinnedQueueDragHandle" title="Glisser pour déplacer la file d'attente" class="flex items-center justify-between pb-2 mb-2 border-b border-white/10 cursor-move touch-none">
+            <div class="flex items-center gap-1.5">
+                <span class="text-amber-300 text-sm">⠿</span>
+                <span class="font-display text-sm font-bold text-amber-300">File d'Attente</span>
+            </div>
+            <button onclick="setQueuePinned(false)" onmousedown="event.stopPropagation()" ontouchstart="event.stopPropagation()" class="text-xs px-2 py-0.5 rounded-lg bg-white/10 hover:bg-rose-600 text-slate-200 hover:text-white transition cursor-pointer">
+                Retirer
+            </button>
+        </div>
+        <div id="pinnedQueueItems" class="max-h-48 overflow-y-auto space-y-1.5 text-xs">
+            <div class="text-slate-400 italic text-center py-2">File vide</div>
+        </div>
+    </div>
+
+    <!-- Modal de configuration & cadeaux TikTok Live -->
+    <div id="configModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex justify-end">
+        <div class="glass-panel w-full max-w-lg h-full overflow-y-auto p-5 sm:p-6 flex flex-col justify-between border-l border-amber-400/30">
+            <div class="space-y-5">
+                <div class="flex items-center justify-between pb-3 border-b border-white/10">
+                    <div>
+                        <h1 class="font-display text-xl font-bold text-amber-300">Stand Piscine de Ballons</h1>
+                        <p class="text-xs text-slate-400">Cadeaux TikTok Live, fléchettes et file d'attente</p>
+                    </div>
+                    <button onclick="toggleConfigModal(false)" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-rose-600 text-white font-bold flex items-center justify-center transition cursor-pointer">
+                        ✕
+                    </button>
+                </div>
+
+                <!-- Connexion TikTok Live -->
+                <div class="bg-black/35 border border-white/10 rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm font-bold text-amber-200">Compte TikTok Live</span>
+                        <span id="tiktokStatusBadge" class="text-xs px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                            Déconnecté
+                        </span>
+                    </div>
+                    <div class="flex gap-2">
+                        <input id="tiktokInput" type="text" placeholder="pseudo_tiktok (sans @)" onkeydown="if(event.key==='Enter') connectTikTok();" class="flex-1 bg-slate-900/90 border border-white/15 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-400">
+                        <button onclick="connectTikTok()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-500 hover:to-rose-500 text-white text-xs sm:text-sm font-bold transition cursor-pointer">
+                            Connecter
+                        </button>
+                    </div>
+                    <div id="tiktokActiveBox" class="hidden bg-emerald-950/40 border border-emerald-500/30 rounded-xl p-3 flex items-center justify-between text-xs">
+                        <div>
+                            <div id="tiktokActiveName" class="font-bold text-emerald-300">@pseudo</div>
+                            <div class="text-emerald-100/75">Écoute des cadeaux active</div>
+                        </div>
+                        <button onclick="disconnectTikTok()" class="text-rose-300 hover:underline cursor-pointer">Déconnecter</button>
+                    </div>
+                    <p class="pt-1 text-[11px] text-slate-400">La connexion au direct passe par le relais sécurisé de Griffon Arcade. Aucune adresse de connexion n’est affichée.</p>
+                </div>
+
+                <!-- Test de lancement de fléchettes sur cadeaux -->
+                <div class="bg-black/35 border border-white/10 rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm font-bold text-pink-300">🎯 Cadeaux Live → Fléchettes</span>
+                        <label class="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+                            <input id="autoGiftSwitch" type="checkbox" onchange="toggleAutoGiftStream()" class="rounded accent-pink-500">
+                            <span>Flux auto</span>
+                        </label>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <input id="giftSenderInput" type="text" value="@Spectateur" placeholder="@Pseudo" class="flex-1 min-w-[130px] bg-slate-900/90 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white">
+                        <button onclick="triggerGiftDart('🌹 Rose', 1)" class="px-3 py-1.5 rounded-xl bg-pink-600/85 hover:bg-pink-500 text-white text-xs font-bold transition cursor-pointer">
+                            🌹 1 Fléchette
+                        </button>
+                        <button onclick="triggerGiftDart('👑 Couronne', 4)" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition cursor-pointer">
+                            👑 4 Fléchettes
+                        </button>
+                        <button onclick="triggerGiftDart('1 pièce', 1)" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-200 text-xs font-bold transition cursor-pointer">🪙 1</button>
+                        <button onclick="triggerGiftDart('10 pièces', 10)" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-200 text-xs font-bold transition cursor-pointer">🪙 10</button>
+                        <button onclick="triggerGiftDart('100 pièces', 100)" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-200 text-xs font-bold transition cursor-pointer">🪙 100</button>
+                        <button onclick="triggerGiftDart('1000 pièces', 1000)" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-200 text-xs font-bold transition cursor-pointer">🪙 1000</button>
+                        <button onclick="simulateArcadeBigGift()" class="px-3 py-1.5 rounded-xl bg-fuchsia-600/85 hover:bg-fuchsia-500 text-white text-xs font-bold transition cursor-pointer">✨ Simuler gros cadeau</button>
+                        <button onclick="simulateArcadeShare()" class="px-3 py-1.5 rounded-xl bg-sky-600/85 hover:bg-sky-500 text-white text-xs font-bold transition cursor-pointer">📤 Simuler partage</button>
+                    </div>
+                    <div id="liveActivityLog" class="h-24 overflow-y-auto bg-black/50 border border-white/10 rounded-xl p-2.5 font-mono text-[11px] text-slate-300 space-y-1">
+                        <div class="text-slate-500">Aucun tir effectué pour le moment...</div>
+                    </div>
+                </div>
+
+                <!-- File d'attente -->
+                <div class="bg-black/35 border border-white/10 rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm font-bold text-amber-200">File d'Attente</span>
+                        <button onclick="clearQueue()" class="text-xs text-rose-300 hover:underline cursor-pointer">Vider</button>
+                    </div>
+                    <div class="flex gap-2">
+                        <input id="manualQueueName" type="text" placeholder="Pseudo joueur" onkeydown="if(event.key==='Enter') addManualQueuePlayer();" class="flex-1 bg-slate-900/90 border border-white/15 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-400">
+                        <input id="manualQueueDarts" type="number" min="1" max="50" value="1" class="w-16 bg-slate-900/90 border border-white/15 rounded-xl px-2 py-2 text-xs sm:text-sm text-white text-center font-bold focus:outline-none focus:border-amber-400">
+                        <button onclick="addManualQueuePlayer()" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold transition cursor-pointer">
+                            Ajouter
+                        </button>
+                    </div>
+                    <div id="drawerQueueItems" class="max-h-36 overflow-y-auto space-y-1.5 text-xs">
+                        <div class="text-slate-400 italic text-center py-2">File vide</div>
+                    </div>
+                </div>
+
+                <!-- Régénération du Monde des Ballons -->
+                <div class="bg-black/35 border border-white/10 rounded-2xl p-4 flex items-center justify-between gap-3">
+                    <div>
+                        <div class="text-sm font-bold text-amber-200">Remplir le stand de ballons</div>
+                        <div class="text-xs text-slate-400">Ballons empilés sans vide (50% à 0★, 50% de 1★ à 10★ cachés)</div>
+                    </div>
+                    <button onclick="populateBalloonWorld()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer shrink-0">
+                        Nouveau Stand
+                    </button>
+                </div>
+            </div>
+
+            <div class="pt-4 border-t border-white/10 flex items-center justify-between text-xs text-slate-400 mt-6">
+                <span>Cliquez un ballon ou envoyez un cadeau pour lancer une fléchette</span>
+                <button onclick="toggleConfigModal(false)" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold transition cursor-pointer">
+                    Fermer
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <aside id="walletBanner" role="status" aria-live="polite" aria-atomic="true" hidden>
+        <div id="walletBannerCard">
+            <img id="walletBannerAvatar" alt="" hidden>
+            <span id="walletBannerFallback" aria-hidden="true" hidden></span>
+            <div class="min-w-0 text-left">
+                <div class="text-xs font-black uppercase tracking-[0.2em] text-amber-300">SOLDE D’ÉTOILES</div>
+                <div id="walletBannerUsername" class="mt-1 truncate text-xl font-black text-white"></div>
+                <div id="walletBannerBalance" class="mt-1 text-base font-extrabold text-amber-200"></div>
+                <div id="walletBannerNote" class="mt-1 text-xs text-amber-100/80"></div>
+            </div>
+        </div>
+    </aside>
+
+    <script>
+        /**
+         * CONFIGURATION DU STAND PISCINE DE BALLONS EN PAGAILLE
+         * - Stand de fête foraine avec bassin / piscine rempli de ballons empilés les uns sur les autres
+         * - Aucune étoile visible sur l'extérieur des ballons avant éclatement
+         * - 50% des ballons contiennent 0 étoile, 50% contiennent entre 1 et 10 étoiles (révélées au perçage)
+         */
+        const BALLOON_COUNT = 680;
+        const WORLD_W = 2160;
+        const WORLD_H = 1260;
+        const POOL_LEFT = 54;
+        const POOL_RIGHT = WORLD_W - 54;
+        const POOL_FLOOR_Y = WORLD_H - 72;
+        const POOL_TOP_Y = 210;
+
+        const BALLOON_COLORS = [
+            { main: '#ef4444', light: '#fca5a5', shade: '#7f1d1d' },
+            { main: '#f97316', light: '#fdba74', shade: '#7c2d12' },
+            { main: '#eab308', light: '#fef08a', shade: '#713f12' },
+            { main: '#22c55e', light: '#86efac', shade: '#14532d' },
+            { main: '#06b6d4', light: '#a5f3fc', shade: '#164e63' },
+            { main: '#3b82f6', light: '#93c5fd', shade: '#1e3a8a' },
+            { main: '#a855f7', light: '#e9d5ff', shade: '#581c87' },
+            { main: '#ec4899', light: '#fbcfe8', shade: '#831843' },
+            { main: '#14b8a6', light: '#99f6e4', shade: '#134e4a' },
+            { main: '#f43f5e', light: '#fecdd3', shade: '#881337' }
+        ];
+
+        const worldState = {
+            canvas: null,
+            ctx: null,
+            width: 0,
+            height: 0,
+            cameraX: 0,
+            targetCameraX: 0,
+            isPanning: false,
+            panStartX: 0,
+            panStartCamX: 0,
+            panMoved: false,
+            panInterval: null,
+            balloons: [],
+            darts: [],
+            popParticles: [],
+            revealedPopups: [],
+            queue: [],
+            queuePinned: false,
+            tiktokConnected: false,
+            tiktokUser: '',
+            ws: null,
+            wsReconnectTimer: null,
+            autoGiftTimer: null,
+            score: 0,
+            time: 0,
+            bannerTimeout: null,
+            walletBannerTimeout: null,
+            refillTimer: null
+        };
+
+        /**
+         * GÉNÉRATION DES RÉCOMPENSES CACHÉES (50% 0 ÉTOILE / 50% 1 À 10 ÉTOILES)
+         */
+        function buildStarRewards(total) {
+            const halfZero = Math.floor(total * 0.5);
+            const halfStars = total - halfZero;
+            const list = [];
+
+            for (let i = 0; i < halfZero; i++) {
+                list.push(0);
+            }
+            for (let i = 0; i < halfStars; i++) {
+                const stars = Math.floor(Math.random() * 10) + 1;
+                list.push(stars);
+            }
+
+            for (let i = list.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [list[i], list[j]] = [list[j], list[i]];
+            }
+            return list;
+        }
+
+        /**
+         * EMPILAGE EN PAGAILLE DANS LA PISCINE DU STAND
+         */
+        function populateBalloonWorld() {
+            try {
+                if (worldState.refillTimer) {
+                    clearTimeout(worldState.refillTimer);
+                    worldState.refillTimer = null;
+                }
+                const rewards = buildStarRewards(BALLOON_COUNT);
+                worldState.balloons = [];
+                worldState.darts = [];
+                worldState.popParticles = [];
+                worldState.revealedPopups = [];
+                worldState.score = 0;
+
+                const innerLeft = POOL_LEFT + 14;
+                const innerRight = POOL_RIGHT - 14;
+                const usableW = innerRight - innerLeft;
+                const maxStackHeight = POOL_FLOOR_Y - POOL_TOP_Y;
+
+                // Grille dense en quinconce + décalages en pagaille pour ne laisser aucun espace vide
+                const cols = 34;
+                const rows = Math.ceil(BALLOON_COUNT / cols);
+                const cellW = usableW / cols;
+                const cellH = maxStackHeight / rows;
+
+                for (let i = 0; i < BALLOON_COUNT; i++) {
+                    const col = i % cols;
+                    const row = Math.floor(i / cols);
+                    const r = 34 + Math.random() * 14;
+                    const staggerX = (row % 2 === 1) ? cellW * 0.45 : 0;
+                    const jitterX = (Math.random() - 0.5) * cellW * 0.9;
+                    const jitterY = (Math.random() - 0.5) * cellH * 0.9;
+
+                    const wx = Math.max(
+                        innerLeft + r * 0.45,
+                        Math.min(innerRight - r * 0.45, innerLeft + (col + 0.5) * cellW + staggerX + jitterX)
+                    );
+                    const wy = Math.max(
+                        POOL_TOP_Y + r * 0.4,
+                        Math.min(POOL_FLOOR_Y - r * 0.35, POOL_FLOOR_Y - (row + 0.45) * cellH + jitterY)
+                    );
+                    const palette = BALLOON_COLORS[Math.floor(Math.random() * BALLOON_COLORS.length)];
+
+                    worldState.balloons.push({
+                        id: i + 1,
+                        x: wx,
+                        y: wy,
+                        baseX: wx,
+                        baseY: wy,
+                        r,
+                        tilt: (Math.random() - 0.5) * 0.85,
+                        color: palette,
+                        stars: rewards[i],
+                        popped: false,
+                        phase: Math.random() * Math.PI * 2,
+                        jiggleAmp: 0.7 + Math.random() * 1.4
+                    });
+                }
+
+                // Tri de profondeur pour donner du volume aux ballons empilés les uns sur les autres
+                worldState.balloons.sort((a, b) => a.y - b.y);
+
+                updateStatsHUD();
+                showHitBanner('Stand Piscine', `${BALLOON_COUNT} Ballons Empilés Sans Vide !`, 'Récompenses cachées à l\'intérieur • 50% 0★ / 50% 1★ à 10★');
+            } catch (err) {
+                console.error('Erreur lors de la création des ballons :', err);
+            }
+        }
+
+        function updateStatsHUD() {
+            const remaining = worldState.balloons.filter((b) => !b.popped).length;
+            const scoreEl = document.getElementById('hudScore');
+            const remEl = document.getElementById('hudRemaining');
+            if (scoreEl) scoreEl.textContent = `${worldState.score} ★`;
+            if (remEl) remEl.textContent = String(remaining);
+        }
+
+        /**
+         * BANNIÈRE D'IMPACT
+         */
+        function showHitBanner(player, headline, detail) {
+            const banner = document.getElementById('hitBanner');
+            if (!banner) return;
+            document.getElementById('hitPlayer').textContent = player;
+            document.getElementById('hitHeadline').textContent = headline;
+            document.getElementById('hitDetail').textContent = detail;
+
+            banner.classList.remove('hidden');
+            clearTimeout(worldState.bannerTimeout);
+            worldState.bannerTimeout = setTimeout(() => {
+                banner.classList.add('hidden');
+            }, 2300);
+        }
+
+        /**
+         * LANCER DE FLÉCHETTES SUR LES BALLONS (PAR CADEAU LIVE OU CLIC)
+         */
+        function launchDartTowardBalloon(balloon, senderName, giftLabel, options = {}) {
+            if (!balloon || balloon.popped) return;
+
+            const { scale, offsetX } = getViewportTransform();
+            const visibleCenterWorldX = offsetX + (worldState.width * 0.5) / scale;
+            const startX = visibleCenterWorldX + (Math.random() - 0.5) * 320;
+            const startY = WORLD_H - 35;
+
+            worldState.darts.push({
+                x: startX,
+                y: startY,
+                targetBalloonId: balloon.id,
+                speed: (worldState.pendingShots || 0) > 60 ? 30 : 18,
+                senderName,
+                giftLabel,
+                isReal: options.isReal === true,
+                queueMode: options.queueMode || null
+            });
+        }
+
+        function triggerGiftDart(giftLabel, dartCount, options = {}) {
+            const senderInput = document.getElementById('giftSenderInput');
+            const rawSender = options.senderName || (senderInput && senderInput.value.trim()
+                ? senderInput.value.trim()
+                : (worldState.tiktokConnected && worldState.tiktokUser ? worldState.tiktokUser : '@Spectateur'));
+            const formattedSender = rawSender.startsWith('@') ? rawSender : `@${rawSender}`;
+
+            const n = Math.floor(Number(dartCount));
+            if (!Number.isSafeInteger(n) || n < 1) {
+                console.error('Nombre de fléchettes invalide :', dartCount);
+                appendLog('⚠️ Nombre de fléchettes invalide : tir annulé.');
+                return false;
+            }
+            worldState.shotQueue = worldState.shotQueue || [];
+            enqueuePlayer(formattedSender, n);
+            worldState.shotQueue.push({
+                sender: formattedSender,
+                giftLabel,
+                left: n,
+                isReal: options.isReal === true
+            });
+            worldState.pendingShots = (worldState.pendingShots || 0) + n;
+            appendLog(`🎯 ${formattedSender} (${giftLabel}) → ${n} tir(s) automatique(s) !`);
+            startShotLauncher();
+            return true;
+        }
+
+        // Tirs automatiques : la cadence s'adapte au nombre de tirs en attente (1 à 1000+ sans saturer l'écran)
+        function startShotLauncher() {
+            if (worldState.shotTimer) return;
+            worldState.shotTimer = setInterval(() => {
+                const q = worldState.shotQueue;
+                if (!q || q.length === 0) {
+                    clearInterval(worldState.shotTimer);
+                    worldState.shotTimer = null;
+                    return;
+                }
+                const targeted = new Set(worldState.darts.map((d) => d.targetBalloonId));
+                const avail = worldState.balloons.filter((b) => !b.popped && !targeted.has(b.id));
+                let perTick = Math.max(1, Math.ceil((worldState.pendingShots || 1) / 40));
+                while (perTick-- > 0 && q.length > 0 && avail.length > 0) {
+                    const entry = q[0];
+                    const chosen = avail.splice(Math.floor(Math.random() * avail.length), 1)[0];
+                    launchDartTowardBalloon(chosen, entry.sender, entry.giftLabel, {
+                        isReal: entry.isReal,
+                        queueMode: 'matching'
+                    });
+                    entry.left--;
+                    worldState.pendingShots--;
+                    if (entry.left <= 0) q.shift();
+                }
+            }, 80);
+        }
+
+        function playPopSound() {
+            const nowMs = performance.now();
+            if (nowMs - (worldState.lastPop || 0) < 45) return;
+            worldState.lastPop = nowMs;
+            try {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (!AC) return;
+                const ac = worldState.audio || (worldState.audio = new AC());
+                if (ac.state === 'suspended') ac.resume();
+                const n = Math.floor(ac.sampleRate * 0.18);
+                const buf = ac.createBuffer(1, n, ac.sampleRate);
+                const d = buf.getChannelData(0);
+                for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.5);
+                const src = ac.createBufferSource(); src.buffer = buf;
+                const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 700 + Math.random() * 500;
+                const g = ac.createGain(); g.gain.value = 0.5;
+                src.connect(f); f.connect(g); g.connect(ac.destination); src.start();
+            } catch (e) { /* audio indisponible */ }
+        }
+
+        function onBalloonHit(balloon, dart) {
+            if (balloon.popped) return;
+            balloon.popped = true;
+
+            let player = dart.senderName || '@Joueur';
+            const queuedIndex = dart.queueMode === 'head'
+                ? (worldState.queue.length ? 0 : -1)
+                : dart.queueMode === 'matching'
+                    ? worldState.queue.findIndex((item) => item.name === player)
+                    : -1;
+            if (queuedIndex >= 0) {
+                const queuedPlayer = worldState.queue[queuedIndex];
+                player = queuedPlayer.name;
+                queuedPlayer.turns -= 1;
+                if (queuedPlayer.turns <= 0) worldState.queue.splice(queuedIndex, 1);
+                renderQueueLists();
+            }
+
+            worldState.score += balloon.stars;
+            updateStatsHUD();
+            if (balloon.stars > 0 && dart.isReal) {
+                if (!window.ArcadeStars || typeof window.ArcadeStars.award !== 'function') {
+                    console.error('Gain réel non crédité : ArcadeStars.award est indisponible.');
+                    appendLog('⚠️ Gain réel non crédité : portefeuille indisponible.');
+                } else {
+                    window.ArcadeStars.award({
+                        username: player.replace(/^@+/, ''),
+                        amount: balloon.stars
+                    }).catch((error) => {
+                        console.error(`Impossible de créditer les étoiles de ${player} :`, error);
+                        appendLog(`⚠️ Crédit des étoiles de ${player} impossible.`);
+                    });
+                }
+            }
+
+            // Révélation visuelle à l'endroit exact où le ballon a été percé
+            worldState.revealedPopups.push({
+                x: balloon.x,
+                y: balloon.y - 10,
+                vy: -1.3,
+                stars: balloon.stars,
+                alpha: 1
+            });
+
+            if (worldState.revealedPopups.length > 30) worldState.revealedPopups.shift();
+
+            // Éclatement : lambeaux de latex qui tournoient, poussière, étincelles dorées, flash et onde de choc
+            (worldState.flashes = worldState.flashes || []).push({ x: balloon.x, y: balloon.y, r: balloon.r, life: 1 });
+            const crowded = worldState.popParticles.length > 350;
+            const shreds = crowded ? 3 : 9 + Math.floor(Math.random() * 4);
+            for (let i = 0; i < shreds; i++) {
+                const ang = (Math.PI * 2 * i) / shreds + (Math.random() - 0.5) * 0.6;
+                const spd = 3 + Math.random() * 6;
+                worldState.popParticles.push({
+                    kind: 'shred', x: balloon.x + Math.cos(ang) * balloon.r * 0.5, y: balloon.y + Math.sin(ang) * balloon.r * 0.5,
+                    vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 2, rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.45,
+                    w: balloon.r * (0.35 + Math.random() * 0.4), h: 5 + Math.random() * 6, color: balloon.color.main, light: balloon.color.light, alpha: 1
+                });
+            }
+            for (let i = 0; i < (crowded ? 0 : 12); i++) {
+                const ang = Math.random() * Math.PI * 2, spd = 1 + Math.random() * 3.5;
+                worldState.popParticles.push({ kind: 'dot', x: balloon.x, y: balloon.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 1, size: 2 + Math.random() * 3, color: balloon.color.light, alpha: 0.8 });
+            }
+            if (balloon.stars > 0 && !crowded) {
+                for (let i = 0; i < 20; i++) {
+                    const ang = Math.random() * Math.PI * 2, spd = 2 + Math.random() * 6;
+                    worldState.popParticles.push({ kind: 'spark', x: balloon.x, y: balloon.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 2.5, size: 3 + Math.random() * 4, alpha: 1 });
+                }
+            }
+            playPopSound();
+
+            const headline = balloon.stars === 0
+                ? '0 ÉTOILE !'
+                : `+${balloon.stars} ÉTOILE${balloon.stars > 1 ? 'S' : ''} !`;
+            if (!((worldState.pendingShots || 0) > 30)) showHitBanner(player, headline, `Ballon #${balloon.id} percé dans le stand`);
+            if (!((worldState.pendingShots || 0) > 30)) appendLog(`💥 ${player} a percé le ballon #${balloon.id} : récompense cachée révélée = ${balloon.stars} ★`);
+
+            scheduleBalloonRefill();
+        }
+
+        function scheduleBalloonRefill() {
+            if (!worldState.balloons.length ||
+                !worldState.balloons.every((balloon) => balloon.popped) ||
+                worldState.refillTimer) return;
+            worldState.refillTimer = setTimeout(() => {
+                worldState.refillTimer = null;
+                populateBalloonWorld();
+            }, 1600);
+        }
+
+        /**
+         * RENDU DU STAND DE FÊTE FORAINE ET DE LA PISCINE DE BALLONS
+         */
+        function getViewportTransform() {
+            const scaleX = worldState.width / WORLD_W;
+            const scaleY = worldState.height / WORLD_H;
+            const isWideScreen = worldState.width >= worldState.height * 1.45;
+            // Étire légèrement l'axe horizontal sur écran large tout en gardant un cadrage lisible
+            const scale = isWideScreen ? scaleY : Math.min(scaleX, scaleY);
+            const stretchX = isWideScreen ? (scaleX / scaleY) : 1;
+            const scaledW = WORLD_W * scale * stretchX;
+            const scaledH = WORLD_H * scale;
+            const offsetX = Math.max(0, (worldState.width - scaledW) * 0.5);
+            const offsetY = Math.max(0, (worldState.height - scaledH) * 0.5);
+            return { scale, stretchX, offsetX, offsetY };
+        }
+
+        function resizeCanvas() {
+            if (!worldState.canvas) return;
+            worldState.width = window.innerWidth;
+            worldState.height = window.innerHeight;
+            worldState.canvas.width = worldState.width;
+            worldState.canvas.height = worldState.height;
+            clampCamera();
+            clampPinnedQueue();
+        }
+
+        function clampCamera() {
+            // L'écran reste fixe horizontalement sans défilement latéral
+            worldState.cameraX = 0;
+            worldState.targetCameraX = 0;
+        }
+
+        function panWorld(_deltaWorldX) {
+            clampCamera();
+        }
+
+        const hexA = (h, a) => { const n = parseInt(h.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+
+        // Sprites de ballons en latex pré-rendus (ombre, noeud, épaisseur du latex, lumière rebondie, reflets)
+        function buildBalloonSprites() {
+            const R = 52, P = 28, S = (R + P) * 2, M = S / 2;
+            const mk = () => { const cv = document.createElement('canvas'); cv.width = S; cv.height = S; const c = cv.getContext('2d'); c.translate(M, M); return [cv, c]; };
+            const egg = (c, rad) => {
+                c.beginPath();
+                for (let i = 0; i <= 72; i++) {
+                    const t = (i / 72) * Math.PI * 2, s = Math.sin(t);
+                    const px = Math.cos(t) * rad * (1 - 0.07 * Math.max(0, s) * Math.max(0, s));
+                    const py = s * rad;
+                    if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+                }
+                c.closePath();
+            };
+            const body = BALLOON_COLORS.map((col) => {
+                const [cv, c] = mk();
+                c.save(); c.shadowColor = 'rgba(0,0,0,0.28)'; c.shadowBlur = 12; c.shadowOffsetX = 3; c.shadowOffsetY = 6;
+                c.fillStyle = col.shade; egg(c, R); c.fill(); c.restore();
+                // Col et noeud du ballon
+                c.fillStyle = col.shade; c.beginPath(); c.moveTo(-7, R * 0.88); c.quadraticCurveTo(-4, R + 3, -7.5, R + 11); c.lineTo(7.5, R + 11); c.quadraticCurveTo(4, R + 3, 7, R * 0.88); c.closePath(); c.fill();
+                const lg = c.createLinearGradient(-9, 0, 9, 0);
+                lg.addColorStop(0, col.shade); lg.addColorStop(0.4, col.light); lg.addColorStop(1, col.shade);
+                c.fillStyle = lg; c.beginPath(); c.ellipse(0, R + 11, 9.5, 4.6, 0, 0, Math.PI * 2); c.fill();
+                c.strokeStyle = hexA(col.shade, 0.8); c.lineWidth = 1; c.stroke();
+                c.fillStyle = 'rgba(0,0,0,0.55)'; c.beginPath(); c.ellipse(0, R + 11, 3, 1.6, 0, 0, Math.PI * 2); c.fill();
+                // Corps en latex
+                egg(c, R);
+                const g = c.createRadialGradient(-R * 0.3, -R * 0.35, R * 0.05, -R * 0.05, -R * 0.05, R * 1.08);
+                g.addColorStop(0, col.light); g.addColorStop(0.32, col.main); g.addColorStop(0.8, col.main); g.addColorStop(1, col.shade);
+                c.fillStyle = g; c.fill();
+                c.save(); egg(c, R); c.clip();
+                c.fillStyle = hexA(col.light, 0.16); c.fillRect(-R, -R, R * 2, R * 2);
+                const e = c.createRadialGradient(-R * 0.1, -R * 0.12, R * 0.55, 0, 0, R * 1.03);
+                e.addColorStop(0, hexA(col.shade, 0)); e.addColorStop(0.8, hexA(col.shade, 0.16)); e.addColorStop(1, hexA(col.shade, 0.45));
+                c.fillStyle = e; c.fillRect(-R, -R, R * 2, R * 2);
+                const b = c.createRadialGradient(R * 0.5, R * 0.58, 0, R * 0.5, R * 0.58, R * 0.6);
+                b.addColorStop(0, hexA(col.light, 0.5)); b.addColorStop(1, hexA(col.light, 0));
+                c.fillStyle = b; c.fillRect(-R, -R, R * 2, R * 2);
+                const n = c.createRadialGradient(0, R * 0.98, 0, 0, R * 0.98, R * 0.3);
+                n.addColorStop(0, 'rgba(0,0,0,0.35)'); n.addColorStop(1, 'rgba(0,0,0,0)');
+                c.fillStyle = n; c.fillRect(-R, -R, R * 2, R * 2);
+                const ss = c.createRadialGradient(0, 0, R * 0.7, 0, 0, R);
+                ss.addColorStop(0, hexA(col.light, 0)); ss.addColorStop(0.9, hexA(col.light, 0.18)); ss.addColorStop(1, hexA(col.light, 0));
+                c.fillStyle = ss; c.fillRect(-R, -R, R * 2, R * 2);
+                c.lineCap = 'round';
+                for (let i = -3; i <= 3; i++) {
+                    const a = Math.PI / 2 + i * 0.11, r1 = R * 0.96, r2 = R * (0.78 - Math.abs(i) * 0.03);
+                    c.strokeStyle = 'rgba(0,0,0,0.24)'; c.lineWidth = 1.1;
+                    c.beginPath(); c.moveTo(Math.cos(a) * r1, Math.sin(a) * r1); c.lineTo(Math.cos(a) * r2, Math.sin(a) * r2); c.stroke();
+                    c.strokeStyle = hexA(col.light, 0.28);
+                    c.beginPath(); c.moveTo(Math.cos(a + 0.035) * r1, Math.sin(a + 0.035) * r1); c.lineTo(Math.cos(a + 0.035) * r2, Math.sin(a + 0.035) * r2); c.stroke();
+                }
+                c.restore();
+                c.strokeStyle = hexA(col.light, 0.3); c.lineWidth = 1.2; egg(c, R - 1); c.stroke();
+                return cv;
+            });
+            // Reflets de fenêtre (3 variantes), dessinés sans rotation pour garder la lumière en haut à gauche
+            const hl = [0, 1, 2].map((v) => {
+                const [cv, c] = mk();
+                const wx = -R * (0.34 + v * 0.03), wy = -R * (0.38 - v * 0.02);
+                c.save(); c.translate(wx, wy); c.rotate(-0.7);
+                const w = R * (0.34 - v * 0.04), h = R * (0.17 + v * 0.02);
+                const wg = c.createLinearGradient(-w, 0, w, 0);
+                wg.addColorStop(0, 'rgba(255,255,255,0.05)'); wg.addColorStop(0.35, `rgba(255,255,255,${0.95 - v * 0.14})`); wg.addColorStop(1, 'rgba(255,255,255,0)');
+                c.fillStyle = wg; c.beginPath(); c.ellipse(0, 0, w, h, 0, 0, Math.PI * 2); c.fill(); c.restore();
+                c.fillStyle = 'rgba(255,255,255,0.95)'; c.beginPath(); c.ellipse(wx - R * 0.05, wy - R * 0.05, R * 0.075, R * 0.04, -0.7, 0, Math.PI * 2); c.fill();
+                c.strokeStyle = 'rgba(255,255,255,0.22)'; c.lineWidth = 3; c.lineCap = 'round';
+                c.beginPath(); c.arc(0, 0, R * 0.86, Math.PI * (0.12 + v * 0.04), Math.PI * (0.4 + v * 0.04)); c.stroke();
+                c.save(); c.translate(R * 0.42, R * 0.46); c.rotate(-0.7);
+                const sg = c.createLinearGradient(-R * 0.2, 0, R * 0.2, 0);
+                sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, `rgba(255,255,255,${0.2 - v * 0.04})`); sg.addColorStop(1, 'rgba(255,255,255,0)');
+                c.fillStyle = sg; c.beginPath(); c.ellipse(0, 0, R * 0.22, R * 0.07, 0, 0, Math.PI * 2); c.fill(); c.restore();
+                return cv;
+            });
+            worldState.sprites = { body, hl, R, M };
+            return worldState.sprites;
+        }
+
+        // Calque statique avant : ombres internes de la piscine, comptoir en bois, bordures laquées et joints chromés
+        function buildFrontLayer() {
+            const cv = document.createElement('canvas'); cv.width = WORLD_W; cv.height = WORLD_H;
+            const c = cv.getContext('2d');
+
+            const counterY = POOL_FLOOR_Y + 18, ch = WORLD_H - counterY - 18;
+            const cg = c.createLinearGradient(0, counterY, 0, WORLD_H);
+            cg.addColorStop(0, '#7a4521'); cg.addColorStop(0.35, '#5c2d16'); cg.addColorStop(1, '#2a1208');
+            c.fillStyle = cg; c.fillRect(40, counterY, WORLD_W - 80, ch);
+            for (let px = 220; px < WORLD_W - 40; px += 180) {
+                c.fillStyle = 'rgba(0,0,0,0.45)'; c.fillRect(px, counterY + 2, 2, ch);
+                c.fillStyle = 'rgba(255,200,150,0.08)'; c.fillRect(px + 2, counterY + 2, 1, ch);
+            }
+            for (let gx = 50; gx < WORLD_W - 50; gx += 23) {
+                c.fillStyle = 'rgba(0,0,0,0.10)'; c.fillRect(gx, counterY + 4 + ((gx * 13) % 17), 14 + (gx % 9), 1);
+            }
+            c.fillStyle = 'rgba(255,215,160,0.38)'; c.fillRect(40, counterY, WORLD_W - 80, 2);
+
+            const shade = (gx0, gy0, gx1, gy1, rx, ry, rw, rh, a) => {
+                const g = c.createLinearGradient(gx0, gy0, gx1, gy1);
+                g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+                c.fillStyle = g; c.fillRect(rx, ry, rw, rh);
+            };
+            const pw = POOL_RIGHT - POOL_LEFT, ph = POOL_FLOOR_Y - POOL_TOP_Y;
+            shade(0, POOL_TOP_Y, 0, POOL_TOP_Y + 80, POOL_LEFT, POOL_TOP_Y, pw, 80, 0.3);
+            shade(0, POOL_FLOOR_Y, 0, POOL_FLOOR_Y - 55, POOL_LEFT, POOL_FLOOR_Y - 55, pw, 55, 0.2);
+            shade(POOL_LEFT, 0, POOL_LEFT + 50, 0, POOL_LEFT, POOL_TOP_Y, 50, ph, 0.25);
+            shade(POOL_RIGHT, 0, POOL_RIGHT - 50, 0, POOL_RIGHT - 50, POOL_TOP_Y, 50, ph, 0.25);
+
+            const cane = (x1, y1, x2, y2, th, pal) => {
+                const len = Math.hypot(x2 - x1, y2 - y1);
+                if (len <= 0) return;
+                c.save(); c.translate(x1, y1); c.rotate(Math.atan2(y2 - y1, x2 - x1));
+                for (let i = 0; i < 4; i++) {
+                    c.fillStyle = 'rgba(0,0,0,0.12)'; c.beginPath(); c.roundRect(-i, -th / 2 + 3 - i, len + 2 * i, th + 2 * i, th / 2 + i); c.fill();
+                }
+                c.save();
+                c.beginPath(); c.roundRect(0, -th / 2, len, th, th / 2); c.clip();
+                c.fillStyle = '#fdf8ec'; c.fillRect(0, -th, len, th * 2);
+                for (let sx = -th, i = 0; sx < len + th; sx += 26, i++) {
+                    c.fillStyle = pal[i % pal.length];
+                    c.beginPath(); c.moveTo(sx, -th); c.lineTo(sx + 12, -th); c.lineTo(sx + 12 - th * 0.85, th); c.lineTo(sx - th * 0.85, th); c.closePath(); c.fill();
+                }
+                const s = c.createLinearGradient(0, -th / 2, 0, th / 2);
+                s.addColorStop(0, 'rgba(0,0,0,0.38)'); s.addColorStop(0.16, 'rgba(0,0,0,0)');
+                s.addColorStop(0.3, 'rgba(255,255,255,0.6)'); s.addColorStop(0.42, 'rgba(255,255,255,0.06)');
+                s.addColorStop(0.75, 'rgba(0,0,0,0.16)'); s.addColorStop(1, 'rgba(0,0,0,0.6)');
+                c.fillStyle = s; c.fillRect(0, -th / 2, len, th);
+                c.restore();
+                c.strokeStyle = 'rgba(0,0,0,0.45)'; c.lineWidth = 1; c.beginPath(); c.roundRect(0, -th / 2, len, th, th / 2); c.stroke();
+                const cap = c.createLinearGradient(0, -th / 2, 0, th / 2);
+                cap.addColorStop(0, '#f4f6fa'); cap.addColorStop(0.3, '#9aa3b2'); cap.addColorStop(0.55, '#d9dee8'); cap.addColorStop(1, '#3b414d');
+                c.fillStyle = cap; c.fillRect(-1, -th / 2 - 1.5, 5, th + 3); c.fillRect(len - 4, -th / 2 - 1.5, 5, th + 3);
+                c.restore();
+            };
+            const joint = (x, y, r) => {
+                const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
+                g.addColorStop(0, '#ffffff'); g.addColorStop(0.3, '#cfd6e2'); g.addColorStop(0.7, '#6b7280'); g.addColorStop(1, '#1f2430');
+                c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+            };
+            const palA = ['#ef4444', '#22c55e', '#f59e0b', '#ec4899'];
+            const palB = ['#38bdf8', '#f97316', '#a855f7', '#ef4444'];
+
+            cane(32, 22, WORLD_W - 32, 22, 16, palB);
+            cane(32, 22, 32, WORLD_H - 18, 16, palA);
+            cane(WORLD_W - 32, 22, WORLD_W - 32, WORLD_H - 18, 16, palA);
+            cane(32, WORLD_H - 18, WORLD_W - 32, WORLD_H - 18, 16, palB);
+            [[32, 22], [WORLD_W - 32, 22], [32, WORLD_H - 18], [WORLD_W - 32, WORLD_H - 18]].forEach(([x, y]) => joint(x, y, 13));
+
+            // Contour de la piscine façon stand de tir forain : cadre en bois laqué rouge, liserés dorés, rivets en laiton, médaillons étoilés
+            const T = 22, fx = POOL_LEFT - T, fy = POOL_TOP_Y - T, fw = pw + 2 * T, fh = ph + 2 * T;
+            for (let i = 0; i < 4; i++) { c.fillStyle = 'rgba(0,0,0,0.13)'; c.beginPath(); c.roundRect(fx - i, fy - i + 4, fw + 2 * i, fh + 2 * i, 10 + i); c.fill(); }
+            c.save();
+            c.beginPath(); c.roundRect(fx, fy, fw, fh, 10); c.rect(POOL_LEFT, POOL_TOP_Y, pw, ph); c.clip('evenodd');
+            const band = (x0, y0, x1, y1, rx, ry, rw, rh, stops) => {
+                const g = c.createLinearGradient(x0, y0, x1, y1);
+                stops.forEach(([o, col]) => g.addColorStop(o, col));
+                c.fillStyle = g; c.fillRect(rx, ry, rw, rh);
+            };
+            band(0, fy, 0, fy + T, fx, fy, fw, T, [[0, '#e0434f'], [0.4, '#a8192a'], [1, '#5a0914']]);
+            band(0, fy + fh - T, 0, fy + fh, fx, fy + fh - T, fw, T, [[0, '#b01c2c'], [0.5, '#7a0f1d'], [1, '#3a050c']]);
+            band(fx, 0, fx + T, 0, fx, fy, T, fh, [[0, '#d63a46'], [0.45, '#9a1626'], [1, '#560812']]);
+            band(fx + fw, 0, fx + fw - T, 0, fx + fw - T, fy, T, fh, [[0, '#7a0f1d'], [0.55, '#9a1626'], [1, '#d63a46']]);
+            c.strokeStyle = 'rgba(0,0,0,0.5)'; c.lineWidth = 1.5;
+            [[fx, fy, POOL_LEFT, POOL_TOP_Y], [fx + fw, fy, POOL_RIGHT, POOL_TOP_Y], [fx, fy + fh, POOL_LEFT, POOL_FLOOR_Y], [fx + fw, fy + fh, POOL_RIGHT, POOL_FLOOR_Y]]
+                .forEach(([a, b, d, e]) => { c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke(); });
+            for (let k = 0; k < 90; k++) {
+                c.fillStyle = 'rgba(0,0,0,0.06)'; c.fillRect(fx + ((k * 97) % fw), fy + ((k * 31) % T), 18 + (k % 7), 1);
+                c.fillRect(fx + ((k * 13) % T), fy + ((k * 53) % fh), 1, 16 + (k % 9));
+            }
+            c.restore();
+            const gold = c.createLinearGradient(fx, fy, fx, fy + fh);
+            gold.addColorStop(0, '#fff1a8'); gold.addColorStop(0.3, '#e0a82e'); gold.addColorStop(0.6, '#8a5c0e'); gold.addColorStop(1, '#f5c84b');
+            c.strokeStyle = gold; c.lineWidth = 2.2;
+            c.beginPath(); c.roundRect(fx + 2, fy + 2, fw - 4, fh - 4, 8); c.stroke();
+            c.lineWidth = 2.6; c.strokeRect(POOL_LEFT - 1, POOL_TOP_Y - 1, pw + 2, ph + 2);
+            c.strokeStyle = 'rgba(255,255,255,0.3)'; c.lineWidth = 1; c.beginPath(); c.roundRect(fx + 5, fy + 5, fw - 10, fh - 10, 6); c.stroke();
+
+            // Ampoules de chenillard (sprites allumé / éteint) et rivets en laiton entre elles
+            const mkBulb = (on) => {
+                const b = document.createElement('canvas'); b.width = b.height = 30;
+                const x = b.getContext('2d');
+                if (on) { const gg = x.createRadialGradient(15, 15, 0, 15, 15, 14); gg.addColorStop(0, 'rgba(255,214,120,0.6)'); gg.addColorStop(1, 'rgba(255,214,120,0)'); x.fillStyle = gg; x.beginPath(); x.arc(15, 15, 14, 0, Math.PI * 2); x.fill(); }
+                x.fillStyle = '#3a2208'; x.beginPath(); x.arc(15, 15, 5.4, 0, Math.PI * 2); x.fill();
+                const g = x.createRadialGradient(14, 14, 0.5, 15, 15, 4.4);
+                g.addColorStop(0, on ? '#ffffff' : '#d8c79a'); g.addColorStop(0.5, on ? '#ffd878' : '#6b5a32'); g.addColorStop(1, on ? '#d98a12' : '#2e2410');
+                x.fillStyle = g; x.beginPath(); x.arc(15, 15, 4.4, 0, Math.PI * 2); x.fill();
+                return b;
+            };
+            worldState.bulbOn = mkBulb(true); worldState.bulbOff = mkBulb(false);
+            const L = POOL_LEFT - 11, Rr = POOL_RIGHT + 11, Tp = POOL_TOP_Y - 11, Bt = POOL_FLOOR_Y + 11, m = 30;
+            const side = (x1, y1, x2, y2, n) => Array.from({ length: n }, (_, i) => ({ x: x1 + (x2 - x1) * i / (n - 1), y: y1 + (y2 - y1) * i / (n - 1) }));
+            const sides = [side(L + m, Tp, Rr - m, Tp, 44), side(Rr, Tp + m, Rr, Bt - m, 20), side(Rr - m, Bt, L + m, Bt, 44), side(L, Bt - m, L, Tp + m, 20)];
+            worldState.bulbPts = sides.flat();
+            sides.forEach((pts) => {
+                for (let i = 0; i < pts.length - 1; i++) {
+                    const rx = (pts[i].x + pts[i + 1].x) / 2, ry = (pts[i].y + pts[i + 1].y) / 2;
+                    const rg = c.createRadialGradient(rx - 0.8, ry - 0.8, 0.2, rx, ry, 2.6);
+                    rg.addColorStop(0, '#fff3b8'); rg.addColorStop(0.5, '#c98f1c'); rg.addColorStop(1, '#4a2f06');
+                    c.fillStyle = rg; c.beginPath(); c.arc(rx, ry, 2.4, 0, Math.PI * 2); c.fill();
+                }
+            });
+
+            // Médaillons en étoile dorée aux quatre coins
+            [[fx + T / 2 + 2, fy + T / 2 + 2], [fx + fw - T / 2 - 2, fy + T / 2 + 2], [fx + T / 2 + 2, fy + fh - T / 2 - 2], [fx + fw - T / 2 - 2, fy + fh - T / 2 - 2]].forEach(([x, y]) => {
+                const dg = c.createRadialGradient(x - 5, y - 6, 1, x, y, 18);
+                dg.addColorStop(0, '#fff6c2'); dg.addColorStop(0.4, '#e0a82e'); dg.addColorStop(1, '#6b4506');
+                c.fillStyle = dg; c.beginPath(); c.arc(x, y, 17, 0, Math.PI * 2); c.fill();
+                c.strokeStyle = '#3a2204'; c.lineWidth = 1.2; c.stroke();
+                c.beginPath();
+                for (let i = 0; i < 10; i++) { const r = i % 2 ? 5 : 12, a = -Math.PI / 2 + i * Math.PI / 5; c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
+                c.closePath(); c.fillStyle = '#8f1220'; c.fill(); c.strokeStyle = 'rgba(255,230,150,0.8)'; c.lineWidth = 1; c.stroke();
+            });
+
+            worldState.front = cv;
+        }
+
+        function drawFairStandAndPool(ctx) {
+            // Fond de fête foraine nocturne avec faisceaux et grande roue animée
+            const bgGrad = ctx.createLinearGradient(0, 0, 0, WORLD_H);
+            bgGrad.addColorStop(0, '#070b1d');
+            bgGrad.addColorStop(0.5, '#171238');
+            bgGrad.addColorStop(1, '#261116');
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+            // Faisceaux lumineux de projecteurs forains
+            ctx.save();
+            const beamCenters = [300, WORLD_W * 0.5, WORLD_W - 300];
+            beamCenters.forEach((bx, idx) => {
+                const sway = Math.sin(worldState.time * 0.9 + idx * 1.7) * 150;
+                const beamGrad = ctx.createLinearGradient(bx, 0, bx + sway, POOL_FLOOR_Y);
+                beamGrad.addColorStop(0, idx % 2 === 0 ? 'rgba(251, 191, 36, 0.14)' : 'rgba(244, 114, 182, 0.13)');
+                beamGrad.addColorStop(1, 'rgba(251, 191, 36, 0)');
+                ctx.fillStyle = beamGrad;
+                ctx.beginPath();
+                ctx.moveTo(bx - 24, 0);
+                ctx.lineTo(bx + 24, 0);
+                ctx.lineTo(bx + sway + 170, POOL_FLOOR_Y);
+                ctx.lineTo(bx + sway - 170, POOL_FLOOR_Y);
+                ctx.closePath();
+                ctx.fill();
+            });
+            ctx.restore();
+
+            // Bokeh de lumières forains au loin
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            const bokehCols = ['rgba(251,191,36,', 'rgba(244,114,182,', 'rgba(56,189,248,'];
+            for (let i = 0; i < 30; i++) {
+                const tw = 0.5 + 0.5 * Math.sin(worldState.time * 0.8 + i);
+                ctx.fillStyle = bokehCols[i % 3] + (0.035 + 0.04 * tw) + ')';
+                ctx.beginPath(); ctx.arc((i * 379) % WORLD_W, (i * 211) % 520 + 40, 10 + (i % 5) * 6, 0, Math.PI * 2); ctx.fill();
+            }
+            ctx.restore();
+
+            // Grande roue de fête foraine en arrière-plan à gauche et à droite
+            const drawFerrisWheel = (cx, cy, radius, dir) => {
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.strokeStyle = 'rgba(253, 224, 71, 0.24)';
+                ctx.lineWidth = 3;
+
+                // Pieds de soutien
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(-radius * 0.65, radius * 1.25);
+                ctx.moveTo(0, 0);
+                ctx.lineTo(radius * 0.65, radius * 1.25);
+                ctx.stroke();
+
+                // Jante extérieure et intérieure
+                ctx.beginPath();
+                ctx.arc(0, 0, radius, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(0, 0, radius * 0.68, 0, Math.PI * 2);
+                ctx.stroke();
+
+                // Rayons et nacelles de la grande roue
+                const spokes = 12;
+                for (let i = 0; i < spokes; i++) {
+                    const ang = (i / spokes) * Math.PI * 2 + worldState.time * 0.22 * dir;
+                    const gx = Math.cos(ang) * radius;
+                    const gy = Math.sin(ang) * radius;
+
+                    ctx.beginPath();
+                    ctx.moveTo(0, 0);
+                    ctx.lineTo(gx, gy);
+                    ctx.stroke();
+
+                    ctx.fillStyle = i % 2 === 0 ? 'rgba(251, 191, 36, 0.45)' : 'rgba(244, 114, 182, 0.45)';
+                    ctx.beginPath();
+                    ctx.roundRect(gx - 10, gy - 6, 20, 12, 4);
+                    ctx.fill();
+                }
+
+                for (let i = 0; i < 28; i++) {
+                    const a = (i / 28) * Math.PI * 2;
+                    const on = (i + Math.floor(worldState.time * 3)) % 2 === 0;
+                    ctx.fillStyle = on ? 'rgba(255,230,150,0.9)' : 'rgba(255,230,150,0.25)';
+                    ctx.beginPath(); ctx.arc(Math.cos(a) * radius, Math.sin(a) * radius, 2.6, 0, Math.PI * 2); ctx.fill();
+                }
+                ctx.restore();
+            };
+
+            drawFerrisWheel(240, 320, 130, 1);
+            drawFerrisWheel(WORLD_W - 240, 340, 115, -1);
+
+            const boothLeft = 56;
+            const boothRight = WORLD_W - 56;
+            const boothW = boothRight - boothLeft;
+
+            // Toit / auvent : toile tendue rouge et blanche (tissage, plis, coutures, feston ourlé, pompons)
+            const roofTop = 26;
+            const roofBottom = 118;
+            const stripeSpan = 64;
+            const scallopH = 30;
+
+            if (!worldState.weave) {
+                const pc = document.createElement('canvas'); pc.width = 4; pc.height = 4;
+                const px = pc.getContext('2d');
+                px.fillStyle = 'rgba(0,0,0,0.10)'; px.fillRect(0, 0, 4, 1);
+                px.fillStyle = 'rgba(255,255,255,0.07)'; px.fillRect(0, 2, 4, 1);
+                px.fillStyle = 'rgba(0,0,0,0.07)'; px.fillRect(0, 0, 1, 4);
+                px.fillStyle = 'rgba(255,255,255,0.05)'; px.fillRect(2, 0, 1, 4);
+                worldState.weave = ctx.createPattern(pc, 'repeat');
+            }
+
+            ctx.save();
+            const dropSh = ctx.createLinearGradient(0, roofBottom, 0, roofBottom + 64);
+            dropSh.addColorStop(0, 'rgba(0,0,0,0.6)');
+            dropSh.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = dropSh;
+            ctx.fillRect(boothLeft - 24, roofBottom, boothW + 48, 64);
+
+            for (let x = boothLeft - 28, idx = 0; x < boothRight + 28; x += stripeSpan, idx++) {
+                const isRed = idx % 2 === 0;
+                const x0 = x, x3 = x + stripeSpan, xm = x + stripeSpan / 2;
+                const ry = scallopH + Math.sin(worldState.time * 1.3 + idx * 0.7) * 1.2;
+                const panel = () => {
+                    ctx.beginPath();
+                    ctx.moveTo(x0, roofTop);
+                    ctx.lineTo(x3, roofTop);
+                    ctx.lineTo(x3, roofBottom);
+                    ctx.ellipse(xm, roofBottom, stripeSpan / 2, ry, 0, 0, Math.PI);
+                    ctx.closePath();
+                };
+
+                panel();
+                ctx.fillStyle = isRed ? '#c0182a' : '#f7efdd';
+                ctx.fill();
+
+                ctx.save();
+                panel();
+                ctx.clip();
+                const hg = ctx.createLinearGradient(x0, 0, x3, 0);
+                hg.addColorStop(0, 'rgba(0,0,0,0.38)');
+                hg.addColorStop(0.22, 'rgba(0,0,0,0.04)');
+                hg.addColorStop(0.5, isRed ? 'rgba(255,170,170,0.22)' : 'rgba(255,255,255,0.35)');
+                hg.addColorStop(0.78, 'rgba(0,0,0,0.06)');
+                hg.addColorStop(1, 'rgba(0,0,0,0.42)');
+                ctx.fillStyle = hg;
+                ctx.fillRect(x0 - 2, roofTop, stripeSpan + 4, roofBottom - roofTop + scallopH + 4);
+
+                const vg = ctx.createLinearGradient(0, roofTop, 0, roofBottom + scallopH);
+                vg.addColorStop(0, 'rgba(10,0,0,0.45)');
+                vg.addColorStop(0.35, 'rgba(0,0,0,0.05)');
+                vg.addColorStop(0.72, 'rgba(255,255,255,0.06)');
+                vg.addColorStop(1, 'rgba(20,0,0,0.5)');
+                ctx.fillStyle = vg;
+                ctx.fillRect(x0 - 2, roofTop, stripeSpan + 4, roofBottom - roofTop + scallopH + 4);
+
+                ctx.fillStyle = worldState.weave;
+                ctx.fillRect(x0 - 2, roofTop, stripeSpan + 4, roofBottom - roofTop + scallopH + 4);
+
+                for (let k = 0; k < 3; k++) {
+                    const wx = x0 + 14 + k * 18 + Math.sin(idx * 2.3 + k) * 3;
+                    const wc = wx + 6 + Math.sin(idx + k) * 4;
+                    ctx.lineCap = 'round';
+                    ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 3;
+                    ctx.beginPath(); ctx.moveTo(wx, roofTop); ctx.quadraticCurveTo(wc, (roofTop + roofBottom) / 2, wx - 2, roofBottom + 10); ctx.stroke();
+                    ctx.strokeStyle = 'rgba(0,0,0,0.13)'; ctx.lineWidth = 2;
+                    ctx.beginPath(); ctx.moveTo(wx + 3, roofTop); ctx.quadraticCurveTo(wc + 3, (roofTop + roofBottom) / 2, wx + 1, roofBottom + 10); ctx.stroke();
+                }
+                ctx.restore();
+
+                // Ourlet du feston, couture surpiquée et coutures entre les lés
+                ctx.beginPath(); ctx.ellipse(xm, roofBottom, stripeSpan / 2 - 1, ry - 1, 0, 0, Math.PI);
+                ctx.strokeStyle = 'rgba(30,5,8,0.55)'; ctx.lineWidth = 2.2; ctx.stroke();
+                ctx.beginPath(); ctx.ellipse(xm, roofBottom, stripeSpan / 2 - 4, ry - 5, 0, 0, Math.PI);
+                ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 3; ctx.stroke();
+                ctx.setLineDash([4, 3]);
+                ctx.beginPath(); ctx.ellipse(xm, roofBottom, stripeSpan / 2 - 6, ry - 8, 0, 0, Math.PI);
+                ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 1; ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(x0 + 3, roofTop + 2); ctx.lineTo(x0 + 3, roofBottom); ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(x0 - 0.6, roofTop, 1.2, roofBottom - roofTop);
+                ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(x0 + 0.6, roofTop, 1, roofBottom - roofTop);
+
+                // Pompon doré au bout du feston
+                const ty = roofBottom + ry + 3;
+                ctx.strokeStyle = '#7a5200'; ctx.lineWidth = 1;
+                ctx.beginPath(); ctx.moveTo(xm, ty - 4); ctx.lineTo(xm, ty); ctx.stroke();
+                const tg = ctx.createRadialGradient(xm - 1.2, ty + 1.5, 0.5, xm, ty + 3, 4.5);
+                tg.addColorStop(0, '#fff3b0'); tg.addColorStop(0.5, '#d4a017'); tg.addColorStop(1, '#6b4600');
+                ctx.fillStyle = tg; ctx.beginPath(); ctx.arc(xm, ty + 3, 4, 0, Math.PI * 2); ctx.fill();
+            }
+
+            // Néon multicolore en tube de verre sur rail métallique, avec halo et lumière projetée
+            const neonY = roofBottom + scallopH + 22;
+            const neonLeft = boothLeft - 12;
+            const neonRight = boothRight + 12;
+            const neonColors = ['#ff2a85', '#ff9e00', '#ffee00', '#00f5a0', '#00d9ff', '#b537f2', '#ff2a85'];
+            const lum = (0.9 + 0.1 * Math.sin(worldState.time * 4.5)) * ((Math.sin(worldState.time * 0.9) > 0.97 && Math.sin(worldState.time * 43) > 0) ? 0.8 : 1);
+            const glowGrad = ctx.createLinearGradient(neonLeft, 0, neonRight, 0);
+            neonColors.forEach((col, i) => glowGrad.addColorStop(i / (neonColors.length - 1), col));
+            const hline = (x1, x2, y) => { ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke(); };
+
+            ctx.save();
+            ctx.lineCap = 'round';
+            const rail = ctx.createLinearGradient(0, neonY - 9, 0, neonY + 9);
+            rail.addColorStop(0, '#41414a'); rail.addColorStop(0.35, '#17171b'); rail.addColorStop(1, '#050506');
+            ctx.fillStyle = rail;
+            ctx.beginPath(); ctx.roundRect(neonLeft - 10, neonY - 9, neonRight - neonLeft + 20, 18, 6); ctx.fill();
+            ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1; ctx.stroke();
+
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = glowGrad;
+            for (const [w, a] of [[96, 0.05], [64, 0.07], [40, 0.10], [24, 0.16]]) {
+                ctx.globalAlpha = a * lum; ctx.lineWidth = w; hline(neonLeft, neonRight, neonY);
+            }
+            ctx.globalCompositeOperation = 'source-over';
+
+            ctx.globalAlpha = 1;
+            ctx.strokeStyle = 'rgba(14,14,20,0.9)'; ctx.lineWidth = 11; hline(neonLeft, neonRight, neonY);
+            ctx.strokeStyle = glowGrad; ctx.globalAlpha = Math.min(1, 0.8 * lum + 0.12); ctx.lineWidth = 8.5; hline(neonLeft, neonRight, neonY);
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = 0.6 * lum; ctx.lineWidth = 4; hline(neonLeft, neonRight, neonY);
+            ctx.globalAlpha = 0.75 * lum; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.8; hline(neonLeft + 4, neonRight - 4, neonY);
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.globalAlpha = 0.5; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4; hline(neonLeft + 10, neonRight - 10, neonY - 3.4);
+            ctx.globalAlpha = 1;
+
+            // Électrodes aux extrémités et colliers de fixation vissés
+            const metal = ctx.createLinearGradient(0, neonY - 8, 0, neonY + 8);
+            metal.addColorStop(0, '#9aa0aa'); metal.addColorStop(0.5, '#4a4e57'); metal.addColorStop(1, '#1b1d22');
+            ctx.fillStyle = metal;
+            ctx.beginPath(); ctx.roundRect(neonLeft - 8, neonY - 7, 10, 14, 3); ctx.fill();
+            ctx.beginPath(); ctx.roundRect(neonRight - 2, neonY - 7, 10, 14, 3); ctx.fill();
+            for (let cx = neonLeft + 40; cx < neonRight - 30; cx += 110) {
+                ctx.fillStyle = metal;
+                ctx.beginPath(); ctx.roundRect(cx - 5, neonY - 8, 10, 16, 2.5); ctx.fill();
+                ctx.fillStyle = 'rgba(0,0,0,0.7)';
+                ctx.beginPath(); ctx.arc(cx, neonY - 5.2, 1, 0, Math.PI * 2); ctx.arc(cx, neonY + 5.2, 1, 0, Math.PI * 2); ctx.fill();
+            }
+            ctx.restore();
+            ctx.restore();
+
+            // Enseigne : panneau laqué, cadre doré biseauté, ampoules à incandescence, lettres dorées en relief
+            const sx = WORLD_W * 0.5 - 230, sy = 38, sw = 460, sh = 56;
+            ctx.save();
+            ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 6;
+            ctx.fillStyle = '#2a0707'; ctx.beginPath(); ctx.roundRect(sx, sy, sw, sh, 14); ctx.fill();
+            ctx.restore();
+            const sg = ctx.createLinearGradient(0, sy, 0, sy + sh);
+            sg.addColorStop(0, '#7a1414'); sg.addColorStop(0.5, '#4a0a0a'); sg.addColorStop(1, '#2a0505');
+            ctx.fillStyle = sg; ctx.beginPath(); ctx.roundRect(sx, sy, sw, sh, 14); ctx.fill();
+            const gl = ctx.createLinearGradient(0, sy, 0, sy + sh * 0.5);
+            gl.addColorStop(0, 'rgba(255,255,255,0.22)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = gl; ctx.beginPath(); ctx.roundRect(sx + 3, sy + 3, sw - 6, sh * 0.5, [11, 11, 4, 4]); ctx.fill();
+            const fg = ctx.createLinearGradient(sx, sy, sx, sy + sh);
+            fg.addColorStop(0, '#fff1a8'); fg.addColorStop(0.3, '#e0a82e'); fg.addColorStop(0.6, '#8a5c0e'); fg.addColorStop(1, '#f5c84b');
+            ctx.strokeStyle = fg; ctx.lineWidth = 4; ctx.beginPath(); ctx.roundRect(sx, sy, sw, sh, 14); ctx.stroke();
+            ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(sx + 3, sy + 3, sw - 6, sh - 6, 11); ctx.stroke();
+            const bulb = (bx, by, on) => {
+                ctx.save();
+                if (on) {
+                    ctx.globalCompositeOperation = 'lighter';
+                    const bg = ctx.createRadialGradient(bx, by, 0, bx, by, 9);
+                    bg.addColorStop(0, 'rgba(255,214,120,0.55)'); bg.addColorStop(1, 'rgba(255,214,120,0)');
+                    ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(bx, by, 9, 0, Math.PI * 2); ctx.fill();
+                    ctx.globalCompositeOperation = 'source-over';
+                }
+                const g = ctx.createRadialGradient(bx - 1, by - 1, 0.3, bx, by, 3.2);
+                g.addColorStop(0, on ? '#ffffff' : '#c9b78a'); g.addColorStop(0.5, on ? '#ffd878' : '#6b5a32'); g.addColorStop(1, on ? '#d98a12' : '#2e2410');
+                ctx.fillStyle = g; ctx.beginPath(); ctx.arc(bx, by, 3.2, 0, Math.PI * 2); ctx.fill();
+                ctx.restore();
+            };
+            const chase = Math.floor(worldState.time * 4);
+            for (let i = 0; i < 22; i++) {
+                const bx = sx + 14 + i * ((sw - 28) / 21);
+                bulb(bx, sy + 5, (i + chase) % 3 !== 0);
+                bulb(bx, sy + sh - 5, (i + chase + 1) % 3 !== 0);
+            }
+            const sTxt = 'STAND PISCINE DE BALLONS', tx = WORLD_W * 0.5, ty = 67;
+            ctx.font = 'bold 26px "Fredoka", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+            ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillText(sTxt, tx + 1.5, ty + 2.5);
+            ctx.lineWidth = 3; ctx.strokeStyle = '#5a3a05'; ctx.strokeText(sTxt, tx, ty);
+            const tg = ctx.createLinearGradient(0, ty - 13, 0, ty + 13);
+            tg.addColorStop(0, '#fff6c2'); tg.addColorStop(0.45, '#fbbf24'); tg.addColorStop(0.55, '#d18a10'); tg.addColorStop(1, '#ffe28a');
+            ctx.fillStyle = tg; ctx.fillText(sTxt, tx, ty);
+
+            // Poteaux latéraux du stand en bois verni
+            [boothLeft - 18, boothRight - 6].forEach((px) => {
+                const pg = ctx.createLinearGradient(px, 0, px + 24, 0);
+                pg.addColorStop(0, '#2b1408'); pg.addColorStop(0.3, '#6b3a1c'); pg.addColorStop(0.55, '#8a5128'); pg.addColorStop(1, '#241005');
+                ctx.fillStyle = pg;
+                ctx.fillRect(px, 115, 24, WORLD_H - 115);
+                for (let gy = 130; gy < WORLD_H; gy += 19) {
+                    ctx.fillStyle = 'rgba(0,0,0,0.14)';
+                    ctx.fillRect(px + 3 + ((gy * 7) % 11), gy, 1.5, 12);
+                }
+            });
+
+            // Intérieur du bassin / piscine à ballons
+            const poolW = POOL_RIGHT - POOL_LEFT;
+            const poolH = POOL_FLOOR_Y - POOL_TOP_Y;
+
+            const poolBackGrad = ctx.createLinearGradient(0, POOL_TOP_Y, 0, POOL_FLOOR_Y);
+            poolBackGrad.addColorStop(0, '#0f172a');
+            poolBackGrad.addColorStop(1, '#1e293b');
+            ctx.fillStyle = poolBackGrad;
+            ctx.fillRect(POOL_LEFT, POOL_TOP_Y, poolW, poolH);
+
+            // Ballons en latex réalistes (sprites pré-rendus : ombre, noeud, épaisseur du latex, reflets)
+            const spr = worldState.sprites || buildBalloonSprites();
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            for (const b of worldState.balloons) {
+                if (b.popped) continue;
+
+                b.x = b.baseX + Math.cos(worldState.time * 1.8 + b.phase) * (b.jiggleAmp * 0.5);
+                b.y = b.baseY + Math.sin(worldState.time * 2.2 + b.phase) * b.jiggleAmp;
+                if (b.ci === undefined) b.ci = Math.max(0, BALLOON_COLORS.indexOf(b.color));
+
+                const k = b.r / spr.R;
+                ctx.save();
+                ctx.translate(b.x, b.y);
+                ctx.scale(k, k);
+                ctx.save();
+                ctx.rotate(b.tilt + Math.sin(worldState.time * 1.5 + b.phase) * 0.05);
+                ctx.drawImage(spr.body[b.ci], -spr.M, -spr.M);
+                ctx.restore();
+                ctx.drawImage(spr.hl[b.id % 3], -spr.M, -spr.M);
+                ctx.restore();
+            }
+
+            // Profondeur de la piscine : fond plus sombre et reflet coloré du néon sur la rangée du haut
+            ctx.save();
+            ctx.beginPath(); ctx.rect(POOL_LEFT, POOL_TOP_Y, POOL_RIGHT - POOL_LEFT, POOL_FLOOR_Y - POOL_TOP_Y); ctx.clip();
+            const depthG = ctx.createLinearGradient(0, POOL_TOP_Y, 0, POOL_FLOOR_Y);
+            depthG.addColorStop(0, 'rgba(0,0,0,0)'); depthG.addColorStop(1, 'rgba(10,0,20,0.1)');
+            ctx.fillStyle = depthG; ctx.fillRect(POOL_LEFT, POOL_TOP_Y, POOL_RIGHT - POOL_LEFT, POOL_FLOOR_Y - POOL_TOP_Y);
+            ctx.globalCompositeOperation = 'lighter';
+            const keyL = ctx.createLinearGradient(0, POOL_TOP_Y, 0, POOL_FLOOR_Y);
+            keyL.addColorStop(0, 'rgba(255,244,220,0.16)'); keyL.addColorStop(1, 'rgba(255,244,220,0.05)');
+            ctx.fillStyle = keyL; ctx.fillRect(POOL_LEFT, POOL_TOP_Y, POOL_RIGHT - POOL_LEFT, POOL_FLOOR_Y - POOL_TOP_Y);
+            ctx.strokeStyle = glowGrad;
+            for (const [w, a] of [[170, 0.025], [110, 0.035], [60, 0.045]]) {
+                ctx.globalAlpha = a * lum; ctx.lineWidth = w;
+                ctx.beginPath(); ctx.moveTo(POOL_LEFT, POOL_TOP_Y - 10); ctx.lineTo(POOL_RIGHT, POOL_TOP_Y - 10); ctx.stroke();
+            }
+            ctx.restore();
+
+            // Bordures laquées, joints chromés, ombres internes et comptoir (calque statique mis en cache)
+            if (!worldState.front) buildFrontLayer();
+            ctx.drawImage(worldState.front, 0, 0);
+            const bpts = worldState.bulbPts, bchase = Math.floor(worldState.time * 5);
+            for (let i = 0; i < bpts.length; i++) {
+                ctx.drawImage((i + bchase) % 3 !== 0 ? worldState.bulbOn : worldState.bulbOff, bpts[i].x - 15, bpts[i].y - 15);
+            }
+        }
+
+        function drawDartsAndPopups(ctx) {
+            for (const d of worldState.darts) {
+                const target = worldState.balloons.find((b) => b.id === d.targetBalloonId);
+                if (!target || target.popped) { d.done = true; continue; }
+
+                const dx = target.x - d.x;
+                const dy = target.y - d.y;
+                const dist = Math.hypot(dx, dy);
+                const angle = Math.atan2(dy, dx);
+
+                if (dist <= d.speed) {
+                    d.x = target.x;
+                    d.y = target.y;
+                    onBalloonHit(target, d);
+                    d.done = true;
+                } else {
+                    d.x += Math.cos(angle) * d.speed;
+                    d.y += Math.sin(angle) * d.speed;
+                }
+
+                if (worldState.darts.length > 30) {
+                    ctx.save();
+                    ctx.translate(d.x, d.y); ctx.rotate(angle); ctx.scale(1.9, 1.9);
+                    ctx.fillStyle = '#e11d48'; ctx.beginPath(); ctx.moveTo(-23, 0); ctx.lineTo(-40, -10); ctx.lineTo(-36, 0); ctx.lineTo(-40, 10); ctx.closePath(); ctx.fill();
+                    ctx.fillStyle = '#d9a52b'; ctx.fillRect(-19, -4.5, 19, 9);
+                    ctx.fillStyle = '#d1d5db'; ctx.beginPath(); ctx.moveTo(0, -3); ctx.lineTo(17, 0); ctx.lineTo(0, 3); ctx.closePath(); ctx.fill();
+                    ctx.restore();
+                    continue;
+                }
+
+                // Traînée lumineuse pour suivre la fléchette en vol
+                d.trail = d.trail || [];
+                d.trail.push({ x: d.x, y: d.y });
+                if (d.trail.length > 10) d.trail.shift();
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.lineCap = 'round';
+                for (let i = 1; i < d.trail.length; i++) {
+                    const f = i / d.trail.length;
+                    ctx.strokeStyle = `rgba(255, 226, 160, ${0.38 * f})`;
+                    ctx.lineWidth = 2 + 7 * f;
+                    ctx.beginPath();
+                    ctx.moveTo(d.trail[i - 1].x, d.trail[i - 1].y);
+                    ctx.lineTo(d.trail[i].x, d.trail[i].y);
+                    ctx.stroke();
+                }
+                ctx.restore();
+
+                ctx.save();
+                ctx.translate(d.x, d.y);
+                ctx.rotate(angle + Math.sin(worldState.time * 28 + d.targetBalloonId) * 0.025);
+                ctx.scale(1.9, 1.9);
+
+                // Halo de visibilité autour de la fléchette
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+                const halo = ctx.createRadialGradient(-6, 0, 2, -6, 0, 34);
+                halo.addColorStop(0, 'rgba(255, 236, 190, 0.38)');
+                halo.addColorStop(1, 'rgba(255, 236, 190, 0)');
+                ctx.fillStyle = halo;
+                ctx.beginPath(); ctx.arc(-6, 0, 34, 0, Math.PI * 2); ctx.fill();
+                ctx.restore();
+
+                // Ombre portée
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+                ctx.beginPath(); ctx.ellipse(-12, 6, 26, 3.4, 0, 0, Math.PI * 2); ctx.fill();
+
+                // Ailerons : deux ailes visibles, une aile arrière en perspective, nervure et reflet
+                const wingTop = ctx.createLinearGradient(-40, -10, -24, 0);
+                wingTop.addColorStop(0, '#ff5a6e'); wingTop.addColorStop(0.6, '#e11d48'); wingTop.addColorStop(1, '#8a0f2f');
+                const wingBot = ctx.createLinearGradient(-40, 10, -24, 0);
+                wingBot.addColorStop(0, '#c81444'); wingBot.addColorStop(1, '#5e0a20');
+                ctx.strokeStyle = '#2a0610'; ctx.lineWidth = 1.1; ctx.lineJoin = 'round';
+                ctx.fillStyle = 'rgba(255,255,255,0.9)';
+                ctx.beginPath(); ctx.moveTo(-26, -0.8); ctx.lineTo(-41, -1.6); ctx.lineTo(-38, 1.6); ctx.lineTo(-26, 0.8); ctx.closePath(); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = wingTop;
+                ctx.beginPath(); ctx.moveTo(-23, -1.5); ctx.quadraticCurveTo(-33, -12, -42, -11); ctx.lineTo(-37, -1.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = wingBot;
+                ctx.beginPath(); ctx.moveTo(-23, 1.5); ctx.quadraticCurveTo(-33, 12, -42, 11); ctx.lineTo(-37, 1.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+                ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 0.9;
+                ctx.beginPath(); ctx.moveTo(-26, -3); ctx.quadraticCurveTo(-33, -9, -39, -9.4); ctx.stroke();
+                ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+                ctx.beginPath(); ctx.moveTo(-26, -1.6); ctx.lineTo(-38, -8); ctx.moveTo(-26, 1.6); ctx.lineTo(-38, 8); ctx.stroke();
+
+                // Tige en aluminium anodisé avec bague colorée
+                const shaft = ctx.createLinearGradient(0, -2.4, 0, 2.4);
+                shaft.addColorStop(0, '#9aa3b2'); shaft.addColorStop(0.35, '#e5e9f0'); shaft.addColorStop(0.7, '#4b5563'); shaft.addColorStop(1, '#111827');
+                ctx.fillStyle = shaft; ctx.fillRect(-30, -2.3, 12, 4.6);
+                ctx.fillStyle = '#e11d48'; ctx.fillRect(-27, -2.6, 2.6, 5.2);
+                ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(-27, -2.6, 2.6, 1.1);
+
+                // Fût en laiton usiné avec moletage et reflets
+                const brass = ctx.createLinearGradient(0, -4.8, 0, 4.8);
+                brass.addColorStop(0, '#fff2bd'); brass.addColorStop(0.22, '#f0c24f'); brass.addColorStop(0.55, '#a8741c'); brass.addColorStop(0.85, '#5a3a0a'); brass.addColorStop(1, '#2c1b04');
+                ctx.fillStyle = brass; ctx.strokeStyle = '#1f1303'; ctx.lineWidth = 1;
+                ctx.beginPath(); ctx.roundRect(-19, -4.7, 19, 9.4, 2.2); ctx.fill(); ctx.stroke();
+                ctx.lineWidth = 0.9;
+                for (let gx = -16; gx <= -3; gx += 2.4) {
+                    ctx.strokeStyle = 'rgba(40,24,2,0.6)';
+                    ctx.beginPath(); ctx.moveTo(gx, -4.2); ctx.lineTo(gx + 1.2, 4.2); ctx.stroke();
+                    ctx.strokeStyle = 'rgba(255,240,180,0.35)';
+                    ctx.beginPath(); ctx.moveTo(gx + 1.1, -4.2); ctx.lineTo(gx + 2.3, 4.2); ctx.stroke();
+                }
+                ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.fillRect(-17.5, -3.6, 15.5, 1);
+
+                // Pointe en acier poli
+                const steel = ctx.createLinearGradient(0, -3, 0, 3);
+                steel.addColorStop(0, '#ffffff'); steel.addColorStop(0.4, '#c3cad6'); steel.addColorStop(0.75, '#6b7280'); steel.addColorStop(1, '#2a2f3a');
+                ctx.fillStyle = steel; ctx.strokeStyle = '#111827'; ctx.lineWidth = 0.8;
+                ctx.beginPath(); ctx.moveTo(0, -3.1); ctx.lineTo(17, 0); ctx.lineTo(0, 3.1); ctx.closePath(); ctx.fill(); ctx.stroke();
+                ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 0.8;
+                ctx.beginPath(); ctx.moveTo(1.5, -1.8); ctx.lineTo(14, -0.3); ctx.stroke();
+
+                ctx.restore();
+            }
+
+            worldState.darts = worldState.darts.filter((d) => !d.done);
+
+            // Récompense révélée au point d'impact après éclatement
+            for (let i = worldState.revealedPopups.length - 1; i >= 0; i--) {
+                const pop = worldState.revealedPopups[i];
+                pop.y += pop.vy;
+                pop.alpha -= 0.015;
+                if (pop.alpha <= 0) {
+                    worldState.revealedPopups.splice(i, 1);
+                    continue;
+                }
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, pop.alpha);
+                ctx.translate(pop.x, pop.y);
+
+                ctx.fillStyle = pop.stars > 0 ? 'rgba(15, 23, 42, 0.9)' : 'rgba(30, 41, 59, 0.85)';
+                ctx.strokeStyle = pop.stars > 0 ? '#fde047' : '#94a3b8';
+                ctx.lineWidth = 6;
+                ctx.beginPath();
+                ctx.roundRect(-90, -45, 180, 90, 30);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = pop.stars > 0 ? '#fde047' : '#e2e8f0';
+                ctx.font = 'bold 45px "Fredoka", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(`${pop.stars} ★`, 0, 3);
+                ctx.restore();
+            }
+
+            // Flash et onde de choc d'éclatement
+            const fl = worldState.flashes || [];
+            for (let i = fl.length - 1; i >= 0; i--) {
+                const f = fl[i];
+                f.life -= 0.07;
+                if (f.life <= 0) { fl.splice(i, 1); continue; }
+                const t = 1 - f.life, rr = f.r * (0.6 + t * 1.6);
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+                const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, rr);
+                g.addColorStop(0, `rgba(255,255,255,${0.6 * f.life})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+                ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, f.y, rr, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = `rgba(255,255,255,${0.5 * f.life})`; ctx.lineWidth = 2 + 3 * f.life;
+                ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (0.8 + t * 2.2), 0, Math.PI * 2); ctx.stroke();
+                ctx.restore();
+            }
+
+            // Particules d'éclatement : lambeaux de latex, poussière, étincelles
+            for (let i = worldState.popParticles.length - 1; i >= 0; i--) {
+                const p = worldState.popParticles[i];
+                const shred = p.kind === 'shred';
+                p.vx *= 0.985; p.x += p.vx; p.y += p.vy; p.vy += shred ? 0.2 : 0.16;
+                if (shred) p.rot += p.vr;
+                p.alpha -= shred ? 0.011 : 0.025;
+                if (p.alpha <= 0) { worldState.popParticles.splice(i, 1); continue; }
+                ctx.save();
+                ctx.globalAlpha = Math.min(1, p.alpha);
+                ctx.translate(p.x, p.y);
+                if (shred) {
+                    ctx.rotate(p.rot);
+                    ctx.scale(1, 0.35 + 0.65 * Math.abs(Math.cos(p.rot * 1.7)));
+                    const sg = ctx.createLinearGradient(-p.w / 2, -p.h, p.w / 2, p.h);
+                    sg.addColorStop(0, p.light); sg.addColorStop(0.5, p.color); sg.addColorStop(1, 'rgba(0,0,0,0.55)');
+                    ctx.fillStyle = sg;
+                    ctx.beginPath(); ctx.moveTo(-p.w / 2, 0); ctx.quadraticCurveTo(0, -p.h, p.w / 2, 0); ctx.quadraticCurveTo(0, p.h * 0.4, -p.w / 2, 0); ctx.fill();
+                } else if (p.kind === 'spark') {
+                    ctx.globalCompositeOperation = 'lighter';
+                    const sg = ctx.createRadialGradient(0, 0, 0, 0, 0, p.size * 2);
+                    sg.addColorStop(0, 'rgba(255,245,180,1)'); sg.addColorStop(0.4, 'rgba(253,224,71,0.6)'); sg.addColorStop(1, 'rgba(253,224,71,0)');
+                    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(0, 0, p.size * 2, 0, Math.PI * 2); ctx.fill();
+                } else {
+                    ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(0, 0, p.size * 0.5, 0, Math.PI * 2); ctx.fill();
+                }
+                ctx.restore();
+            }
+        }
+
+        function renderScene() {
+            try {
+                const ctx = worldState.ctx;
+                if (!ctx || !worldState.width || !worldState.height) return;
+
+                worldState.time += 0.016;
+                clampCamera();
+
+                const { scale, offsetX, offsetY } = getViewportTransform();
+                ctx.save();
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                ctx.fillStyle = '#090d1f';
+                ctx.fillRect(0, 0, worldState.width, worldState.height);
+
+                const { scale: baseScale, stretchX, offsetX: ox, offsetY: oy } = getViewportTransform();
+                ctx.translate(ox, oy);
+                ctx.scale(baseScale * stretchX, baseScale);
+
+                drawFairStandAndPool(ctx);
+                drawDartsAndPopups(ctx);
+
+                // Vignettage de caméra et voile chaud
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                const vg = ctx.createRadialGradient(worldState.width / 2, worldState.height / 2, Math.min(worldState.width, worldState.height) * 0.5, worldState.width / 2, worldState.height / 2, Math.max(worldState.width, worldState.height) * 0.75);
+                vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,10,0.25)');
+                ctx.fillStyle = vg; ctx.fillRect(0, 0, worldState.width, worldState.height);
+
+                ctx.restore();
+            } catch (err) {
+                console.error('Erreur de rendu du stand de ballons :', err);
+            }
+            requestAnimationFrame(renderScene);
+        }
+
+        /**
+         * INTERACTION SOURIS & TACTILE SUR LE STAND
+         */
+        function screenToWorldCoords(clientX, clientY) {
+            const rect = worldState.canvas.getBoundingClientRect();
+            const { scale, stretchX, offsetX, offsetY } = getViewportTransform();
+            return {
+                x: (clientX - rect.left - offsetX) / (scale * stretchX),
+                y: (clientY - rect.top - offsetY) / scale
+            };
+        }
+
+        function findBalloonAt(wx, wy) {
+            for (let i = worldState.balloons.length - 1; i >= 0; i--) {
+                const b = worldState.balloons[i];
+                if (b.popped) continue;
+                const dist = Math.hypot(wx - b.x, wy - b.y);
+                if (dist <= b.r + 4) {
+                    return b;
+                }
+            }
+            return null;
+        }
+
+        function onPointerDown(clientX, clientY) {
+            worldState.isPanning = true;
+            worldState.panMoved = false;
+            worldState.panStartX = clientX;
+            worldState.panStartCamX = 0;
+        }
+
+        function onPointerMove(clientX, clientY) {
+            const pt = screenToWorldCoords(clientX, clientY);
+            const hovered = findBalloonAt(pt.x, pt.y);
+            worldState.canvas.style.cursor = hovered ? 'pointer' : 'default';
+
+            if (!worldState.isPanning) return;
+            const dx = clientX - worldState.panStartX;
+            if (Math.abs(dx) > 6) {
+                worldState.panMoved = true;
+            }
+            clampCamera();
+        }
+
+        function onPointerUp(clientX, clientY) {
+            const wasTap = worldState.isPanning && !worldState.panMoved;
+            worldState.isPanning = false;
+            if (wasTap) {
+                const pt = screenToWorldCoords(clientX, clientY);
+                const clicked = findBalloonAt(pt.x, pt.y);
+                if (clicked) {
+                    const sender = worldState.tiktokConnected && worldState.tiktokUser ? worldState.tiktokUser : '@Joueur';
+                    launchDartTowardBalloon(clicked, sender, 'Tir manuel', { queueMode: 'head' });
+                }
+            }
+        }
+
+        /**
+         * TIKTOK LIVE, FILE D'ATTENTE ÉPINGLABLE & DÉPLAÇABLE
+         */
+        function toggleConfigModal(open) {
+            const modal = document.getElementById('configModal');
+            if (!modal) return;
+            modal.classList.toggle('hidden', !open);
+            renderQueueLists();
+        }
+
+        function connectTikTok() {
+            const input = document.getElementById('tiktokInput');
+            if (!input) return;
+            const clean = input.value.trim().replace(/^@+/, '');
+            if (!/^[a-zA-Z0-9._]{1,32}$/.test(clean)) {
+                setTikTokConnectionStatus('Pseudo invalide');
+                appendLog('⚠️ Saisis un pseudo TikTok valide, sans @.');
+                return;
+            }
+
+            clearTimeout(worldState.wsReconnectTimer);
+            worldState.wsReconnectTimer = null;
+            if (worldState.ws) {
+                worldState.ws.onclose = null;
+                worldState.ws.close();
+                worldState.ws = null;
+            }
+            worldState.tiktokConnected = false;
+            input.value = clean;
+            worldState.tiktokUser = `@${clean}`;
+            setTikTokConnectionStatus('Connexion…');
+            connectToTikTokRelay();
+        }
+
+        function setTikTokConnectionStatus(message, connected = false) {
+            const badge = document.getElementById('tiktokStatusBadge');
+            const activeBox = document.getElementById('tiktokActiveBox');
+            if (!badge || !activeBox) return;
+            badge.textContent = message;
+            badge.className = connected
+                ? 'text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                : 'text-xs px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30';
+            activeBox.classList.toggle('hidden', !connected);
+            if (connected) document.getElementById('tiktokActiveName').textContent = worldState.tiktokUser;
+        }
+
+        function disconnectTikTok() {
+            clearTimeout(worldState.wsReconnectTimer);
+            worldState.wsReconnectTimer = null;
+            worldState.tiktokConnected = false;
+            worldState.tiktokUser = '';
+            if (worldState.ws) {
+                worldState.ws.onclose = null;
+                worldState.ws.close();
+                worldState.ws = null;
+            }
+            setTikTokConnectionStatus('Déconnecté');
+            appendLog('🔌 Compte TikTok déconnecté.');
+        }
+
+        function connectToTikTokRelay() {
+            if (!worldState.tiktokUser || (worldState.ws && worldState.ws.readyState === WebSocket.OPEN)) return;
+            if (worldState.ws && worldState.ws.readyState === WebSocket.CONNECTING) return;
+            const relayUrl = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}`;
+            try {
+                const socket = new WebSocket(relayUrl);
+                worldState.ws = socket;
+                socket.onopen = () => {
+                    if (worldState.ws !== socket) return;
+                    socket.send(JSON.stringify({
+                        action: 'CONNECT_TIKTOK',
+                        username: worldState.tiktokUser.replace(/^@/, ''),
+                        gameId: '/stand_piscine_de_ballons_en_pagaille.html'
+                    }));
+                    appendLog('🌐 Connexion au relais TikTok Griffon Arcade.');
+                };
+                socket.onmessage = (event) => {
+                    try {
+                        const payload = JSON.parse(event.data);
+                        if (payload.type === 'STATUS') {
+                            const statusText = String(payload.message || '');
+                            const connected = /connecté|connected|live/i.test(statusText) &&
+                                !/pas connecté|non connecté|déconnect|erreur|interrompue|hors ligne/i.test(statusText);
+                            worldState.tiktokConnected = connected;
+                            setTikTokConnectionStatus(connected ? 'Connecté' : statusText || 'Connexion…', connected);
+                            if (connected) appendLog(`✅ Compte créateur ${worldState.tiktokUser} connecté au stand.`);
+                            else if (/erreur|interrompue|invalide|désactivé|révoqué/i.test(statusText)) {
+                                appendLog(`⚠️ ${statusText}`);
+                            }
+                            return;
+                        }
+                        if (payload.type !== 'gift' || !payload.gift) return;
+                        const gift = payload.gift;
+                        if (gift.repeatEnd === false) return;
+                        const user = gift.uniqueId || gift.username || gift.nickname || 'Spectateur';
+                        const darts = getGiftDartCount(gift);
+                        if (!darts) {
+                            console.error('Valeur de cadeau TikTok invalide :', gift);
+                            appendLog('⚠️ Valeur de cadeau TikTok invalide : aucun tir lancé.');
+                            return;
+                        }
+                        triggerGiftDart(
+                            gift.giftName || gift.name || `${darts} pièce(s)`,
+                            darts,
+                            { senderName: user, isReal: true }
+                        );
+                    } catch (error) {
+                        console.error('Message reçu du relais TikTok invalide :', error);
+                        appendLog('⚠️ Message reçu du relais TikTok invalide.');
+                    }
+                };
+                socket.onerror = (error) => {
+                    console.error('Connexion au relais TikTok impossible :', error);
+                    appendLog('⚠️ Impossible de joindre le relais TikTok Griffon Arcade.');
+                };
+                socket.onclose = () => {
+                    if (worldState.ws !== socket) return;
+                    worldState.ws = null;
+                    if (!worldState.tiktokUser) return;
+                    worldState.tiktokConnected = false;
+                    setTikTokConnectionStatus('Reconnexion…');
+                    clearTimeout(worldState.wsReconnectTimer);
+                    worldState.wsReconnectTimer = setTimeout(connectToTikTokRelay, 3000);
+                };
+            } catch (err) {
+                console.error('Erreur WebSocket TikTok :', err);
+                appendLog('⚠️ Erreur pendant la connexion au relais TikTok.');
+            }
+        }
+
+        function getGiftDartCount(gift) {
+            const diamondCount = Number(gift && gift.diamondCount);
+            const repeatCount = Math.max(1, Math.floor(Number(gift && gift.repeatCount) || 1));
+            const fallbackCoins = Number(gift && (gift.coins || gift.giftCoins));
+            const rawCount = Number.isFinite(diamondCount) && diamondCount > 0
+                ? diamondCount * repeatCount
+                : fallbackCoins;
+            const count = Math.floor(rawCount);
+            return Number.isSafeInteger(count) && count > 0 ? count : 0;
+        }
+
+        function toggleAutoGiftStream() {
+            const enabled = document.getElementById('autoGiftSwitch').checked;
+            if (worldState.autoGiftTimer) {
+                clearInterval(worldState.autoGiftTimer);
+                worldState.autoGiftTimer = null;
+            }
+            if (enabled) {
+                const names = ['@Léo_Live', '@Inès_Montagne', '@Tom_74', '@Chloé_Star', '@Yanis_TV'];
+                worldState.autoGiftTimer = setInterval(() => {
+                    const who = names[Math.floor(Math.random() * names.length)];
+                    const bigGift = Math.random() > 0.65;
+                    document.getElementById('giftSenderInput').value = who;
+                    triggerGiftDart(bigGift ? '👑 Couronne' : '🌹 Rose', bigGift ? 4 : 1);
+                }, 3600);
+            }
+        }
+
+        function simulateArcadeBigGift() {
+            if (!window.ArcadeEffects || typeof window.ArcadeEffects.simulateBigGift !== 'function') {
+                appendLog('⚠️ Le simulateur de gros cadeau est indisponible.');
+                return;
+            }
+            const rawName = document.getElementById('giftSenderInput').value.trim().replace(/^@+/, '') || 'Spectateur';
+            const coins = window.ArcadeEffects.config && window.ArcadeEffects.config.bigGiftCoins;
+            window.ArcadeEffects.simulateBigGift(rawName, coins);
+        }
+
+        function simulateArcadeShare() {
+            if (!window.ArcadeEffects || typeof window.ArcadeEffects.simulateShare !== 'function') {
+                appendLog('⚠️ Le simulateur de partage est indisponible.');
+                return;
+            }
+            window.ArcadeEffects.simulateShare();
+        }
+
+        function enqueuePlayer(rawName, turns) {
+            const trimmed = (rawName || '').trim();
+            if (!trimmed) return;
+            const formatted = trimmed.startsWith('@') ? trimmed : `@${trimmed}`;
+            const count = Math.max(1, parseInt(turns, 10) || 1);
+
+            const found = worldState.queue.find((item) => item.name === formatted);
+            if (found) {
+                found.turns += count;
+            } else {
+                worldState.queue.push({ name: formatted, turns: count });
+            }
+            renderQueueLists();
+        }
+
+        function addManualQueuePlayer() {
+            const nameInput = document.getElementById('manualQueueName');
+            const dartsInput = document.getElementById('manualQueueDarts');
+            if (!nameInput || !nameInput.value.trim()) return;
+            enqueuePlayer(nameInput.value.trim(), parseInt(dartsInput.value, 10) || 1);
+            nameInput.value = '';
+        }
+
+        function clearQueue() {
+            worldState.queue = [];
+            renderQueueLists();
+        }
+
+        function setQueuePinned(pinned) {
+            worldState.queuePinned = Boolean(pinned);
+            const widget = document.getElementById('pinnedQueueWidget');
+            const label = document.getElementById('pinBtnText');
+            if (widget) {
+                widget.classList.toggle('hidden', !worldState.queuePinned);
+                if (worldState.queuePinned) {
+                    clampPinnedQueue();
+                }
+            }
+            if (label) {
+                label.textContent = worldState.queuePinned ? 'Retirer la file' : 'Épingler la file';
+            }
+            renderQueueLists();
+        }
+
+        function toggleQueuePin() {
+            setQueuePinned(!worldState.queuePinned);
+        }
+
+        function renderQueueLists() {
+            const drawerBox = document.getElementById('drawerQueueItems');
+            const pinnedBox = document.getElementById('pinnedQueueItems');
+            const emptyHtml = '<div class="text-slate-400 italic text-center py-2">File vide</div>';
+
+            if (worldState.queue.length === 0) {
+                if (drawerBox) drawerBox.innerHTML = emptyHtml;
+                if (pinnedBox) pinnedBox.innerHTML = emptyHtml;
+                return;
+            }
+
+            const html = worldState.queue.map((item, idx) => `
+                <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-white/5 border ${idx === 0 ? 'border-amber-400/50' : 'border-white/10'}">
+                    <span class="font-semibold truncate ${idx === 0 ? 'text-amber-300' : 'text-slate-200'}">${idx === 0 ? '▶ ' : ''}${item.name}</span>
+                    <span class="ml-2 px-2 py-0.5 rounded-md bg-amber-400/15 text-amber-200 font-bold shrink-0">${item.turns} tir(s)</span>
+                </div>
+            `).join('');
+
+            if (drawerBox) drawerBox.innerHTML = html;
+            if (pinnedBox) pinnedBox.innerHTML = html;
+        }
+
+        function clampPinnedQueue() {
+            const widget = document.getElementById('pinnedQueueWidget');
+            if (!widget || widget.classList.contains('hidden')) return;
+            const rect = widget.getBoundingClientRect();
+            const maxLeft = Math.max(8, window.innerWidth - rect.width - 8);
+            const maxTop = Math.max(8, window.innerHeight - rect.height - 8);
+            const curLeft = parseFloat(widget.style.left);
+            const curTop = parseFloat(widget.style.top);
+            widget.style.left = `${Number.isFinite(curLeft) ? Math.max(8, Math.min(curLeft, maxLeft)) : 16}px`;
+            widget.style.top = `${Number.isFinite(curTop) ? Math.max(8, Math.min(curTop, maxTop)) : Math.max(8, window.innerHeight - rect.height - 16)}px`;
+            widget.style.right = 'auto';
+            widget.style.bottom = 'auto';
+        }
+
+        function setupQueueDragging() {
+            const widget = document.getElementById('pinnedQueueWidget');
+            const handle = document.getElementById('pinnedQueueDragHandle');
+            if (!widget || !handle) return;
+
+            let dragging = false;
+            let dx = 0;
+            let dy = 0;
+
+            const start = (clientX, clientY) => {
+                const rect = widget.getBoundingClientRect();
+                widget.style.left = `${rect.left}px`;
+                widget.style.top = `${rect.top}px`;
+                widget.style.right = 'auto';
+                widget.style.bottom = 'auto';
+                dx = clientX - rect.left;
+                dy = clientY - rect.top;
+                dragging = true;
+            };
+
+            const move = (clientX, clientY) => {
+                if (!dragging) return;
+                const rect = widget.getBoundingClientRect();
+                const maxLeft = Math.max(8, window.innerWidth - rect.width - 8);
+                const maxTop = Math.max(8, window.innerHeight - rect.height - 8);
+                widget.style.left = `${Math.max(8, Math.min(clientX - dx, maxLeft))}px`;
+                widget.style.top = `${Math.max(8, Math.min(clientY - dy, maxTop))}px`;
+            };
+
+            const stop = () => { dragging = false; };
+
+            handle.addEventListener('mousedown', (e) => {
+                if (e.button !== 0) return;
+                e.preventDefault();
+                start(e.clientX, e.clientY);
+            });
+            window.addEventListener('mousemove', (e) => move(e.clientX, e.clientY));
+            window.addEventListener('mouseup', stop);
+
+            handle.addEventListener('touchstart', (e) => {
+                if (e.touches.length > 0) {
+                    e.preventDefault();
+                    start(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: false });
+            window.addEventListener('touchmove', (e) => {
+                if (dragging && e.touches.length > 0) {
+                    move(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: true });
+            window.addEventListener('touchend', stop);
+        }
+
+        function appendLog(text) {
+            const log = document.getElementById('liveActivityLog');
+            if (!log) return;
+            const stamp = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            const line = document.createElement('div');
+            line.textContent = `[${stamp}] ${text}`;
+            log.prepend(line);
+            while (log.children.length > 35) {
+                log.removeChild(log.lastChild);
+            }
+        }
+
+        function showWalletBalance(player, message = '') {
+            if (!player) return;
+            const banner = document.getElementById('walletBanner');
+            const avatar = document.getElementById('walletBannerAvatar');
+            const fallback = document.getElementById('walletBannerFallback');
+            const username = player.nickname || player.username || player.uniqueId || 'Spectateur';
+            document.getElementById('walletBannerUsername').textContent =
+                `@${String(username).replace(/^@+/, '')}`;
+            document.getElementById('walletBannerBalance').textContent =
+                `${Number(player.stars || 0).toLocaleString('fr-FR')} étoiles`;
+            document.getElementById('walletBannerNote').textContent = message;
+            if (player.avatarUrl) {
+                avatar.src = player.avatarUrl;
+                avatar.hidden = false;
+                fallback.hidden = true;
+            } else {
+                avatar.removeAttribute('src');
+                avatar.hidden = true;
+                fallback.textContent = String(username).replace(/^@+/, '').charAt(0).toUpperCase() || '★';
+                fallback.hidden = false;
+            }
+            banner.hidden = false;
+            clearTimeout(worldState.walletBannerTimeout);
+            worldState.walletBannerTimeout = setTimeout(() => { banner.hidden = true; }, 8000);
+        }
+
+        window.addEventListener('arcade:wallet', (event) => {
+            const message = String(event.detail && event.detail.message || '');
+            if (/^Solde global/.test(message)) {
+                showWalletBalance(event.detail.player, 'Solde du portefeuille global');
+            }
+        });
+
+        window.addEventListener('arcade:wallet-run', (event) => {
+            const data = event.detail || {};
+            const spent = Math.floor(Number(data.spent) || 0);
+            const player = data.player;
+            const username = player && (player.uniqueId || player.username);
+            if (!username || !Number.isSafeInteger(spent) || spent < 1) return;
+            triggerGiftDart(`RUN · ${spent.toLocaleString('fr-FR')} étoiles`, spent, {
+                senderName: username,
+                isReal: true
+            });
+            showWalletBalance(player, `${spent.toLocaleString('fr-FR')} étoiles utilisées pour le RUN`);
+        });
+
+        window.addEventListener('arcade:wallet-run-rejected', (event) => {
+            const data = event.detail || {};
+            if (data.player) showWalletBalance(data.player, 'RUN non accepté');
+            if (data.message) appendLog(`⚠️ RUN refusé : ${data.message}`);
+        });
+
+        function bindPanButton(btnId, dir) {
+            const btn = document.getElementById(btnId);
+            if (!btn) return;
+            const begin = () => {
+                panWorld(dir * 340);
+                clearInterval(worldState.panInterval);
+                worldState.panInterval = setInterval(() => panWorld(dir * 160), 80);
+            };
+            const end = () => {
+                clearInterval(worldState.panInterval);
+                worldState.panInterval = null;
+            };
+            btn.addEventListener('mousedown', begin);
+            btn.addEventListener('touchstart', (e) => { e.preventDefault(); begin(); }, { passive: false });
+            window.addEventListener('mouseup', end);
+            window.addEventListener('touchend', end);
+        }
+
+        window.onload = function () {
+            worldState.canvas = document.getElementById('balloonCanvas');
+            worldState.ctx = worldState.canvas.getContext('2d');
+
+            populateBalloonWorld();
+            setupQueueDragging();
+            resizeCanvas();
+            renderQueueLists();
+
+            window.addEventListener('resize', resizeCanvas);
+            worldState.canvas.addEventListener('mousedown', (e) => onPointerDown(e.clientX, e.clientY));
+            window.addEventListener('mousemove', (e) => onPointerMove(e.clientX, e.clientY));
+            window.addEventListener('mouseup', (e) => onPointerUp(e.clientX, e.clientY));
+
+            worldState.canvas.addEventListener('touchstart', (e) => {
+                if (e.touches.length > 0) onPointerDown(e.touches[0].clientX, e.touches[0].clientY);
+            }, { passive: true });
+            window.addEventListener('touchmove', (e) => {
+                if (worldState.isPanning && e.touches.length > 0) {
+                    onPointerMove(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: true });
+            window.addEventListener('touchend', (e) => {
+                const t = e.changedTouches[0];
+                if (t) onPointerUp(t.clientX, t.clientY);
+            });
+
+            requestAnimationFrame(renderScene);
+        };
+    </script>
+</body>
+</html>
