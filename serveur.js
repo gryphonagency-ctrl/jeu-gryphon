@@ -119,6 +119,7 @@ const footballFile = path.join(__dirname, 'jeu-foot-tiktok.html');
 const starsGameFile = path.join(__dirname, 'qui-veut-gagner-des-etoiles.html');
 const footballImage = path.join(__dirname, 'ballon-foot-reel.jpg');
 const coinPusherFile = path.join(__dirname, 'coin-pusher-tiktok.html');
+const top3CoinPusherFile = path.join(__dirname, 'top-3-coin-pusher.html');
 const astraPush3dFile = path.join(__dirname, 'coin-pusher-3d-preview.html');
 const boboPusherFile = path.join(__dirname, 'bobo-pusher.html');
 const coinPusherDuckFile = path.join(__dirname, 'coin-pusher-canard.html');
@@ -202,6 +203,7 @@ const protectedRoutes = new Set([
     '/inedexd.html',
     '/gemini-code-1792321382503.js',
     '/coin-pusher-tiktok.html',
+    '/top-3-coin-pusher.html',
     '/coin-pusher-3d-preview.html',
     '/coin-pusher-2000.html',
     '/pousse-pieces-arcade-nouveau.html',
@@ -329,6 +331,7 @@ store.grantGameAccessToExistingCreators('/escape-bunker.html');
 store.grantGameAccessToExistingCreators('/defi-des-questions.html');
 store.grantGameAccessToExistingCreators('/coin-pusher-3d-preview.html');
 store.grantGameAccessToExistingCreators('/coin-pusher-tiktok.html');
+store.grantGameAccessToExistingCreators('/top-3-coin-pusher.html');
 store.grantGameAccessToExistingCreators('/bobo-pusher.html');
 store.grantGameAccessToExistingCreators('/coin-pusher-2000.html');
 store.grantGameAccessToExistingCreators('/coin-pusher-canard.html');
@@ -419,6 +422,7 @@ const staticGameTitles = {
     '/aquarium-tiktok-live.html': 'Aquarium Live',
     '/quartier-des-veilleurs.html': 'Le Quartier des Veilleurs',
     '/coin-pusher-tiktok.html': 'Pousse les monstres',
+    '/top-3-coin-pusher.html': 'Top 3 Coin Pusher',
     '/coin-pusher-2000.html': 'Coin Pusher 2000',
     '/coin-pusher-3d-preview.html': 'Astra-Push Réacteur',
     '/pousse-pieces-arcade-nouveau.html': 'Bobo Pusher',
@@ -509,6 +513,7 @@ const gameRouteIds = new Map([
     ['/aquarium-tiktok-live.html', '/aquarium-tiktok-live.html'],
     ['/quartier-des-veilleurs.html', '/quartier-des-veilleurs.html'],
     ['/coin-pusher-tiktok.html', '/coin-pusher-tiktok.html'],
+    ['/top-3-coin-pusher.html', '/top-3-coin-pusher.html'],
     ['/coin-pusher-2000.html', '/coin-pusher-2000.html'],
     ['/coin-pusher-3d-preview.html', '/coin-pusher-3d-preview.html'],
     ['/bobo-pusher.html', '/bobo-pusher.html'],
@@ -3887,6 +3892,8 @@ const server = http.createServer((req, res) => {
         ['/inedexd.html', [path.join(__dirname, 'inedexd.html'), 'text/html; charset=utf-8']],
         ['/gemini-code-1792321382503.js', [sixBoxesScript, 'text/javascript; charset=utf-8']],
         ['/coin-pusher-tiktok.html', [coinPusherFile, 'text/html; charset=utf-8']],
+        ['/top-3-coin-pusher.html', [top3CoinPusherFile, 'text/html; charset=utf-8']],
+        ['/images-vitrine/top-3-coin-pusher.png', [path.join(__dirname, 'images-vitrine', 'top-3-coin-pusher.png'), 'image/png']],
         ['/coin-pusher-2000.html', [path.join(coinPusher2000Directory, 'index.html'), 'text/html; charset=utf-8']],
         ['/coin-pusher-3d-preview.html', [astraPush3dFile, 'text/html; charset=utf-8']],
         ['/bobo-pusher.html', [boboPusherFile, 'text/html; charset=utf-8']],

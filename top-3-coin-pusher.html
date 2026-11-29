@@ -1,0 +1,2987 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Top 3 Coin Pusher - TikTok Live</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Cinzel:wght@700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #090c18;
+            font-family: 'Inter', sans-serif;
+            color: #f8fafc;
+        }
+        .font-display {
+            font-family: 'Fredoka', sans-serif;
+        }
+        #pusherCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            touch-action: none;
+        }
+        .panel-glass {
+            background: rgba(15, 20, 38, 0.88);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(251, 191, 36, 0.28);
+            box-shadow: 0 14px 35px rgba(0, 0, 0, 0.65);
+        }
+        #walletBanner[hidden], #dropBanner.hidden { display: none; }
+        #walletBanner, #dropBanner {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            pointer-events: none;
+        }
+        #walletBanner { z-index: 60; }
+        #dropBanner { z-index: 50; }
+        .casino-banner {
+            display: flex;
+            width: min(460px, calc(100vw - 32px));
+            align-items: center;
+            gap: 18px;
+            padding: 22px;
+            border: 3px solid #f5d36b;
+            border-radius: 22px;
+            background: linear-gradient(145deg, rgba(55, 24, 21, .98), rgba(17, 9, 15, .99));
+            box-shadow: 0 0 42px rgba(245, 158, 11, .38), inset 0 1px 0 rgba(255, 220, 170, .24);
+            text-align: left;
+            animation: casino-pop .4s cubic-bezier(.175, .885, .32, 1.275) both;
+        }
+        .casino-avatar, .casino-avatar-fallback {
+            display: grid;
+            width: 82px;
+            height: 82px;
+            flex: 0 0 82px;
+            place-items: center;
+            overflow: hidden;
+            border: 3px solid #f5d36b;
+            border-radius: 50%;
+            background: #422006;
+            color: #ffe3a3;
+            font-size: 32px;
+            font-weight: 900;
+            object-fit: cover;
+        }
+        .casino-avatar[hidden], .casino-avatar-fallback[hidden] { display: none; }
+        @keyframes casino-pop {
+            from { transform: scale(.82); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+        @media (max-width: 520px) {
+            .casino-banner { gap: 12px; padding: 16px; }
+            .casino-avatar, .casino-avatar-fallback { width: 64px; height: 64px; flex-basis: 64px; }
+        }
+    </style>
+</head>
+<body class="relative">
+
+    <!-- Canvas principal de la table de Coin Pusher -->
+    <canvas id="pusherCanvas"></canvas>
+
+    <!-- Boutons en bas à droite : punaise (file d'attente) et roue dentée (configuration) -->
+    <div class="fixed bottom-3 right-3 sm:bottom-4 sm:right-4 z-20 flex items-center gap-2">
+        <button onclick="toggleQueuePin()" title="Épingler la file d'attente" aria-label="Épingler la file d'attente" class="panel-glass w-10 h-10 rounded-xl text-base text-amber-200 hover:text-white transition flex items-center justify-center cursor-pointer">
+            <span>📌</span>
+        </button>
+        <button onclick="toggleConfigModal(true)" title="Configuration" aria-label="Configuration" class="panel-glass w-10 h-10 rounded-xl text-base text-amber-200 hover:text-white transition flex items-center justify-center cursor-pointer">
+            <span>⚙️</span>
+        </button>
+    </div>
+
+    <!-- Bannière de chute / récompense -->
+    <div id="dropBanner" role="status" aria-live="polite" class="hidden">
+        <div class="casino-banner">
+            <img id="dropAvatar" class="casino-avatar" alt="" hidden>
+            <span id="dropAvatarFallback" class="casino-avatar-fallback" aria-hidden="true">★</span>
+            <div class="min-w-0 text-center">
+                <div class="text-[10px] uppercase tracking-[.25em] font-black text-amber-200">Carte remportée</div>
+                <div id="dropPlayer" class="truncate text-lg font-black text-white">@Joueur</div>
+                <div id="dropHeadline" class="font-display text-2xl font-black text-amber-300 mt-0.5">+1 ÉTOILE</div>
+                <div id="dropDetail" class="text-xs text-amber-100/80 mt-1">Top 3 Coin Pusher</div>
+            </div>
+        </div>
+    </div>
+    <aside id="walletBanner" role="status" aria-live="polite" aria-atomic="true" hidden>
+        <div class="casino-banner">
+            <img id="walletAvatar" class="casino-avatar" alt="" hidden>
+            <span id="walletAvatarFallback" class="casino-avatar-fallback" aria-hidden="true">★</span>
+            <div class="min-w-0 text-center">
+                <div class="text-[10px] uppercase tracking-[.25em] font-black text-amber-200">Portefeuille Griffon Arcade</div>
+                <div id="walletUsername" class="truncate text-lg font-black text-white"></div>
+                <div id="walletBalance" class="font-display text-2xl font-black text-amber-300"></div>
+                <div id="walletNote" class="text-xs text-amber-100/80 mt-1"></div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- File d'attente épinglable et librement déplaçable -->
+    <div id="pinnedQueueWidget" style="left: 16px; bottom: 16px;" class="fixed z-20 hidden w-64 max-w-[calc(100vw-2rem)] panel-glass rounded-2xl p-3.5">
+        <div id="pinnedQueueDragHandle" title="Glisser pour déplacer la file d'attente" class="flex items-center justify-between pb-2 mb-2 border-b border-white/10 cursor-move touch-none">
+            <div class="flex items-center gap-1.5">
+                <span class="text-amber-300 text-sm">⠿</span>
+                <span class="font-display text-sm font-bold text-amber-300">File d'Attente</span>
+            </div>
+            <button onclick="setQueuePinned(false)" onmousedown="event.stopPropagation()" ontouchstart="event.stopPropagation()" class="text-xs px-2 py-0.5 rounded-lg bg-white/10 hover:bg-rose-600 text-slate-200 hover:text-white transition cursor-pointer">
+                Retirer
+            </button>
+        </div>
+        <div id="pinnedQueueItems" class="max-h-48 overflow-y-auto space-y-1.5 text-xs">
+            <div class="text-slate-400 italic text-center py-2">File vide</div>
+        </div>
+    </div>
+
+    <!-- Modal de configuration & cadeaux TikTok Live -->
+    <div id="configModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex justify-end">
+        <div class="panel-glass w-full max-w-lg h-full overflow-y-auto p-5 sm:p-6 flex flex-col justify-between border-l border-amber-400/30">
+            <div class="space-y-5">
+                <div class="flex items-center justify-between pb-3 border-b border-white/10">
+                    <div>
+                        <h1 class="font-display text-xl font-bold text-amber-300">Top 3 Coin Pusher</h1>
+                        <p class="text-xs text-slate-400">Lancer de pièces, cadeaux TikTok Live et file d'attente</p>
+                    </div>
+                    <button onclick="toggleConfigModal(false)" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-rose-600 text-white font-bold flex items-center justify-center transition cursor-pointer">
+                        ✕
+                    </button>
+                </div>
+
+                <!-- Statistiques de la partie -->
+                <div class="bg-black/35 border border-white/10 rounded-2xl p-4 space-y-3">
+                    <span class="text-sm font-bold text-amber-200">📊 Partie et statistiques</span>
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs sm:text-sm font-semibold">
+                        <span class="text-amber-300 font-display" id="hudCollected">0 Pièces</span>
+                        <span class="text-slate-500">|</span>
+                        <span class="text-yellow-300 font-display" id="hudStars">0 ★</span>
+                        <span class="text-slate-500">|</span>
+                        <span class="text-emerald-300 font-display" id="hudStreamStatus">En attente de cadeaux</span>
+                    </div>
+                    <div data-save-key="top-3-coin-pusher-save"></div>
+                </div>
+
+                <!-- Connexion TikTok Live -->
+                <div class="bg-black/35 border border-white/10 rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm font-bold text-amber-200">Compte TikTok Live</span>
+                        <span id="tiktokStatusBadge" class="text-xs px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                            Déconnecté
+                        </span>
+                    </div>
+                    <div class="flex gap-2">
+                        <input id="tiktokInput" type="text" placeholder="pseudo_tiktok (sans @)" onkeydown="if(event.key==='Enter') connectTikTok();" class="flex-1 bg-slate-900/90 border border-white/15 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-400">
+                        <button onclick="connectTikTok()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-500 hover:to-rose-500 text-white text-xs sm:text-sm font-bold transition cursor-pointer">
+                            Connecter
+                        </button>
+                    </div>
+                    <div id="tiktokActiveBox" class="hidden bg-emerald-950/40 border border-emerald-500/30 rounded-xl p-3 flex items-center justify-between text-xs">
+                        <div>
+                            <div id="tiktokActiveName" class="font-bold text-emerald-300">@pseudo</div>
+                            <div class="text-emerald-100/75">Écoute des cadeaux active</div>
+                        </div>
+                        <button onclick="disconnectTikTok()" class="text-rose-300 hover:underline cursor-pointer">Déconnecter</button>
+                    </div>
+                    <p class="pt-1 text-[11px] text-slate-400">Le relais TikTok Griffon Arcade se connecte automatiquement, sans adresse WebSocket à saisir.</p>
+                </div>
+
+                <!-- Lancer de pièces sur cadeaux -->
+                <div class="bg-black/35 border border-white/10 rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm font-bold text-pink-300">🪙 Cadeaux Live → Lancer de Pièces</span>
+                        <label class="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+                            <input id="autoGiftSwitch" type="checkbox" onchange="toggleAutoGiftStream()" class="rounded accent-pink-500">
+                            <span>Flux auto</span>
+                        </label>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <input id="giftSenderInput" type="text" value="@Spectateur" placeholder="@Pseudo" class="flex-1 min-w-[130px] bg-slate-900/90 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white">
+                        <button onclick="triggerGiftCoins('🌹 Rose', 2)" class="px-3 py-1.5 rounded-xl bg-pink-600/85 hover:bg-pink-500 text-white text-xs font-bold transition cursor-pointer">
+                            🌹 2 Pièces
+                        </button>
+                        <button onclick="triggerGiftCoins('👑 Couronne', 6)" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition cursor-pointer">
+                            👑 6 Pièces
+                        </button>
+                    </div>
+                    <div id="liveActivityLog" class="h-24 overflow-y-auto bg-black/50 border border-white/10 rounded-xl p-2.5 font-mono text-[11px] text-slate-300 space-y-1">
+                        <div class="text-slate-500">Aucun lancer effectué pour le moment...</div>
+                    </div>
+                </div>
+
+                <!-- File d'attente -->
+                <div class="bg-black/35 border border-white/10 rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm font-bold text-amber-200">File d'Attente</span>
+                        <button onclick="clearQueue()" class="text-xs text-rose-300 hover:underline cursor-pointer">Vider</button>
+                    </div>
+                    <div class="flex gap-2">
+                        <input id="manualQueueName" type="text" placeholder="Pseudo joueur" onkeydown="if(event.key==='Enter') addManualQueuePlayer();" class="flex-1 bg-slate-900/90 border border-white/15 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-400">
+                        <input id="manualQueueCoins" type="number" min="1" max="50" value="1" class="w-16 bg-slate-900/90 border border-white/15 rounded-xl px-2 py-2 text-xs sm:text-sm text-white text-center font-bold focus:outline-none focus:border-amber-400">
+                        <button onclick="addManualQueuePlayer()" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold transition cursor-pointer">
+                            Ajouter
+                        </button>
+                    </div>
+                    <div id="drawerQueueItems" class="max-h-36 overflow-y-auto space-y-1.5 text-xs">
+                        <div class="text-slate-400 italic text-center py-2">File vide</div>
+                    </div>
+                </div>
+
+                <!-- Réinitialisation de la table -->
+                <div class="bg-black/35 border border-white/10 rounded-2xl p-4 flex items-center justify-between gap-3">
+                    <div>
+                        <div class="text-sm font-bold text-amber-200">Recharger la table</div>
+                        <div class="text-xs text-slate-400">Réserve de 10 000 jetons et cartes étoiles jusqu'à épuisement</div>
+                    </div>
+                    <button onclick="initPusherTable()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer shrink-0">
+                        Nouvelle Table
+                    </button>
+                </div>
+
+                <div class="bg-black/35 border border-white/10 rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center justify-between gap-3">
+                        <label for="pusherSpeed" class="text-sm font-bold text-amber-200">Vitesse du poussoir</label>
+                        <span id="pusherSpeedValue" class="text-xs font-bold text-amber-300">1,0×</span>
+                    </div>
+                    <input id="pusherSpeed" type="range" min="0.5" max="2" step="0.1" value="1" class="w-full accent-amber-400">
+                    <div class="flex flex-wrap gap-2">
+                        <button onclick="simulateGiftCoins()" class="px-3 py-1.5 rounded-xl bg-pink-600/85 hover:bg-pink-500 text-white text-xs font-bold">Simuler un cadeau</button>
+                        <button onclick="simulateArcadeEffects()" class="px-3 py-1.5 rounded-xl bg-violet-600/85 hover:bg-violet-500 text-white text-xs font-bold">Simuler partage et gros cadeau</button>
+                        <button onclick="togglePodium()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-100 text-xs font-bold">Masquer / afficher le Top 3</button>
+                    </div>
+                </div>
+
+                <!-- Tableau configurable des cartes et de leurs étoiles -->
+                <div class="bg-black/35 border border-white/10 rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <div>
+                            <div class="text-sm font-bold text-amber-200">🃏 Cartes & Étoiles (10 000 Jetons)</div>
+                            <div id="cardTableSummary" class="text-xs text-slate-400">Total cartes : 0 • Réserve jetons : 10 000</div>
+                        </div>
+                        <button onclick="applyCardTableConfig()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition cursor-pointer shrink-0">
+                            Appliquer
+                        </button>
+                    </div>
+                    <div class="overflow-x-auto max-h-64 overflow-y-auto rounded-xl border border-white/10">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead class="bg-slate-900/95 text-amber-200 sticky top-0 z-10">
+                                <tr>
+                                    <th class="py-2 px-2.5 border-b border-white/10">Carte</th>
+                                    <th class="py-2 px-2.5 border-b border-white/10 text-center">Étoiles / carte</th>
+                                    <th class="py-2 px-2.5 border-b border-white/10 text-right">Nombre de cartes</th>
+                                </tr>
+                            </thead>
+                            <tbody id="cardConfigTableBody" class="divide-y divide-white/10 bg-black/30"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="pt-4 border-t border-white/10 flex items-center justify-between text-xs text-slate-400 mt-6">
+                <span>Cliquez sur le plateau pour lâcher une pièce</span>
+                <button onclick="toggleConfigModal(false)" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold transition cursor-pointer">
+                    Fermer
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * MOTEUR AUDIO PROCÉDURAL POUR LA TABLE DE COIN PUSHER
+         */
+        class PusherAudio {
+            constructor() {
+                this.ctx = null;
+            }
+
+            ensureCtx() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) {
+                        this.ctx = new AudioCtx();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+            }
+
+            playDrop() {
+                try {
+                    this.ensureCtx();
+                    if (!this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(980, now);
+                    osc.frequency.exponentialRampToValueAtTime(520, now + 0.09);
+                    gain.gain.setValueAtTime(0.11, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.11);
+                } catch (_) {}
+            }
+
+            playCollect() {
+                try {
+                    this.ensureCtx();
+                    if (!this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const freqs = [784, 1046.5];
+                    freqs.forEach((f, idx) => {
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(f, now + idx * 0.06);
+                        gain.gain.setValueAtTime(0.14, now + idx * 0.06);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.25);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(now + idx * 0.06);
+                        osc.stop(now + idx * 0.06 + 0.26);
+                    });
+                } catch (_) {}
+            }
+        }
+
+        const pusherAudio = new PusherAudio();
+
+        /**
+         * CONFIGURATION GÉOMÉTRIQUE ÉLARGIE ET ÉTAT DE LA TABLE DE COIN PUSHER
+         */
+        const TABLE_W = 1560;
+        const TABLE_H = 1040;
+        const BED_LEFT = 86;
+        const BED_RIGHT = TABLE_W - 86;
+        const BED_TOP = 165;
+        const BED_FRONT = 845;
+        const PUSHER_BASE_H = 155;
+        const PUSHER_TRAVEL = 88;
+        const TOTAL_JETONS_RESERVE = 10000;
+
+        const pusherState = {
+            canvas: null,
+            ctx: null,
+            width: 0,
+            height: 0,
+            time: 0,
+            speedMultiplier: 1,
+            showPodium: true,
+            pusherOffset: 0,
+            prevPusherOffset: 0,
+            items: [],
+            cardDeck: [],
+            cardCatalog: [],
+            remainingJetons: TOTAL_JETONS_RESERVE,
+            cycleRestarting: false,
+            particles: [],
+            queue: [],
+            queuePinned: false,
+            tiktokConnected: false,
+            tiktokUser: '',
+            ws: null,
+            wsReconnectTimer: null,
+            autoGiftTimer: null,
+            collectedCoins: 0,
+            collectedStars: 0,
+            dropQueue: [],
+            dropCooldown: 0,
+            giftCardsUnlocked: false,
+            aimX: (BED_LEFT + BED_RIGHT) * 0.5,
+            bannerTimeout: null,
+            walletBannerTimeout: null,
+            textures: {
+                woodGrain: null,
+                feltPattern: null
+            },
+            topBandScrollX: 0,
+            starBoard: {},
+            playerAvatars: {},
+            avatarCache: {}
+        };
+
+        /**
+         * TEXTURES RÉALISTES : ACAJOU, FEUTRINE, ACIER BROSSÉ + SPRITES PIÈCES / CARTES
+         */
+        const TAU = Math.PI * 2;
+
+        function starPath(g, cx, cy, rOuter, rInner, rot = -Math.PI / 2) {
+            g.beginPath();
+            for (let i = 0; i < 10; i++) {
+                const r = i % 2 === 0 ? rOuter : rInner;
+                const a = rot + i * Math.PI / 5;
+                const x = cx + Math.cos(a) * r;
+                const y = cy + Math.sin(a) * r;
+                if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+            }
+            g.closePath();
+        }
+
+        function buildRealisticTextures() {
+            const rnd = (a, b) => a + Math.random() * (b - a);
+
+            // ACAJOU SOMBRE : veinage vertical, nœuds, pores
+            const WS = 512;
+            const woodCanvas = document.createElement('canvas');
+            woodCanvas.width = WS;
+            woodCanvas.height = WS;
+            const wCtx = woodCanvas.getContext('2d');
+            const wBase = wCtx.createLinearGradient(0, 0, WS, 0);
+            wBase.addColorStop(0, '#2b150b');
+            wBase.addColorStop(0.22, '#3d1d0e');
+            wBase.addColorStop(0.45, '#2c160c');
+            wBase.addColorStop(0.7, '#43210f');
+            wBase.addColorStop(1, '#2b150b');
+            wCtx.fillStyle = wBase;
+            wCtx.fillRect(0, 0, WS, WS);
+
+            for (let i = 0; i < 300; i++) {
+                const x = rnd(0, WS);
+                const k = 1 + Math.floor(Math.random() * 3);
+                const amp = rnd(1.2, 4.5);
+                const ph = rnd(0, TAU);
+                const dark = Math.random() < 0.55;
+                wCtx.strokeStyle = dark ? `rgba(12, 5, 2, ${rnd(0.12, 0.42)})` : `rgba(150, 88, 44, ${rnd(0.05, 0.2)})`;
+                wCtx.lineWidth = rnd(0.5, 2.4);
+                for (const ox of [-WS, 0, WS]) {
+                    wCtx.beginPath();
+                    for (let y = 0; y <= WS; y += 16) {
+                        const xx = x + ox + Math.sin((y / WS) * TAU * k + ph) * amp;
+                        if (y === 0) wCtx.moveTo(xx, y); else wCtx.lineTo(xx, y);
+                    }
+                    wCtx.stroke();
+                }
+            }
+            for (let n = 0; n < 4; n++) {
+                const kx = rnd(90, WS - 90);
+                const ky = rnd(90, WS - 90);
+                for (let r = 3; r < 26; r += 3) {
+                    wCtx.strokeStyle = `rgba(8, 3, 1, ${0.34 - r * 0.009})`;
+                    wCtx.lineWidth = 1.4;
+                    wCtx.beginPath();
+                    wCtx.ellipse(kx, ky, r * 0.7, r * 1.5, 0, 0, TAU);
+                    wCtx.stroke();
+                }
+            }
+            for (let i = 0; i < 1800; i++) {
+                wCtx.fillStyle = Math.random() < 0.7 ? 'rgba(0,0,0,0.25)' : 'rgba(190,120,70,0.12)';
+                wCtx.fillRect(rnd(0, WS), rnd(0, WS), 1, rnd(1, 3.5));
+            }
+            pusherState.textures.woodGrain = woodCanvas;
+
+            // FEUTRINE DU PLATEAU : fibres + grain
+            const FS = 256;
+            const feltCanvas = document.createElement('canvas');
+            feltCanvas.width = FS;
+            feltCanvas.height = FS;
+            const fCtx = feltCanvas.getContext('2d');
+            fCtx.fillStyle = '#0d1a2c';
+            fCtx.fillRect(0, 0, FS, FS);
+            for (let i = 0; i < 5200; i++) {
+                const light = Math.random() < 0.5;
+                fCtx.fillStyle = light ? `rgba(170, 190, 220, ${rnd(0.02, 0.085)})` : `rgba(0, 4, 14, ${rnd(0.12, 0.3)})`;
+                fCtx.fillRect(rnd(0, FS), rnd(0, FS), rnd(1, 2), rnd(1, 2));
+            }
+            fCtx.lineWidth = 0.6;
+            for (let i = 0; i < 160; i++) {
+                fCtx.strokeStyle = `rgba(190, 210, 240, ${rnd(0.015, 0.045)})`;
+                const x = rnd(0, FS), y = rnd(0, FS), a = rnd(0, TAU), l = rnd(3, 9);
+                fCtx.beginPath();
+                fCtx.moveTo(x, y);
+                fCtx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
+                fCtx.stroke();
+            }
+            pusherState.textures.feltPattern = feltCanvas;
+
+            // ACIER BROSSÉ : fines stries horizontales
+            const SS = 256;
+            const steelCanvas = document.createElement('canvas');
+            steelCanvas.width = SS;
+            steelCanvas.height = SS;
+            const sCtx = steelCanvas.getContext('2d');
+            sCtx.fillStyle = '#7b8696';
+            sCtx.fillRect(0, 0, SS, SS);
+            for (let i = 0; i < 520; i++) {
+                const y = rnd(0, SS);
+                sCtx.strokeStyle = Math.random() < 0.5 ? `rgba(255,255,255,${rnd(0.03, 0.14)})` : `rgba(10,18,30,${rnd(0.04, 0.16)})`;
+                sCtx.lineWidth = rnd(0.4, 1.1);
+                sCtx.beginPath();
+                sCtx.moveTo(0, y);
+                sCtx.lineTo(SS, y + rnd(-0.6, 0.6));
+                sCtx.stroke();
+            }
+            pusherState.textures.steel = steelCanvas;
+
+            pusherState.sprites = null;
+        }
+
+        function buildCoinSprite(variant) {
+            const R = 29, S = 3, pad = 10;
+            const size = Math.ceil((R + pad) * 2 * S);
+            const c = document.createElement('canvas');
+            c.width = size;
+            c.height = size;
+            const g = c.getContext('2d');
+            g.translate(size / 2, size / 2);
+            g.scale(S, S);
+
+            const tones = [
+                { hi: '#fffbd0', mid: '#f7c63c', lo: '#b86f0c', dk: '#5e3307' },
+                { hi: '#fff6bd', mid: '#f1b92e', lo: '#a9680c', dk: '#56300a' },
+                { hi: '#ffefa8', mid: '#eab030', lo: '#9c620e', dk: '#4f2c0a' }
+            ];
+            const t = tones[variant % tones.length];
+            const Rf = R - 0.6;
+
+            // ombre portée
+            g.save();
+            g.shadowColor = 'rgba(0,0,0,0.6)';
+            g.shadowBlur = 16;
+            g.shadowOffsetX = 2 * S;
+            g.shadowOffsetY = 4 * S;
+            g.fillStyle = t.dk;
+            g.beginPath();
+            g.arc(0, 2, R, 0, TAU);
+            g.fill();
+            g.restore();
+
+            // tranche (épaisseur)
+            const edge = g.createLinearGradient(0, -R, 0, R + 2);
+            edge.addColorStop(0, '#fde68a');
+            edge.addColorStop(0.5, '#b9770e');
+            edge.addColorStop(1, '#4a2606');
+            g.fillStyle = edge;
+            g.beginPath();
+            g.arc(0, 2, R, 0, TAU);
+            g.fill();
+
+            // face métallique (reflets en cône)
+            let face;
+            if (g.createConicGradient) {
+                face = g.createConicGradient(-0.9, 0, 0);
+                face.addColorStop(0.00, t.hi);
+                face.addColorStop(0.12, t.mid);
+                face.addColorStop(0.25, t.lo);
+                face.addColorStop(0.38, t.mid);
+                face.addColorStop(0.50, t.hi);
+                face.addColorStop(0.62, t.mid);
+                face.addColorStop(0.75, t.lo);
+                face.addColorStop(0.88, t.mid);
+                face.addColorStop(1.00, t.hi);
+            } else {
+                face = g.createRadialGradient(-6, -7, 2, 0, 0, Rf);
+                face.addColorStop(0, t.hi);
+                face.addColorStop(0.5, t.mid);
+                face.addColorStop(1, t.lo);
+            }
+            g.fillStyle = face;
+            g.beginPath();
+            g.arc(0, 0, Rf, 0, TAU);
+            g.fill();
+
+            const depth = g.createRadialGradient(-6, -8, 2, 0, 0, Rf);
+            depth.addColorStop(0, 'rgba(255,255,255,0.32)');
+            depth.addColorStop(0.5, 'rgba(255,255,255,0)');
+            depth.addColorStop(1, 'rgba(60,25,0,0.45)');
+            g.fillStyle = depth;
+            g.beginPath();
+            g.arc(0, 0, Rf, 0, TAU);
+            g.fill();
+
+            // tranche striée (cannelures)
+            for (let i = 0; i < 72; i++) {
+                const a = (i / 72) * TAU;
+                g.strokeStyle = i % 2 === 0 ? 'rgba(70,30,0,0.55)' : 'rgba(255,240,170,0.42)';
+                g.lineWidth = 1.1;
+                g.beginPath();
+                g.moveTo(Math.cos(a) * Rf * 0.9, Math.sin(a) * Rf * 0.9);
+                g.lineTo(Math.cos(a) * Rf * 0.995, Math.sin(a) * Rf * 0.995);
+                g.stroke();
+            }
+
+            // bourrelet en relief
+            g.strokeStyle = 'rgba(80,38,0,0.75)';
+            g.lineWidth = 1.6;
+            g.beginPath();
+            g.arc(0, 0, Rf * 0.88, 0, TAU);
+            g.stroke();
+            g.strokeStyle = 'rgba(255,246,190,0.85)';
+            g.lineWidth = 1;
+            g.beginPath();
+            g.arc(0, 0, Rf * 0.88 - 1.5, 0, TAU);
+            g.stroke();
+
+            // champ central en retrait
+            const field = g.createRadialGradient(-5, -6, 1, 0, 0, Rf * 0.8);
+            field.addColorStop(0, t.hi);
+            field.addColorStop(0.55, t.mid);
+            field.addColorStop(1, t.lo);
+            g.globalAlpha = 0.88;
+            g.fillStyle = field;
+            g.beginPath();
+            g.arc(0, 0, Rf * 0.8, 0, TAU);
+            g.fill();
+            g.globalAlpha = 1;
+            g.strokeStyle = 'rgba(60,25,0,0.6)';
+            g.lineWidth = 1.4;
+            g.beginPath();
+            g.arc(0, 0, Rf * 0.8, 0, TAU);
+            g.stroke();
+            g.strokeStyle = 'rgba(255,245,190,0.5)';
+            g.lineWidth = 0.8;
+            g.beginPath();
+            g.arc(0, 0, Rf * 0.8 + 1.1, Math.PI * 0.15, Math.PI * 0.85);
+            g.stroke();
+
+            // perles
+            for (let i = 0; i < 30; i++) {
+                const a = (i / 30) * TAU;
+                const px = Math.cos(a) * Rf * 0.7;
+                const py = Math.sin(a) * Rf * 0.7;
+                g.fillStyle = 'rgba(70,30,0,0.6)';
+                g.beginPath();
+                g.arc(px + 0.5, py + 0.6, 1.25, 0, TAU);
+                g.fill();
+                g.fillStyle = 'rgba(255,244,185,0.9)';
+                g.beginPath();
+                g.arc(px, py, 1.1, 0, TAU);
+                g.fill();
+            }
+
+            // anneau et étoile gravée
+            g.strokeStyle = 'rgba(70,32,0,0.55)';
+            g.lineWidth = 1.2;
+            g.beginPath();
+            g.arc(0, 0, Rf * 0.5, 0, TAU);
+            g.stroke();
+            g.strokeStyle = 'rgba(255,240,170,0.6)';
+            g.lineWidth = 0.7;
+            g.beginPath();
+            g.arc(0, 0, Rf * 0.5 - 1.3, 0, TAU);
+            g.stroke();
+
+            starPath(g, 1, 1.2, 11.5, 4.9);
+            g.fillStyle = 'rgba(60,25,0,0.7)';
+            g.fill();
+            starPath(g, -0.7, -0.8, 11.5, 4.9);
+            g.fillStyle = 'rgba(255,250,200,0.85)';
+            g.fill();
+            starPath(g, 0, 0, 11, 4.7);
+            const sg = g.createLinearGradient(-8, -9, 8, 9);
+            sg.addColorStop(0, t.hi);
+            sg.addColorStop(0.45, t.mid);
+            sg.addColorStop(1, t.lo);
+            g.fillStyle = sg;
+            g.fill();
+            g.strokeStyle = 'rgba(90,45,5,0.55)';
+            g.lineWidth = 0.6;
+            g.stroke();
+
+            // reflets de surface
+            g.save();
+            g.beginPath();
+            g.arc(0, 0, Rf, 0, TAU);
+            g.clip();
+            const gloss = g.createLinearGradient(-R, -R, R, R);
+            gloss.addColorStop(0, 'rgba(255,255,255,0.5)');
+            gloss.addColorStop(0.3, 'rgba(255,255,255,0.07)');
+            gloss.addColorStop(0.5, 'rgba(255,255,255,0)');
+            gloss.addColorStop(1, 'rgba(0,0,0,0.2)');
+            g.fillStyle = gloss;
+            g.fillRect(-R, -R, R * 2, R * 2);
+
+            for (let i = 0; i < 7; i++) {
+                const a = Math.random() * TAU;
+                const d = Math.random() * Rf * 0.7;
+                const sx = Math.cos(a) * d;
+                const sy = Math.sin(a) * d;
+                const ang = Math.random() * TAU;
+                const len = 4 + Math.random() * 6;
+                g.strokeStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.18)' : 'rgba(60,25,0,0.16)';
+                g.lineWidth = 0.5;
+                g.beginPath();
+                g.moveTo(sx, sy);
+                g.lineTo(sx + Math.cos(ang) * len, sy + Math.sin(ang) * len);
+                g.stroke();
+            }
+            g.restore();
+
+            g.fillStyle = 'rgba(255,255,255,0.5)';
+            g.beginPath();
+            g.ellipse(-9.5, -12, 8, 3.2, -0.75, 0, TAU);
+            g.fill();
+            g.fillStyle = 'rgba(255,255,255,0.85)';
+            g.beginPath();
+            g.arc(-14, -7.5, 1.4, 0, TAU);
+            g.fill();
+
+            g.strokeStyle = 'rgba(55,25,2,0.85)';
+            g.lineWidth = 1.2;
+            g.beginPath();
+            g.arc(0, 0, R - 0.2, 0, TAU);
+            g.stroke();
+
+            return { c, w: size / S, h: size / S };
+        }
+
+        function buildCardSprite(stars) {
+            const CW = 52, CH = 72, S = 3, pad = 10;
+            const w = CW + pad * 2;
+            const h = CH + pad * 2;
+            const c = document.createElement('canvas');
+            c.width = w * S;
+            c.height = h * S;
+            const g = c.getContext('2d');
+            g.scale(S, S);
+            g.translate(w / 2, h / 2);
+
+            const isJackpot = stars >= 50;
+            const isHigh = stars >= 7;
+            const pal = isJackpot
+                ? { a: '#fff4fc', b: '#f9a8d4', c: '#d9902a', d: '#7a1d4e', edge: '#fcd34d', ink: '#4a044e', star: '#be185d' }
+                : isHigh
+                    ? { a: '#fff7cc', b: '#f8cb4a', c: '#c9850f', d: '#7a4306', edge: '#fde68a', ink: '#431c03', star: '#92400e' }
+                    : { a: '#fffaf0', b: '#ecdcb2', c: '#b99c58', d: '#6e5a2b', edge: '#f3e3b0', ink: '#3b2a0c', star: '#8a6a1c' };
+
+            const x0 = -CW / 2, y0 = -CH / 2;
+
+            // ombre portée
+            g.save();
+            g.shadowColor = 'rgba(0,0,0,0.6)';
+            g.shadowBlur = 14;
+            g.shadowOffsetX = 2.5 * S;
+            g.shadowOffsetY = 4.5 * S;
+            g.fillStyle = pal.d;
+            g.beginPath();
+            g.roundRect(x0, y0, CW, CH, 7);
+            g.fill();
+            g.restore();
+
+            // corps : feuille métallisée
+            const body = g.createLinearGradient(x0, y0, -x0, -y0);
+            body.addColorStop(0, pal.a);
+            body.addColorStop(0.35, pal.b);
+            body.addColorStop(0.7, pal.c);
+            body.addColorStop(1, pal.d);
+            g.fillStyle = body;
+            g.beginPath();
+            g.roundRect(x0, y0, CW, CH, 7);
+            g.fill();
+
+            g.save();
+            g.beginPath();
+            g.roundRect(x0, y0, CW, CH, 7);
+            g.clip();
+
+            // stries de métal brossé
+            for (let i = -CH; i < CW + CH; i += 2.2) {
+                g.strokeStyle = (Math.round(i) % 2 === 0) ? 'rgba(255,255,255,0.09)' : 'rgba(60,25,0,0.07)';
+                g.lineWidth = 0.7;
+                g.beginPath();
+                g.moveTo(x0 + i, y0);
+                g.lineTo(x0 + i - CH * 0.55, y0 + CH);
+                g.stroke();
+            }
+
+            // guillochis discret
+            g.strokeStyle = 'rgba(90,45,5,0.10)';
+            g.lineWidth = 0.6;
+            for (let r = 6; r < 44; r += 4) {
+                g.beginPath();
+                g.ellipse(0, 0, r * 0.75, r * 1.05, 0, 0, TAU);
+                g.stroke();
+            }
+
+            // effet holographique (jackpot)
+            if (isJackpot) {
+                const holo = g.createLinearGradient(x0, y0, -x0, -y0);
+                holo.addColorStop(0.00, 'rgba(255,80,200,0.22)');
+                holo.addColorStop(0.25, 'rgba(255,220,80,0.20)');
+                holo.addColorStop(0.50, 'rgba(80,255,200,0.20)');
+                holo.addColorStop(0.75, 'rgba(90,150,255,0.22)');
+                holo.addColorStop(1.00, 'rgba(255,80,200,0.22)');
+                g.fillStyle = holo;
+                g.fillRect(x0, y0, CW, CH);
+            }
+            g.restore();
+
+            // biseau du bord
+            const bevel = g.createLinearGradient(x0, y0, -x0, -y0);
+            bevel.addColorStop(0, 'rgba(255,255,255,0.95)');
+            bevel.addColorStop(0.5, pal.edge);
+            bevel.addColorStop(1, 'rgba(70,35,3,0.9)');
+            g.strokeStyle = bevel;
+            g.lineWidth = 2.2;
+            g.beginPath();
+            g.roundRect(x0 + 1.1, y0 + 1.1, CW - 2.2, CH - 2.2, 6);
+            g.stroke();
+            g.strokeStyle = 'rgba(45,20,2,0.9)';
+            g.lineWidth = 1;
+            g.beginPath();
+            g.roundRect(x0, y0, CW, CH, 7);
+            g.stroke();
+
+            // cadre intérieur gravé
+            g.strokeStyle = 'rgba(70,32,2,0.55)';
+            g.lineWidth = 1;
+            g.beginPath();
+            g.roundRect(x0 + 5, y0 + 5, CW - 10, CH - 10, 4);
+            g.stroke();
+            g.strokeStyle = 'rgba(255,248,210,0.7)';
+            g.lineWidth = 0.7;
+            g.beginPath();
+            g.roundRect(x0 + 6.2, y0 + 6.2, CW - 12.4, CH - 12.4, 3.4);
+            g.stroke();
+
+            const numStr = `${stars}`;
+            const bigFont = numStr.length >= 3 ? 'bold 17px "Fredoka", sans-serif' : 'bold 23px "Fredoka", sans-serif';
+            const smallFont = numStr.length >= 3 ? 'bold 7.5px "Fredoka", sans-serif' : 'bold 9.5px "Fredoka", sans-serif';
+
+            // indices dans les coins
+            const drawCorner = () => {
+                g.font = smallFont;
+                g.textAlign = 'center';
+                g.textBaseline = 'middle';
+                g.fillStyle = 'rgba(255,248,210,0.7)';
+                g.fillText(numStr, x0 + 14.4, y0 + 14.9);
+                g.fillStyle = pal.ink;
+                g.fillText(numStr, x0 + 14, y0 + 14.4);
+                starPath(g, x0 + 14, y0 + 23, 3.4, 1.5);
+                g.fillStyle = pal.star;
+                g.fill();
+            };
+            drawCorner();
+            g.save();
+            g.rotate(Math.PI);
+            drawCorner();
+            g.restore();
+
+            // grand chiffre en relief
+            g.font = bigFont;
+            g.textAlign = 'center';
+            g.textBaseline = 'middle';
+            g.fillStyle = 'rgba(50,20,0,0.55)';
+            g.fillText(numStr, 1, -4 + 1.2);
+            g.fillStyle = 'rgba(255,252,220,0.9)';
+            g.fillText(numStr, -0.7, -4 - 0.8);
+            const tg = g.createLinearGradient(0, -16, 0, 8);
+            tg.addColorStop(0, pal.ink);
+            tg.addColorStop(1, pal.star);
+            g.fillStyle = tg;
+            g.fillText(numStr, 0, -4);
+
+            // étoile en relief
+            starPath(g, 0.8, 19.2, 9, 3.9);
+            g.fillStyle = 'rgba(50,20,0,0.6)';
+            g.fill();
+            starPath(g, -0.6, 17.8, 9, 3.9);
+            g.fillStyle = 'rgba(255,252,220,0.9)';
+            g.fill();
+            starPath(g, 0, 18.5, 8.4, 3.6);
+            const sg = g.createLinearGradient(-7, 10, 7, 26);
+            sg.addColorStop(0, pal.a);
+            sg.addColorStop(0.5, pal.b);
+            sg.addColorStop(1, pal.star);
+            g.fillStyle = sg;
+            g.fill();
+            g.strokeStyle = 'rgba(80,35,0,0.6)';
+            g.lineWidth = 0.6;
+            g.stroke();
+
+            // reflet diagonal vitré
+            g.save();
+            g.beginPath();
+            g.roundRect(x0, y0, CW, CH, 7);
+            g.clip();
+            const sheen = g.createLinearGradient(x0, y0, x0 + CW * 0.9, y0 + CH * 0.55);
+            sheen.addColorStop(0, 'rgba(255,255,255,0.0)');
+            sheen.addColorStop(0.28, 'rgba(255,255,255,0.0)');
+            sheen.addColorStop(0.42, 'rgba(255,255,255,0.4)');
+            sheen.addColorStop(0.52, 'rgba(255,255,255,0.0)');
+            g.fillStyle = sheen;
+            g.fillRect(x0, y0, CW, CH);
+            const topGloss = g.createLinearGradient(0, y0, 0, y0 + CH * 0.45);
+            topGloss.addColorStop(0, 'rgba(255,255,255,0.22)');
+            topGloss.addColorStop(1, 'rgba(255,255,255,0)');
+            g.fillStyle = topGloss;
+            g.fillRect(x0, y0, CW, CH * 0.45);
+            g.restore();
+
+            return { c, w, h };
+        }
+
+        function getSprites() {
+            if (!pusherState.sprites) {
+                pusherState.sprites = { coins: [], cards: {} };
+            }
+            return pusherState.sprites;
+        }
+
+        function getCoinSprite(variant) {
+            const s = getSprites();
+            if (!s.coins[variant]) s.coins[variant] = buildCoinSprite(variant);
+            return s.coins[variant];
+        }
+
+        function getCardSprite(stars) {
+            const s = getSprites();
+            if (!s.cards[stars]) s.cards[stars] = buildCardSprite(stars);
+            return s.cards[stars];
+        }
+
+        /**
+         * INITIALISATION DES PIÈCES ET DES CARTES ÉTOILES SUR LE PLATEAU
+         */
+        function getDefaultCardCatalog() {
+            const entries = [];
+            const addEntry = (code, label, stars, count) => {
+                entries.push({
+                    code,
+                    label,
+                    stars: Math.max(1, Number(stars) || 1),
+                    count: Math.max(0, parseInt(count, 10) || 0)
+                });
+            };
+
+            addEntry('C100', 'Carte 100★', 100, 10);
+            addEntry('C99', 'Carte 99★', 99, 1);
+            addEntry('C10', 'Carte 10★', 10, 10);
+            addEntry('C9', 'Carte 9★', 9, 50);
+            addEntry('C8', 'Carte 8★', 8, 80);
+            addEntry('C7', 'Carte 7★', 7, 90);
+            addEntry('C6', 'Carte 6★', 6, 70);
+            addEntry('C5', 'Carte 5★', 5, 34);
+            addEntry('C4', 'Carte 4★', 4, 25);
+            addEntry('C3', 'Carte 3★', 3, 17);
+            addEntry('C2', 'Carte 2★', 2, 0);
+            addEntry('C1', 'Carte 1★', 1, 0);
+
+            return entries;
+        }
+
+        function buildStarCardDeck() {
+            if (!Array.isArray(pusherState.cardCatalog) || pusherState.cardCatalog.length === 0) {
+                pusherState.cardCatalog = getDefaultCardCatalog();
+            }
+
+            const deck = [];
+            for (const entry of pusherState.cardCatalog) {
+                const count = Math.max(0, parseInt(entry.count, 10) || 0);
+                const stars = Math.max(1, parseInt(entry.stars, 10) || 1);
+                for (let i = 0; i < count; i++) {
+                    deck.push(stars);
+                }
+            }
+
+            for (let i = deck.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [deck[i], deck[j]] = [deck[j], deck[i]];
+            }
+            return deck;
+        }
+
+        function renderCardConfigTable() {
+            const tbody = document.getElementById('cardConfigTableBody');
+            const summary = document.getElementById('cardTableSummary');
+            if (!pusherState.cardCatalog.length) {
+                pusherState.cardCatalog = getDefaultCardCatalog();
+            }
+
+            const totalCards = pusherState.cardCatalog.reduce((sum, item) => sum + (parseInt(item.count, 10) || 0), 0);
+            if (summary) {
+                summary.textContent = `Total cartes : ${totalCards} • Jetons restants : ${pusherState.remainingJetons} / ${TOTAL_JETONS_RESERVE}`;
+            }
+            if (!tbody) return;
+
+            tbody.innerHTML = pusherState.cardCatalog.map((item, idx) => `
+                <tr class="hover:bg-white/5">
+                    <td class="py-1.5 px-2.5 font-semibold text-amber-200">${item.label}</td>
+                    <td class="py-1.5 px-2.5 text-center">
+                        <input type="number" min="1" max="999" value="${item.stars}" data-card-stars="${idx}" class="w-16 bg-slate-900 border border-white/15 rounded-lg px-2 py-1 text-center text-yellow-300 font-bold focus:outline-none focus:border-amber-400">
+                    </td>
+                    <td class="py-1.5 px-2.5 text-right">
+                        <input type="number" min="0" max="10000" value="${item.count}" data-card-count="${idx}" class="w-20 bg-slate-900 border border-white/15 rounded-lg px-2 py-1 text-right text-white font-bold focus:outline-none focus:border-amber-400">
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function applyCardTableConfig() {
+            const tbody = document.getElementById('cardConfigTableBody');
+            if (!tbody) return;
+
+            pusherState.cardCatalog.forEach((item, idx) => {
+                const starsInput = tbody.querySelector(`[data-card-stars="${idx}"]`);
+                const countInput = tbody.querySelector(`[data-card-count="${idx}"]`);
+                if (starsInput) {
+                    item.stars = Math.max(1, parseInt(starsInput.value, 10) || 1);
+                }
+                if (countInput) {
+                    item.count = Math.max(0, parseInt(countInput.value, 10) || 0);
+                }
+            });
+
+            initPusherTable();
+            appendLog('🃏 Tableau des cartes mis à jour et nouvelle partie lancée (10 000 jetons).');
+        }
+
+        function drawNextCardStars() {
+            if (pusherState.remainingJetons <= 0 || pusherState.cardDeck.length === 0) {
+                return null;
+            }
+            return pusherState.cardDeck.pop();
+        }
+
+        function createTokenItem(x, y) {
+            return {
+                id: Math.random().toString(36).slice(2, 9),
+                x,
+                y,
+                vx: (Math.random() - 0.5) * 0.6,
+                vy: (Math.random() - 0.5) * 0.5,
+                radius: 29,
+                kind: 'coin',
+                starsValue: 0,
+                rotation: (Math.random() - 0.5) * 0.25,
+                falling: false,
+                fallVy: 0,
+                scale: 1
+            };
+        }
+
+        function createStarCardItem(x, y, starsValue = null) {
+            const stars = starsValue !== null ? starsValue : drawNextCardStars();
+            if (stars === null || stars === undefined) return null;
+            return {
+                id: Math.random().toString(36).slice(2, 9),
+                x,
+                y,
+                vx: (Math.random() - 0.5) * 0.6,
+                vy: (Math.random() - 0.5) * 0.5,
+                radius: 32,
+                halfW: 26,
+                halfH: 36,
+                kind: 'card',
+                starsValue: stars,
+                rotation: (Math.random() - 0.5) * 0.36,
+                falling: false,
+                fallVy: 0,
+                scale: 1
+            };
+        }
+
+        function initPusherTable() {
+            try {
+                if (!Array.isArray(pusherState.cardCatalog) || pusherState.cardCatalog.length === 0) {
+                    pusherState.cardCatalog = getDefaultCardCatalog();
+                }
+
+                pusherState.items = [];
+                pusherState.remainingJetons = TOTAL_JETONS_RESERVE;
+                pusherState.cardDeck = buildStarCardDeck();
+                if (!pusherState.cycleRestarting) {
+                    pusherState.starBoard = {};
+                }
+                pusherState.cycleRestarting = false;
+                pusherState.particles = [];
+                pusherState.dropQueue = [];
+                pusherState.dropCooldown = 0;
+                pusherState.giftCardsUnlocked = false;
+                pusherState.collectedCoins = 0;
+                pusherState.collectedStars = 0;
+
+                const cols = 14;
+                const rows = 10;
+                const padX = 56;
+                const usableW = (BED_RIGHT - BED_LEFT) - padX * 2;
+                const startY = BED_TOP + PUSHER_BASE_H + 34;
+                const endY = BED_FRONT - 42;
+                const stepX = usableW / Math.max(1, cols - 1);
+                const stepY = (endY - startY) / Math.max(1, rows - 1);
+
+                for (let r = 0; r < rows; r++) {
+                    for (let c = 0; c < cols; c++) {
+                        if (pusherState.remainingJetons <= 0) break;
+                        const stagger = (r % 2 === 1) ? stepX * 0.35 : 0;
+                        const jitterX = (Math.random() - 0.5) * 14;
+                        const jitterY = (Math.random() - 0.5) * 10;
+                        const ix = Math.max(BED_LEFT + 38, Math.min(BED_RIGHT - 38, BED_LEFT + padX + c * stepX + stagger + jitterX));
+                        const iy = Math.max(startY, Math.min(endY, startY + r * stepY + jitterY));
+
+                        pusherState.remainingJetons -= 1;
+                        pusherState.items.push(createTokenItem(ix, iy));
+                    }
+                }
+
+                renderCardConfigTable();
+                updatePusherHUD();
+            } catch (err) {
+                console.error('Erreur lors de l\'initialisation de la table Coin Pusher :', err);
+            }
+        }
+
+        function checkReserveEndAndRestart() {
+            const activeCoins = pusherState.items.filter((it) => it.kind === 'coin').length;
+            if (pusherState.remainingJetons <= 0 && activeCoins === 0 && pusherState.dropQueue.length === 0) {
+                pusherState.cardDeck = [];
+                pusherState.giftCardsUnlocked = false;
+                pusherState.items = [];
+                updatePusherHUD();
+
+                if (!pusherState.cycleRestarting) {
+                    pusherState.cycleRestarting = true;
+                    appendLog('♻️ Tous les jetons sont épuisés (plus aucune carte). Redémarrage à zéro...');
+                    setTimeout(() => {
+                        initPusherTable();
+                    }, 1200);
+                }
+            }
+        }
+
+        function updatePusherHUD() {
+            const coinsEl = document.getElementById('hudCollected');
+            const starsEl = document.getElementById('hudStars');
+            const statusEl = document.getElementById('hudStreamStatus');
+            if (coinsEl) coinsEl.textContent = `${pusherState.collectedCoins} Pièces`;
+            if (starsEl) starsEl.textContent = `${pusherState.collectedStars} ★`;
+            if (statusEl) {
+                const pending = pusherState.dropQueue.length;
+                statusEl.textContent = pending > 0
+                    ? `${pending} lancer(s) • ${pusherState.remainingJetons} jetons`
+                    : `${pusherState.remainingJetons} jetons • ${pusherState.cardDeck.length} cartes`;
+            }
+            const summary = document.getElementById('cardTableSummary');
+            if (summary) {
+                const totalCards = pusherState.cardCatalog.reduce((sum, item) => sum + (parseInt(item.count, 10) || 0), 0);
+                summary.textContent = `Total cartes : ${totalCards} • Jetons restants : ${pusherState.remainingJetons} / ${TOTAL_JETONS_RESERVE}`;
+            }
+        }
+
+        function showDropBanner(player, headline, detail, avatarUrl = '') {
+            const banner = document.getElementById('dropBanner');
+            if (!banner) return;
+            const avatar = document.getElementById('dropAvatar');
+            const fallback = document.getElementById('dropAvatarFallback');
+            const cleanName = String(player || 'Joueur').replace(/^@+/, '');
+            document.getElementById('dropPlayer').textContent = player;
+            document.getElementById('dropHeadline').textContent = headline;
+            document.getElementById('dropDetail').textContent = detail;
+            if (avatarUrl) {
+                avatar.src = avatarUrl;
+                avatar.hidden = false;
+                fallback.hidden = true;
+                avatar.onerror = () => {
+                    avatar.hidden = true;
+                    fallback.textContent = cleanName.charAt(0).toUpperCase() || '★';
+                    fallback.hidden = false;
+                };
+            } else {
+                avatar.removeAttribute('src');
+                avatar.hidden = true;
+                fallback.textContent = cleanName.charAt(0).toUpperCase() || '★';
+                fallback.hidden = false;
+            }
+            banner.classList.remove('hidden');
+            clearTimeout(pusherState.bannerTimeout);
+            pusherState.bannerTimeout = setTimeout(() => {
+                banner.classList.add('hidden');
+            }, 5000);
+        }
+
+        /**
+         * LANCER PROGRESSIF DE PIÈCES DE GAUCHE À DROITE SUR LE PLATEAU
+         */
+        function getTopBandCoinX(desiredX) {
+            return Math.max(BED_LEFT + 24, Math.min(BED_RIGHT - 24, desiredX));
+        }
+
+        function dropCoinAt(worldX, senderName = null, isReal = false) {
+            if (pusherState.remainingJetons <= 0) {
+                if (!senderName) {
+                    checkReserveEndAndRestart();
+                    return;
+                }
+                pusherState.remainingJetons = TOTAL_JETONS_RESERVE;
+                appendLog('♻️ Réserve renouvelée pour servir tous les lancers en attente.');
+            }
+
+            const bandX = getTopBandCoinX(worldX);
+            const spawnY = 166;
+            const isFromGift = Boolean(senderName);
+
+            pusherState.remainingJetons -= 1;
+            const newCoin = createTokenItem(bandX, spawnY);
+            newCoin.vx = 0.8 + (Math.random() - 0.5) * 0.5;
+            newCoin.vy = 9.5;
+            newCoin.skyDropping = true;
+            newCoin.owner = senderName ? normalizePlayerName(senderName) : 'Joueur';
+            newCoin.isReal = Boolean(isReal);
+            pusherState.items.push(newCoin);
+
+            if (isFromGift && pusherState.giftCardsUnlocked && pusherState.remainingJetons > 0 && pusherState.cardDeck.length > 0 && Math.random() < 0.35) {
+                const cardStars = drawNextCardStars();
+                if (cardStars !== null) {
+                    const cardX = getTopBandCoinX(bandX + (Math.random() - 0.5) * 140);
+                    const cardItem = createStarCardItem(cardX, spawnY - 12, cardStars);
+                    if (cardItem) {
+                        cardItem.vx = (Math.random() - 0.5) * 1.4;
+                        cardItem.vy = 8.5;
+                        cardItem.skyDropping = true;
+                        cardItem.owner = newCoin.owner;
+                        cardItem.isReal = newCoin.isReal;
+                        pusherState.items.push(cardItem);
+                    }
+                }
+            }
+
+            pusherAudio.playDrop();
+            updatePusherHUD();
+            checkReserveEndAndRestart();
+        }
+
+        function scheduleProgressiveCoins(sender, coinCount, _giftLabel, isReal = false) {
+            const total = Math.max(1, parseInt(coinCount, 10) || 1);
+            const minX = BED_LEFT + 34;
+            const maxX = BED_RIGHT - 34;
+            const spanX = Math.max(60, maxX - minX);
+
+            pusherState.giftCardsUnlocked = true;
+
+            const plannedDrops = [];
+            for (let i = 0; i < total; i++) {
+                const ratio = total === 1 ? 0.5 : (i / (total - 1));
+                const spreadX = Math.max(minX, Math.min(maxX, minX + ratio * spanX));
+                plannedDrops.push({
+                    x: spreadX,
+                    sender: normalizePlayerName(sender),
+                    isReal: Boolean(isReal)
+                });
+            }
+
+            plannedDrops.sort((a, b) => a.x - b.x);
+            pusherState.dropQueue.push(...plannedDrops);
+            updatePusherHUD();
+            checkReserveEndAndRestart();
+        }
+
+        function triggerGiftCoins(giftLabel, coinCount) {
+            const senderInput = document.getElementById('giftSenderInput');
+            const rawSender = senderInput && senderInput.value.trim()
+                ? senderInput.value.trim()
+                : (pusherState.tiktokConnected && pusherState.tiktokUser ? pusherState.tiktokUser : '@Spectateur');
+            const sender = rawSender.startsWith('@') ? rawSender : `@${rawSender}`;
+
+            enqueuePlayer(sender, coinCount, false);
+            scheduleProgressiveCoins(sender, coinCount, giftLabel, false);
+            appendLog(`🎁 ${sender} (${giftLabel}) → ${coinCount} pièce(s) lancée(s)`);
+        }
+
+        function simulateGiftCoins() {
+            const senderInput = document.getElementById('giftSenderInput');
+            if (senderInput) senderInput.value = '@Simulation';
+            triggerGiftCoins('Cadeau simulé', 10);
+        }
+
+        function simulateArcadeEffects() {
+            if (!window.ArcadeEffects ||
+                typeof window.ArcadeEffects.simulateBigGift !== 'function' ||
+                typeof window.ArcadeEffects.simulateShare !== 'function') {
+                console.error('Simulateur ArcadeEffects indisponible.');
+                appendLog('⚠️ Simulateur ArcadeEffects indisponible.');
+                return;
+            }
+            window.ArcadeEffects.simulateBigGift('@CasinoTest', 100);
+            window.ArcadeEffects.simulateShare();
+        }
+
+        function togglePodium() {
+            pusherState.showPodium = !pusherState.showPodium;
+        }
+
+        function onItemCollected(item) {
+            const ownerName = normalizePlayerName(item.owner);
+            const queueEntry = ownerName
+                ? pusherState.queue.find((entry) => entry.name === ownerName)
+                : pusherState.queue[0];
+            const player = ownerName || (queueEntry && queueEntry.name) || 'Joueur';
+            item.isReal = Boolean(item.isReal || (!ownerName && queueEntry && queueEntry.isReal));
+            item.owner = player;
+            const avatarUrl = pusherState.playerAvatars[player] || '';
+
+            if (item.kind === 'coin' && queueEntry) {
+                queueEntry.turns -= 1;
+                if (queueEntry.turns <= 0) {
+                    pusherState.queue.splice(pusherState.queue.indexOf(queueEntry), 1);
+                }
+                renderQueueLists();
+            }
+
+            pusherAudio.playCollect();
+
+            if (item.kind === 'card') {
+                const stars = Math.max(1, Number(item.starsValue) || 1);
+                pusherState.collectedStars += stars;
+                showDropBanner(player, `+${formatStarCount(stars)} ÉTOILES`, 'Carte tombée sur le bord de la table', avatarUrl);
+                if (item.isReal) {
+                    registerStarWin(player, stars);
+                    awardWalletStars(player, stars);
+                }
+                spawnSparkles(item.x, TABLE_H - 95, stars >= 50 ? '#f472b6' : '#fde047', stars >= 10 ? 26 : 16);
+                appendLog(`🃏 ${player} a fait tomber une carte ${stars} ★ !`);
+            } else {
+                pusherState.collectedCoins += 1;
+                spawnSparkles(item.x, TABLE_H - 95, '#fbbf24', 16);
+                appendLog(`🪙 ${player} a récolté 1 pièce !`);
+            }
+
+            updatePusherHUD();
+
+            const activeItems = pusherState.items.filter((it) => !it.falling).length;
+            if (activeItems < 35 && pusherState.remainingJetons > 0) {
+                for (let k = 0; k < 24; k++) {
+                    if (pusherState.remainingJetons <= 0) break;
+                    const rx = BED_LEFT + 40 + Math.random() * (BED_RIGHT - BED_LEFT - 80);
+                    const ry = BED_TOP + PUSHER_BASE_H + 20 + Math.random() * 240;
+                    const allowCard = pusherState.giftCardsUnlocked && (k % 3 === 0) && pusherState.cardDeck.length > 0;
+                    if (allowCard) {
+                        const card = createStarCardItem(rx, ry);
+                        if (card) {
+                            pusherState.remainingJetons -= 1;
+                            pusherState.items.push(card);
+                        }
+                    } else {
+                        pusherState.remainingJetons -= 1;
+                        pusherState.items.push(createTokenItem(rx, ry));
+                    }
+                }
+                updatePusherHUD();
+            }
+        }
+
+        function spawnSparkles(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+                const spd = 2 + Math.random() * 5.5;
+                pusherState.particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(ang) * spd,
+                    vy: Math.sin(ang) * spd - 2,
+                    size: 4 + Math.random() * 4,
+                    color,
+                    alpha: 1
+                });
+            }
+        }
+
+        /**
+         * PHYSIQUE DU POUSSOIR ET DES PIÈCES
+         */
+        function stepPusherPhysics() {
+            pusherState.time += 0.016 * pusherState.speedMultiplier;
+            pusherState.topBandScrollX = (pusherState.topBandScrollX + 2.3) % (TABLE_W + 240);
+            pusherState.prevPusherOffset = pusherState.pusherOffset;
+            pusherState.pusherOffset = ((Math.sin(pusherState.time * 1.45) + 1) * 0.5) * PUSHER_TRAVEL;
+            const pusherDeltaY = pusherState.pusherOffset - pusherState.prevPusherOffset;
+            const pusherFrontY = BED_TOP + PUSHER_BASE_H + pusherState.pusherOffset;
+
+            if (pusherState.dropCooldown > 0) {
+                pusherState.dropCooldown -= 1;
+            } else if (pusherState.dropQueue.length > 0) {
+                const nextDrop = pusherState.dropQueue.shift();
+                dropCoinAt(nextDrop.x, nextDrop.sender, nextDrop.isReal);
+                pusherState.dropCooldown = 9;
+                updatePusherHUD();
+            }
+
+            for (let i = pusherState.items.length - 1; i >= 0; i--) {
+                const item = pusherState.items[i];
+
+                if (item.falling) {
+                    item.fallVy += 0.45;
+                    item.y += item.fallVy;
+                    if (item.y >= TABLE_H - 95) {
+                        onItemCollected(item);
+                        pusherState.items.splice(i, 1);
+                    }
+                    continue;
+                }
+
+                if (item.skyDropping) {
+                    item.vy = Math.min(20, item.vy + 0.55);
+                    item.x += item.vx;
+                    item.y += item.vy;
+                    item.scale = 1.18;
+
+                    if (item.x - item.radius < BED_LEFT + 8) {
+                        item.x = BED_LEFT + 8 + item.radius;
+                        item.vx = Math.abs(item.vx) * 0.4;
+                    }
+                    if (item.x + item.radius > BED_RIGHT - 8) {
+                        item.x = BED_RIGHT - 8 - item.radius;
+                        item.vx = -Math.abs(item.vx) * 0.4;
+                    }
+
+                    const landingY = pusherFrontY + item.radius + 2;
+                    if (item.y >= landingY) {
+                        item.y = landingY;
+                        item.skyDropping = false;
+                        item.vx = (Math.random() - 0.5) * 1.8;
+                        item.vy = 2.6;
+                        item.scale = 1;
+                        spawnSparkles(item.x, item.y, '#fef08a', 6);
+                    }
+                    continue;
+                }
+
+                item.x += item.vx;
+                item.y += item.vy;
+                item.vx *= 0.88;
+                item.vy *= 0.88;
+
+                if (pusherDeltaY > 0 && item.y + item.radius >= pusherFrontY - 14 && item.y - item.radius <= pusherFrontY + 8) {
+                    item.y += pusherDeltaY * 1.05;
+                }
+
+                if (item.y - item.radius < pusherFrontY) {
+                    item.y = pusherFrontY + item.radius;
+                }
+
+                if (item.x - item.radius < BED_LEFT + 8) {
+                    item.x = BED_LEFT + 8 + item.radius;
+                    item.vx = Math.abs(item.vx) * 0.4;
+                }
+                if (item.x + item.radius > BED_RIGHT - 8) {
+                    item.x = BED_RIGHT - 8 - item.radius;
+                    item.vx = -Math.abs(item.vx) * 0.4;
+                }
+
+                for (let j = i - 1; j >= 0; j--) {
+                    const other = pusherState.items[j];
+                    if (other.falling) continue;
+                    const dx = item.x - other.x;
+                    const dy = item.y - other.y;
+                    const minDist = item.radius + other.radius - 3;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist > 0.001 && dist < minDist) {
+                        const overlap = (minDist - dist) * 0.5;
+                        const nx = dx / dist;
+                        const ny = dy / dist;
+                        item.x += nx * overlap;
+                        item.y += ny * overlap;
+                        other.x -= nx * overlap;
+                        other.y -= ny * overlap;
+                    }
+                }
+
+                if (item.y - item.radius * 0.35 > BED_FRONT) {
+                    item.falling = true;
+                    item.fallVy = 2.5;
+                }
+            }
+
+            for (let i = pusherState.particles.length - 1; i >= 0; i--) {
+                const p = pusherState.particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.16;
+                p.alpha -= 0.025;
+                if (p.alpha <= 0) {
+                    pusherState.particles.splice(i, 1);
+                }
+            }
+
+            checkReserveEndAndRestart();
+        }
+
+        /**
+         * RENDU GRAPHIQUE DE LA TABLE DE COIN PUSHER
+         */
+        function getTableTransform() {
+            const scaleX = pusherState.width / TABLE_W;
+            const scaleY = pusherState.height / TABLE_H;
+            const isWide = pusherState.width >= pusherState.height * 1.45;
+            const scale = isWide ? scaleY : Math.min(scaleX, scaleY);
+            const stretchX = isWide ? (scaleX / scaleY) : 1;
+            const offsetX = Math.max(0, (pusherState.width - TABLE_W * scale * stretchX) * 0.5);
+            const offsetY = Math.max(0, (pusherState.height - TABLE_H * scale) * 0.5);
+            return { scale, stretchX, offsetX, offsetY };
+        }
+
+        /**
+         * PODIUM DES 3 MEILLEURS GAGNANTS D'ÉTOILES (plaque noire en haut de la table)
+         * Photos : setPlayerAvatar('@pseudo', 'https://url-de-la-photo') — appelée automatiquement
+         * si le pont WebSocket envoie profilePictureUrl / avatarUrl.
+         */
+        function normalizePlayerName(raw) {
+            const t = String(raw || '').trim();
+            if (!t) return '';
+            return t.startsWith('@') ? t : `@${t}`;
+        }
+
+        function safeAvatarUrl(rawUrl) {
+            if (!rawUrl) return '';
+            try {
+                const url = new URL(String(rawUrl), location.href);
+                return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : '';
+            } catch (error) {
+                console.warn('URL de photo TikTok invalide.', error);
+                return '';
+            }
+        }
+
+        function setPlayerAvatar(rawName, url) {
+            const name = normalizePlayerName(rawName);
+            const candidate = typeof url === 'string'
+                ? url
+                : (url && (url.url || (url.urlList && url.urlList[0])));
+            const safeUrl = safeAvatarUrl(candidate);
+            if (!name || !safeUrl) return;
+            pusherState.playerAvatars[name] = safeUrl;
+        }
+
+        function registerStarWin(rawName, stars) {
+            const name = normalizePlayerName(rawName);
+            if (!name || name === '@Joueur') return;
+            const entry = pusherState.starBoard[name] || { name, stars: 0 };
+            entry.stars += stars;
+            pusherState.starBoard[name] = entry;
+        }
+
+        function getAvatarImage(url) {
+            if (!url) return null;
+            let rec = pusherState.avatarCache[url];
+            if (!rec) {
+                const img = new Image();
+                img.crossOrigin = 'anonymous';
+                rec = { img, ok: false };
+                img.onload = () => { rec.ok = img.naturalWidth > 0; };
+                img.onerror = () => { rec.ok = false; };
+                img.src = url;
+                pusherState.avatarCache[url] = rec;
+            }
+            return rec.ok ? rec.img : null;
+        }
+
+        function formatStarCount(n) {
+            return Number(n).toLocaleString('fr-FR');
+        }
+
+        function drawStarPodium(ctx, T) {
+            if (!pusherState.showPodium) return;
+            const W = 780, H = 96;
+            const px = TABLE_W * 0.5 - W * 0.5;
+            const py = 56;
+            const cx = TABLE_W * 0.5;
+            const pulse = 0.72 + 0.28 * Math.sin(T * 3.2);
+
+            // halo lumineux violet + or autour de la plaque
+            ctx.save();
+            ctx.shadowColor = `rgba(168, 85, 247, ${0.55 * pulse})`;
+            ctx.shadowBlur = 38;
+            ctx.fillStyle = '#2a0a4a';
+            ctx.beginPath();
+            ctx.roundRect(px, py, W, H, 20);
+            ctx.fill();
+            ctx.restore();
+
+            // cadre doré lumineux
+            ctx.save();
+            ctx.shadowColor = `rgba(255, 196, 60, ${0.75 * pulse})`;
+            ctx.shadowBlur = 24;
+            ctx.fillStyle = brassDiag(ctx, px, py, px + W, py + H);
+            ctx.beginPath();
+            ctx.roundRect(px, py, W, H, 20);
+            ctx.fill();
+            ctx.restore();
+            ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.roundRect(px + 0.8, py + 0.8, W - 1.6, H - 1.6, 19);
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(35,16,2,0.95)';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.roundRect(px, py, W, H, 20);
+            ctx.stroke();
+
+            // corps violet royal
+            const inset = 8;
+            const ix = px + inset, iy = py + inset, iw = W - inset * 2, ih = H - inset * 2;
+            ctx.save();
+            ctx.beginPath();
+            ctx.roundRect(ix, iy, iw, ih, 13);
+            const violet = ctx.createRadialGradient(cx, iy + ih * 0.45, 30, cx, iy + ih * 0.45, iw * 0.62);
+            violet.addColorStop(0, '#8b3fe0');
+            violet.addColorStop(0.45, '#5b1fa8');
+            violet.addColorStop(1, '#220a44');
+            ctx.fillStyle = violet;
+            ctx.fill();
+            ctx.clip();
+
+            // capitonnage en losanges
+            ctx.lineWidth = 0.8;
+            for (let k = -ih; k < W + ih; k += 20) {
+                ctx.strokeStyle = 'rgba(233, 213, 255, 0.10)';
+                ctx.beginPath();
+                ctx.moveTo(px + k, iy);
+                ctx.lineTo(px + k + ih, iy + ih);
+                ctx.moveTo(px + k, iy + ih);
+                ctx.lineTo(px + k + ih, iy);
+                ctx.stroke();
+            }
+            for (let k = -ih; k < W + ih; k += 20) {
+                ctx.fillStyle = 'rgba(255, 230, 160, 0.16)';
+                ctx.beginPath();
+                ctx.arc(px + k + ih / 2, iy + ih / 2, 1.1, 0, TAU);
+                ctx.fill();
+            }
+
+            // reflets satinés
+            const sat = ctx.createLinearGradient(ix, iy, ix + iw * 0.5, iy + ih);
+            sat.addColorStop(0, 'rgba(255,255,255,0.20)');
+            sat.addColorStop(0.4, 'rgba(255,255,255,0.04)');
+            sat.addColorStop(0.41, 'rgba(255,255,255,0)');
+            ctx.fillStyle = sat;
+            ctx.fillRect(ix, iy, iw, ih);
+            const sweepX = ((T * 0.18) % 1.6 - 0.3) * iw;
+            const sweep = ctx.createLinearGradient(ix + sweepX - 60, iy, ix + sweepX + 60, iy + ih);
+            sweep.addColorStop(0, 'rgba(255,255,255,0)');
+            sweep.addColorStop(0.5, 'rgba(255,240,255,0.16)');
+            sweep.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = sweep;
+            ctx.fillRect(ix, iy, iw, ih);
+            const edgeShade = ctx.createLinearGradient(0, iy, 0, iy + ih);
+            edgeShade.addColorStop(0, 'rgba(10,0,30,0.45)');
+            edgeShade.addColorStop(0.28, 'rgba(10,0,30,0)');
+            edgeShade.addColorStop(0.78, 'rgba(10,0,30,0)');
+            edgeShade.addColorStop(1, 'rgba(10,0,30,0.5)');
+            ctx.fillStyle = edgeShade;
+            ctx.fillRect(ix, iy, iw, ih);
+            ctx.restore();
+
+            // double filet doré intérieur
+            ctx.strokeStyle = 'rgba(252, 211, 77, 0.95)';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.roundRect(ix + 4, iy + 4, iw - 8, ih - 8, 9);
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(252, 211, 77, 0.35)';
+            ctx.lineWidth = 0.8;
+            ctx.beginPath();
+            ctx.roundRect(ix + 7, iy + 7, iw - 14, ih - 14, 7);
+            ctx.stroke();
+
+            // ampoules du cadre (chenillard)
+            const pBulbs = 30;
+            for (let b = 0; b < pBulbs; b++) {
+                const bx = px + 24 + (b / (pBulbs - 1)) * (W - 48);
+                drawBulb(ctx, bx, py + 4.2, 2.1, T * 6 - b * 0.5);
+                drawBulb(ctx, bx, py + H - 4.2, 2.1, T * 6 + b * 0.5);
+            }
+
+            // séparateurs dorés
+            for (const dx of [-122, 122]) {
+                const lg = ctx.createLinearGradient(0, iy + 12, 0, iy + ih - 12);
+                lg.addColorStop(0, 'rgba(252,211,77,0)');
+                lg.addColorStop(0.5, 'rgba(252,211,77,0.55)');
+                lg.addColorStop(1, 'rgba(252,211,77,0)');
+                ctx.strokeStyle = lg;
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.moveTo(cx + dx, iy + 12);
+                ctx.lineTo(cx + dx, iy + ih - 12);
+                ctx.stroke();
+            }
+
+            const ranked = Object.values(pusherState.starBoard)
+                .sort((a, b) => b.stars - a.stars)
+                .slice(0, 3);
+
+            const slots = [
+                { rank: 2, x: cx - 240, r: 22, cy: py + 43, font: 16, ring: ['#ffffff', '#cbd5e1', '#64748b'] },
+                { rank: 1, x: cx,       r: 25, cy: py + 40, font: 17, ring: ['#fff6bd', '#fbbf24', '#92400e'] },
+                { rank: 3, x: cx + 240, r: 22, cy: py + 43, font: 16, ring: ['#ffe2c2', '#d9803a', '#7c3f12'] }
+            ];
+
+            for (const slot of slots) {
+                const entry = ranked[slot.rank - 1] || null;
+                const { x, r, cy } = slot;
+
+                // lueur du n°1
+                if (slot.rank === 1 && entry) {
+                    const glow = ctx.createRadialGradient(x, cy, r, x, cy, r + 26);
+                    glow.addColorStop(0, `rgba(251,191,36,${0.28 + 0.1 * Math.sin(T * 3)})`);
+                    glow.addColorStop(1, 'rgba(251,191,36,0)');
+                    ctx.fillStyle = glow;
+                    ctx.beginPath();
+                    ctx.arc(x, cy, r + 26, 0, TAU);
+                    ctx.fill();
+                }
+
+                // anneau métallique
+                const rg = ctx.createLinearGradient(x - r, cy - r, x + r, cy + r);
+                rg.addColorStop(0, slot.ring[0]);
+                rg.addColorStop(0.5, slot.ring[1]);
+                rg.addColorStop(1, slot.ring[2]);
+                ctx.globalAlpha = entry ? 1 : 0.35;
+                ctx.fillStyle = rg;
+                ctx.beginPath();
+                ctx.arc(x, cy, r + 3, 0, TAU);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+                ctx.fillStyle = '#000';
+                ctx.beginPath();
+                ctx.arc(x, cy, r + 0.6, 0, TAU);
+                ctx.fill();
+
+                // photo de profil (ou silhouette)
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(x, cy, r, 0, TAU);
+                ctx.clip();
+                const img = entry ? getAvatarImage(pusherState.playerAvatars[entry.name]) : null;
+                if (img) {
+                    const s = Math.min(img.naturalWidth, img.naturalHeight);
+                    const sx = (img.naturalWidth - s) / 2;
+                    const sy = (img.naturalHeight - s) / 2;
+                    ctx.drawImage(img, sx, sy, s, s, x - r, cy - r, r * 2, r * 2);
+                } else {
+                    const bg = ctx.createLinearGradient(x, cy - r, x, cy + r);
+                    bg.addColorStop(0, entry ? '#3b3f4c' : '#22242b');
+                    bg.addColorStop(1, entry ? '#1b1d25' : '#121318');
+                    ctx.fillStyle = bg;
+                    ctx.fillRect(x - r, cy - r, r * 2, r * 2);
+                    ctx.fillStyle = entry ? '#8b93a7' : '#4a4e5b';
+                    ctx.beginPath();
+                    ctx.arc(x, cy - r * 0.18, r * 0.36, 0, TAU);
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.ellipse(x, cy + r * 0.82, r * 0.7, r * 0.52, 0, Math.PI, 0);
+                    ctx.fill();
+                }
+                const shine = ctx.createLinearGradient(x - r, cy - r, x + r * 0.3, cy + r * 0.3);
+                shine.addColorStop(0, 'rgba(255,255,255,0.28)');
+                shine.addColorStop(0.5, 'rgba(255,255,255,0)');
+                ctx.fillStyle = shine;
+                ctx.fillRect(x - r, cy - r, r * 2, r * 2);
+                ctx.restore();
+
+                // médaillon du rang
+                const bx = x - r * 0.82;
+                const by = cy + r * 0.78;
+                ctx.fillStyle = 'rgba(0,0,0,0.8)';
+                ctx.beginPath();
+                ctx.arc(bx + 0.6, by + 1, 8.6, 0, TAU);
+                ctx.fill();
+                const mg = ctx.createRadialGradient(bx - 2, by - 2, 0.5, bx, by, 8);
+                mg.addColorStop(0, slot.ring[0]);
+                mg.addColorStop(0.6, slot.ring[1]);
+                mg.addColorStop(1, slot.ring[2]);
+                ctx.globalAlpha = entry ? 1 : 0.4;
+                ctx.fillStyle = mg;
+                ctx.beginPath();
+                ctx.arc(bx, by, 8, 0, TAU);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+                ctx.fillStyle = '#2a1303';
+                ctx.font = 'bold 11px "Fredoka", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(String(slot.rank), bx, by + 0.6);
+
+                // nombre d'étoiles juste en dessous
+                const label = `${formatStarCount(entry ? entry.stars : 0)} ★`;
+                const ty = py + 78;
+                ctx.font = `bold ${slot.font}px "Fredoka", sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillStyle = 'rgba(0,0,0,0.9)';
+                ctx.fillText(label, x + 0.8, ty + 1.2);
+                if (entry) {
+                    const tg = ctx.createLinearGradient(0, ty - 9, 0, ty + 9);
+                    tg.addColorStop(0, '#fffbe0');
+                    tg.addColorStop(0.5, '#fcd34d');
+                    tg.addColorStop(1, '#d68b12');
+                    ctx.fillStyle = tg;
+                } else {
+                    ctx.fillStyle = 'rgba(160,166,182,0.55)';
+                }
+                ctx.fillText(label, x, ty);
+            }
+        }
+
+        const PLAQUE_FONT = '900 38px "Cinzel", "Playfair Display", Georgia, serif';
+
+        function brassH(ctx, x0, x1) {
+            const g = ctx.createLinearGradient(x0, 0, x1, 0);
+            g.addColorStop(0, '#4f2e05');
+            g.addColorStop(0.16, '#c9840f');
+            g.addColorStop(0.36, '#fff2a8');
+            g.addColorStop(0.52, '#f0b429');
+            g.addColorStop(0.7, '#9a5a08');
+            g.addColorStop(0.86, '#e9b13a');
+            g.addColorStop(1, '#43260a');
+            return g;
+        }
+
+        function brassDiag(ctx, x0, y0, x1, y1) {
+            const g = ctx.createLinearGradient(x0, y0, x1, y1);
+            g.addColorStop(0, '#6b3d06');
+            g.addColorStop(0.2, '#f6cf5c');
+            g.addColorStop(0.4, '#fff4b0');
+            g.addColorStop(0.55, '#d99410');
+            g.addColorStop(0.78, '#f2c14a');
+            g.addColorStop(1, '#5a3205');
+            return g;
+        }
+
+        function drawBulb(ctx, x, y, r, phase) {
+            const on = 0.3 + 0.7 * Math.max(0, Math.sin(phase));
+            ctx.fillStyle = '#3b2305';
+            ctx.beginPath();
+            ctx.arc(x, y, r + 1.8, 0, TAU);
+            ctx.fill();
+            ctx.fillStyle = `rgba(255, 214, 102, ${0.16 * on})`;
+            ctx.beginPath();
+            ctx.arc(x, y, r * 3.1, 0, TAU);
+            ctx.fill();
+            ctx.fillStyle = `rgba(255, ${Math.round(190 + on * 50)}, ${Math.round(90 + on * 90)}, ${0.55 + 0.45 * on})`;
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, TAU);
+            ctx.fill();
+            ctx.fillStyle = `rgba(255, 255, 255, ${0.6 * on})`;
+            ctx.beginPath();
+            ctx.arc(x - r * 0.3, y - r * 0.3, r * 0.36, 0, TAU);
+            ctx.fill();
+        }
+
+        function drawScrew(ctx, x, y, r, angle) {
+            ctx.fillStyle = 'rgba(0,0,0,0.6)';
+            ctx.beginPath();
+            ctx.arc(x + 1, y + 1.4, r, 0, TAU);
+            ctx.fill();
+            const sg = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, 0.5, x, y, r);
+            sg.addColorStop(0, '#fff6c8');
+            sg.addColorStop(0.5, '#d99a1c');
+            sg.addColorStop(1, '#6b3d06');
+            ctx.fillStyle = sg;
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, TAU);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(40,20,2,0.85)';
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.moveTo(x + Math.cos(angle) * r * 0.7, y + Math.sin(angle) * r * 0.7);
+            ctx.lineTo(x - Math.cos(angle) * r * 0.7, y - Math.sin(angle) * r * 0.7);
+            ctx.moveTo(x + Math.cos(angle + Math.PI / 2) * r * 0.7, y + Math.sin(angle + Math.PI / 2) * r * 0.7);
+            ctx.lineTo(x - Math.cos(angle + Math.PI / 2) * r * 0.7, y - Math.sin(angle + Math.PI / 2) * r * 0.7);
+            ctx.stroke();
+        }
+
+        function getPlaqueTextLayer(w, h) {
+            let L = pusherState.plaqueLayer;
+            if (!L || L.w !== w || L.h !== h) {
+                const S = 2;
+                const c = document.createElement('canvas');
+                c.width = w * S;
+                c.height = h * S;
+                L = { c, w, h, S, g: c.getContext('2d') };
+                pusherState.plaqueLayer = L;
+            }
+            return L;
+        }
+
+        function drawPusherTable(ctx) {
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            const T = pusherState.time;
+
+            // ===== Fond de salle =====
+            const bgGrad = ctx.createLinearGradient(0, 0, 0, TABLE_H);
+            bgGrad.addColorStop(0, '#050814');
+            bgGrad.addColorStop(0.55, '#140e29');
+            bgGrad.addColorStop(1, '#210c19');
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, TABLE_W, TABLE_H);
+
+            const auraGrad = ctx.createRadialGradient(TABLE_W * 0.5, TABLE_H * 0.48, 80, TABLE_W * 0.5, TABLE_H * 0.48, 760);
+            auraGrad.addColorStop(0, 'rgba(251, 191, 36, 0.14)');
+            auraGrad.addColorStop(0.6, 'rgba(236, 72, 153, 0.07)');
+            auraGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = auraGrad;
+            ctx.fillRect(0, 0, TABLE_W, TABLE_H);
+
+            // ===== Caisson en acajou =====
+            ctx.save();
+            ctx.shadowColor = 'rgba(0,0,0,0.8)';
+            ctx.shadowBlur = 34;
+            ctx.shadowOffsetY = 12;
+            ctx.fillStyle = '#1a0d06';
+            ctx.beginPath();
+            ctx.roundRect(18, 52, TABLE_W - 36, TABLE_H - 90, 28);
+            ctx.fill();
+            ctx.restore();
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.roundRect(18, 52, TABLE_W - 36, TABLE_H - 90, 28);
+            ctx.fillStyle = pusherState.textures.woodGrain ? (ctx.createPattern(pusherState.textures.woodGrain, 'repeat') || '#2b150b') : '#2b150b';
+            ctx.fill();
+            ctx.clip();
+
+            const cabShade = ctx.createLinearGradient(18, 0, TABLE_W - 18, 0);
+            cabShade.addColorStop(0, 'rgba(0, 0, 0, 0.55)');
+            cabShade.addColorStop(0.1, 'rgba(255, 190, 120, 0.06)');
+            cabShade.addColorStop(0.5, 'rgba(0, 0, 0, 0.0)');
+            cabShade.addColorStop(0.9, 'rgba(255, 190, 120, 0.05)');
+            cabShade.addColorStop(1, 'rgba(0, 0, 0, 0.6)');
+            ctx.fillStyle = cabShade;
+            ctx.fillRect(18, 52, TABLE_W - 36, TABLE_H - 90);
+
+            const cabV = ctx.createLinearGradient(0, 52, 0, TABLE_H - 38);
+            cabV.addColorStop(0, 'rgba(255, 200, 140, 0.16)');
+            cabV.addColorStop(0.12, 'rgba(255, 200, 140, 0.0)');
+            cabV.addColorStop(0.85, 'rgba(0, 0, 0, 0.0)');
+            cabV.addColorStop(1, 'rgba(0, 0, 0, 0.5)');
+            ctx.fillStyle = cabV;
+            ctx.fillRect(18, 52, TABLE_W - 36, TABLE_H - 90);
+
+            // vernis : reflet diagonal
+            const varnish = ctx.createLinearGradient(0, 52, TABLE_W, TABLE_H);
+            varnish.addColorStop(0, 'rgba(255,255,255,0.0)');
+            varnish.addColorStop(0.18, 'rgba(255,230,190,0.07)');
+            varnish.addColorStop(0.26, 'rgba(255,255,255,0.0)');
+            varnish.addColorStop(0.62, 'rgba(255,255,255,0.0)');
+            varnish.addColorStop(0.7, 'rgba(255,230,190,0.05)');
+            varnish.addColorStop(0.76, 'rgba(255,255,255,0.0)');
+            ctx.fillStyle = varnish;
+            ctx.fillRect(18, 52, TABLE_W - 36, TABLE_H - 90);
+            ctx.restore();
+
+            // liseré laiton poli
+            ctx.strokeStyle = brassDiag(ctx, 18, 52, TABLE_W - 18, TABLE_H - 38);
+            ctx.lineWidth = 7;
+            ctx.beginPath();
+            ctx.roundRect(18, 52, TABLE_W - 36, TABLE_H - 90, 28);
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(30,14,2,0.85)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(14.5, 48.5, TABLE_W - 29, TABLE_H - 83, 31);
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(255,244,190,0.55)';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.roundRect(23, 57, TABLE_W - 46, TABLE_H - 100, 24);
+            ctx.stroke();
+
+            // ===== Guirlande d'ampoules (chenillard) =====
+            let bi = 0;
+            const bR = 3.6;
+            for (let x = 62; x <= TABLE_W - 62; x += 40) drawBulb(ctx, x, 138, bR, T * 7 - (bi++) * 0.55);
+            for (let y = 138; y <= TABLE_H - 60; y += 40) drawBulb(ctx, TABLE_W - 36, y, bR, T * 7 - (bi++) * 0.55);
+            for (let x = TABLE_W - 62; x >= 62; x -= 40) drawBulb(ctx, x, TABLE_H - 48, bR, T * 7 - (bi++) * 0.55);
+            for (let y = TABLE_H - 60; y >= 138; y -= 40) drawBulb(ctx, 36, y, bR, T * 7 - (bi++) * 0.55);
+
+            // ===== Plaque noire : podium des 3 meilleurs gagnants d'étoiles =====
+            drawStarPodium(ctx, T);
+
+            // ===== Plateau en feutrine =====
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(BED_LEFT, BED_TOP, BED_RIGHT - BED_LEFT, BED_FRONT - BED_TOP);
+            ctx.fillStyle = pusherState.textures.feltPattern ? (ctx.createPattern(pusherState.textures.feltPattern, 'repeat') || '#0f172a') : '#0f172a';
+            ctx.fill();
+            ctx.clip();
+
+            const bedShadeGrad = ctx.createLinearGradient(0, BED_TOP, 0, BED_FRONT);
+            bedShadeGrad.addColorStop(0, 'rgba(2, 6, 23, 0.72)');
+            bedShadeGrad.addColorStop(0.45, 'rgba(30, 41, 59, 0.12)');
+            bedShadeGrad.addColorStop(1, 'rgba(2, 6, 23, 0.65)');
+            ctx.fillStyle = bedShadeGrad;
+            ctx.fillRect(BED_LEFT, BED_TOP, BED_RIGHT - BED_LEFT, BED_FRONT - BED_TOP);
+
+            const spot = ctx.createRadialGradient(TABLE_W * 0.5, BED_TOP + 300, 40, TABLE_W * 0.5, BED_TOP + 300, 640);
+            spot.addColorStop(0, 'rgba(255, 214, 120, 0.13)');
+            spot.addColorStop(0.55, 'rgba(255, 170, 90, 0.04)');
+            spot.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = spot;
+            ctx.fillRect(BED_LEFT, BED_TOP, BED_RIGHT - BED_LEFT, BED_FRONT - BED_TOP);
+
+            const sideShadowL = ctx.createLinearGradient(BED_LEFT, 0, BED_LEFT + 34, 0);
+            sideShadowL.addColorStop(0, 'rgba(0, 0, 0, 0.7)');
+            sideShadowL.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = sideShadowL;
+            ctx.fillRect(BED_LEFT, BED_TOP, 34, BED_FRONT - BED_TOP);
+
+            const sideShadowR = ctx.createLinearGradient(BED_RIGHT - 34, 0, BED_RIGHT, 0);
+            sideShadowR.addColorStop(0, 'rgba(0, 0, 0, 0)');
+            sideShadowR.addColorStop(1, 'rgba(0, 0, 0, 0.7)');
+            ctx.fillStyle = sideShadowR;
+            ctx.fillRect(BED_RIGHT - 34, BED_TOP, 34, BED_FRONT - BED_TOP);
+            ctx.restore();
+
+            // cadre chromé du plateau
+            const railGrad = ctx.createLinearGradient(0, BED_TOP, 0, BED_FRONT);
+            railGrad.addColorStop(0, '#9aa6b8');
+            railGrad.addColorStop(0.35, '#f1f5f9');
+            railGrad.addColorStop(0.6, '#8d99ab');
+            railGrad.addColorStop(1, '#475569');
+            ctx.strokeStyle = railGrad;
+            ctx.lineWidth = 5;
+            ctx.strokeRect(BED_LEFT, BED_TOP, BED_RIGHT - BED_LEFT, BED_FRONT - BED_TOP);
+            ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+            ctx.lineWidth = 1.2;
+            ctx.strokeRect(BED_LEFT - 2.8, BED_TOP - 2.8, BED_RIGHT - BED_LEFT + 5.6, BED_FRONT - BED_TOP + 5.6);
+
+            // ===== Parois latérales : laiton poli + insert acajou =====
+            const drawSideWall = (isLeft) => {
+                const wallW = 34;
+                const wallTop = BED_TOP - 8;
+                const wallH = (BED_FRONT - BED_TOP) + 16;
+                const wallX = isLeft ? (BED_LEFT - wallW) : BED_RIGHT;
+                const flip = (p) => (isLeft ? p : 1 - p);
+
+                ctx.save();
+                ctx.shadowColor = 'rgba(0,0,0,0.7)';
+                ctx.shadowBlur = 18;
+                ctx.shadowOffsetX = isLeft ? -4 : 4;
+                ctx.shadowOffsetY = 6;
+                ctx.fillStyle = '#2a1805';
+                ctx.beginPath();
+                ctx.roundRect(wallX, wallTop, wallW, wallH, 9);
+                ctx.fill();
+                ctx.restore();
+
+                // cylindre de laiton
+                const brass = ctx.createLinearGradient(wallX, 0, wallX + wallW, 0);
+                const stops = [[0, '#3a2204'], [0.1, '#a9690c'], [0.26, '#fff0a0'], [0.4, '#f0b429'], [0.62, '#a8650a'], [0.82, '#e8b23a'], [1, '#3a2204']];
+                stops.forEach(([p, col]) => brass.addColorStop(flip(p), col));
+                ctx.fillStyle = brass;
+                ctx.beginPath();
+                ctx.roundRect(wallX, wallTop, wallW, wallH, 9);
+                ctx.fill();
+
+                ctx.save();
+                ctx.beginPath();
+                ctx.roundRect(wallX, wallTop, wallW, wallH, 9);
+                ctx.clip();
+
+                // insert acajou en retrait
+                const inX = wallX + 7;
+                const inY = wallTop + 12;
+                const inW = wallW - 14;
+                const inH = wallH - 24;
+                ctx.fillStyle = pusherState.textures.woodGrain ? (ctx.createPattern(pusherState.textures.woodGrain, 'repeat') || '#3d1d0e') : '#3d1d0e';
+                ctx.fillRect(inX, inY, inW, inH);
+                const woodRound = ctx.createLinearGradient(inX, 0, inX + inW, 0);
+                woodRound.addColorStop(0, 'rgba(0,0,0,0.65)');
+                woodRound.addColorStop(0.3, 'rgba(255,190,120,0.10)');
+                woodRound.addColorStop(0.7, 'rgba(0,0,0,0.0)');
+                woodRound.addColorStop(1, 'rgba(0,0,0,0.6)');
+                ctx.fillStyle = woodRound;
+                ctx.fillRect(inX, inY, inW, inH);
+                const woodTop = ctx.createLinearGradient(0, inY, 0, inY + 22);
+                woodTop.addColorStop(0, 'rgba(0,0,0,0.55)');
+                woodTop.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = woodTop;
+                ctx.fillRect(inX, inY, inW, 22);
+
+                ctx.strokeStyle = 'rgba(20,9,1,0.9)';
+                ctx.lineWidth = 1.6;
+                ctx.strokeRect(inX - 0.8, inY - 0.8, inW + 1.6, inH + 1.6);
+                ctx.strokeStyle = 'rgba(255,240,170,0.5)';
+                ctx.lineWidth = 0.8;
+                ctx.strokeRect(inX - 2.2, inY - 2.2, inW + 4.4, inH + 4.4);
+
+                // barrettes de laiton transversales
+                for (let by = inY + 104; by < inY + inH - 40; by += 104) {
+                    const bar = ctx.createLinearGradient(0, by - 3, 0, by + 3);
+                    bar.addColorStop(0, '#fff0a0');
+                    bar.addColorStop(0.5, '#d99410');
+                    bar.addColorStop(1, '#6b3d06');
+                    ctx.fillStyle = bar;
+                    ctx.fillRect(inX - 2, by - 3, inW + 4, 6);
+                    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+                    ctx.fillRect(inX, by + 3, inW, 2.5);
+                }
+
+                // vis cruciformes en laiton
+                const screwX = wallX + wallW / 2;
+                let n = 0;
+                for (let sy = inY + 26; sy < inY + inH - 12; sy += 52) {
+                    drawScrew(ctx, screwX, sy, 4.4, 0.5 + (n++) * 0.7);
+                }
+
+                // reflet qui glisse le long du laiton
+                const sweepY = wallTop + ((T * 110) % (wallH + 220)) - 110;
+                const shine = ctx.createLinearGradient(0, sweepY - 80, 0, sweepY + 80);
+                shine.addColorStop(0, 'rgba(255,255,255,0)');
+                shine.addColorStop(0.5, 'rgba(255,255,255,0.30)');
+                shine.addColorStop(1, 'rgba(255,255,255,0)');
+                ctx.fillStyle = shine;
+                ctx.fillRect(wallX, wallTop, wallW, wallH);
+
+                // chapeaux haut / bas
+                for (const capY of [wallTop, wallTop + wallH - 11]) {
+                    const cap = ctx.createLinearGradient(0, capY, 0, capY + 11);
+                    cap.addColorStop(0, '#fff2a8');
+                    cap.addColorStop(0.5, '#c9840f');
+                    cap.addColorStop(1, '#5a3205');
+                    ctx.fillStyle = cap;
+                    ctx.fillRect(wallX, capY, wallW, 11);
+                }
+
+                // filet lumineux côté plateau
+                const hx = isLeft ? wallX + wallW - 2.2 : wallX + 2.2;
+                ctx.strokeStyle = 'rgba(255,252,220,0.85)';
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.moveTo(hx, wallTop + 6);
+                ctx.lineTo(hx, wallTop + wallH - 6);
+                ctx.stroke();
+                ctx.restore();
+
+                ctx.strokeStyle = 'rgba(25,12,2,0.95)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.roundRect(wallX, wallTop, wallW, wallH, 9);
+                ctx.stroke();
+            };
+
+            drawSideWall(true);
+            drawSideWall(false);
+
+            // ===== Poussoir en acier brossé =====
+            const pusherFrontY = BED_TOP + PUSHER_BASE_H + pusherState.pusherOffset;
+            const pW = (BED_RIGHT - BED_LEFT) - 8;
+
+            const castShadow = ctx.createLinearGradient(0, pusherFrontY, 0, pusherFrontY + 30);
+            castShadow.addColorStop(0, 'rgba(0, 0, 0, 0.65)');
+            castShadow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = castShadow;
+            ctx.fillRect(BED_LEFT + 4, pusherFrontY, pW, 30);
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(BED_LEFT + 6, BED_TOP + 4, (BED_RIGHT - BED_LEFT) - 12, pusherFrontY - BED_TOP - 4);
+            ctx.clip();
+            ctx.fillStyle = pusherState.textures.steel ? (ctx.createPattern(pusherState.textures.steel, 'repeat') || '#64748b') : '#64748b';
+            ctx.fillRect(BED_LEFT + 6, BED_TOP + 4, (BED_RIGHT - BED_LEFT) - 12, pusherFrontY - BED_TOP);
+
+            const pusherGrad = ctx.createLinearGradient(0, BED_TOP, 0, pusherFrontY);
+            pusherGrad.addColorStop(0, 'rgba(10, 18, 34, 0.85)');
+            pusherGrad.addColorStop(0.55, 'rgba(30, 41, 59, 0.35)');
+            pusherGrad.addColorStop(0.9, 'rgba(226, 232, 240, 0.22)');
+            pusherGrad.addColorStop(1, 'rgba(255, 245, 200, 0.35)');
+            ctx.fillStyle = pusherGrad;
+            ctx.fillRect(BED_LEFT + 6, BED_TOP + 4, (BED_RIGHT - BED_LEFT) - 12, pusherFrontY - BED_TOP);
+
+            const pusherH = ctx.createLinearGradient(BED_LEFT, 0, BED_RIGHT, 0);
+            pusherH.addColorStop(0, 'rgba(0,0,0,0.35)');
+            pusherH.addColorStop(0.2, 'rgba(255,255,255,0)');
+            pusherH.addColorStop(0.5, 'rgba(255,255,255,0.10)');
+            pusherH.addColorStop(0.8, 'rgba(255,255,255,0)');
+            pusherH.addColorStop(1, 'rgba(0,0,0,0.35)');
+            ctx.fillStyle = pusherH;
+            ctx.fillRect(BED_LEFT + 6, BED_TOP + 4, (BED_RIGHT - BED_LEFT) - 12, pusherFrontY - BED_TOP);
+
+            // joints de panneaux avec vis
+            for (let sx = BED_LEFT + 36; sx < BED_RIGHT - 24; sx += 44) {
+                ctx.strokeStyle = 'rgba(8, 14, 28, 0.55)';
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.moveTo(sx, BED_TOP + 8);
+                ctx.lineTo(sx, pusherFrontY - 14);
+                ctx.stroke();
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(sx + 1.6, BED_TOP + 8);
+                ctx.lineTo(sx + 1.6, pusherFrontY - 14);
+                ctx.stroke();
+            }
+            for (let sx = BED_LEFT + 36; sx < BED_RIGHT - 24; sx += 132) {
+                const sy = pusherFrontY - 24;
+                ctx.fillStyle = 'rgba(0,0,0,0.55)';
+                ctx.beginPath();
+                ctx.arc(sx + 0.8, sy + 1.2, 3.6, 0, TAU);
+                ctx.fill();
+                const bolt = ctx.createRadialGradient(sx - 1, sy - 1.2, 0.4, sx, sy, 3.6);
+                bolt.addColorStop(0, '#ffffff');
+                bolt.addColorStop(0.6, '#94a3b8');
+                bolt.addColorStop(1, '#334155');
+                ctx.fillStyle = bolt;
+                ctx.beginPath();
+                ctx.arc(sx, sy, 3.6, 0, TAU);
+                ctx.fill();
+            }
+            ctx.restore();
+
+            // lèvre avant en laiton biseauté
+            const trimGrad = ctx.createLinearGradient(0, pusherFrontY - 12, 0, pusherFrontY);
+            trimGrad.addColorStop(0, '#fff6bd');
+            trimGrad.addColorStop(0.35, '#f5c030');
+            trimGrad.addColorStop(0.7, '#b8700c');
+            trimGrad.addColorStop(1, '#5a3205');
+            ctx.fillStyle = trimGrad;
+            ctx.fillRect(BED_LEFT + 6, pusherFrontY - 12, (BED_RIGHT - BED_LEFT) - 12, 12);
+            ctx.fillStyle = 'rgba(255,255,255,0.7)';
+            ctx.fillRect(BED_LEFT + 6, pusherFrontY - 12, (BED_RIGHT - BED_LEFT) - 12, 1.2);
+            ctx.fillStyle = 'rgba(0,0,0,0.5)';
+            ctx.fillRect(BED_LEFT + 6, pusherFrontY - 0.8, (BED_RIGHT - BED_LEFT) - 12, 0.8);
+
+            // visée
+            ctx.save();
+            ctx.strokeStyle = 'rgba(251, 191, 36, 0.5)';
+            ctx.setLineDash([6, 6]);
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(pusherState.aimX, BED_TOP + 8);
+            ctx.lineTo(pusherState.aimX, pusherFrontY - 10);
+            ctx.stroke();
+            ctx.restore();
+
+            // ===== Pièces et cartes (sprites pré-rendus) =====
+            for (const item of pusherState.items) {
+                ctx.save();
+                ctx.translate(item.x, item.y);
+                ctx.rotate(item.rotation || 0);
+                ctx.scale(item.scale, item.scale);
+
+                if (item.skyDropping) {
+                    const trailGrad = ctx.createLinearGradient(0, 0, 0, -48);
+                    trailGrad.addColorStop(0, 'rgba(253, 224, 71, 0.55)');
+                    trailGrad.addColorStop(1, 'rgba(253, 224, 71, 0)');
+                    ctx.fillStyle = trailGrad;
+                    ctx.beginPath();
+                    ctx.roundRect(-item.radius * 0.7, -48, item.radius * 1.4, 48, 8);
+                    ctx.fill();
+                }
+
+                if (item.kind === 'card') {
+                    const spr = getCardSprite(Math.max(1, Number(item.starsValue) || 1));
+                    ctx.drawImage(spr.c, -spr.w / 2, -spr.h / 2, spr.w, spr.h);
+                } else {
+                    const variant = (String(item.id || 'a').charCodeAt(0) || 0) % 3;
+                    const spr = getCoinSprite(variant);
+                    ctx.drawImage(spr.c, -spr.w / 2, -spr.h / 2, spr.w, spr.h);
+                }
+
+                ctx.restore();
+            }
+
+            // ===== Vitre : reflets au-dessus du plateau =====
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(BED_LEFT, BED_TOP, BED_RIGHT - BED_LEFT, BED_FRONT - BED_TOP);
+            ctx.clip();
+            const glass = ctx.createLinearGradient(BED_LEFT, BED_TOP, BED_RIGHT, BED_FRONT);
+            glass.addColorStop(0.00, 'rgba(255,255,255,0.075)');
+            glass.addColorStop(0.20, 'rgba(255,255,255,0.015)');
+            glass.addColorStop(0.24, 'rgba(255,255,255,0.0)');
+            glass.addColorStop(0.55, 'rgba(255,255,255,0.0)');
+            glass.addColorStop(0.60, 'rgba(255,255,255,0.045)');
+            glass.addColorStop(0.67, 'rgba(255,255,255,0.0)');
+            glass.addColorStop(1.00, 'rgba(255,255,255,0.02)');
+            ctx.fillStyle = glass;
+            ctx.fillRect(BED_LEFT, BED_TOP, BED_RIGHT - BED_LEFT, BED_FRONT - BED_TOP);
+            const glassEdge = ctx.createLinearGradient(0, BED_TOP, 0, BED_TOP + 26);
+            glassEdge.addColorStop(0, 'rgba(0,0,0,0.35)');
+            glassEdge.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = glassEdge;
+            ctx.fillRect(BED_LEFT, BED_TOP, BED_RIGHT - BED_LEFT, 26);
+            ctx.restore();
+
+            // ===== Plaque casino GRYPHON AGENCY =====
+            const plaqueW = Math.min(620, TABLE_W - 140);
+            const plaqueH = 74;
+            const plaqueX = TABLE_W * 0.5 - plaqueW * 0.5;
+            const plaqueY = Math.min(TABLE_H - plaqueH - 18, BED_FRONT + 62);
+            const pcx = TABLE_W * 0.5;
+            const pcy = plaqueY + plaqueH * 0.5;
+
+            // cadre doré massif
+            ctx.save();
+            ctx.shadowColor = 'rgba(0,0,0,0.8)';
+            ctx.shadowBlur = 24;
+            ctx.shadowOffsetY = 8;
+            ctx.fillStyle = brassDiag(ctx, plaqueX, plaqueY, plaqueX + plaqueW, plaqueY + plaqueH);
+            ctx.beginPath();
+            ctx.roundRect(plaqueX, plaqueY, plaqueW, plaqueH, 18);
+            ctx.fill();
+            ctx.restore();
+            ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.roundRect(plaqueX + 0.8, plaqueY + 0.8, plaqueW - 1.6, plaqueH - 1.6, 17);
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(35,16,2,0.95)';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.roundRect(plaqueX, plaqueY, plaqueW, plaqueH, 18);
+            ctx.stroke();
+
+            // velours bordeaux matelassé
+            const inset = 9;
+            const ix = plaqueX + inset, iy = plaqueY + inset, iw = plaqueW - inset * 2, ih = plaqueH - inset * 2;
+            ctx.save();
+            ctx.beginPath();
+            ctx.roundRect(ix, iy, iw, ih, 11);
+            const velvet = ctx.createRadialGradient(pcx, pcy, 20, pcx, pcy, iw * 0.6);
+            velvet.addColorStop(0, '#5a1230');
+            velvet.addColorStop(0.55, '#34081c');
+            velvet.addColorStop(1, '#10030a');
+            ctx.fillStyle = velvet;
+            ctx.fill();
+            ctx.clip();
+            ctx.lineWidth = 0.8;
+            for (let k = -plaqueH; k < plaqueW + plaqueH; k += 18) {
+                ctx.strokeStyle = 'rgba(255, 205, 110, 0.085)';
+                ctx.beginPath();
+                ctx.moveTo(plaqueX + k, iy);
+                ctx.lineTo(plaqueX + k + ih, iy + ih);
+                ctx.moveTo(plaqueX + k, iy + ih);
+                ctx.lineTo(plaqueX + k + ih, iy);
+                ctx.stroke();
+            }
+            const inShade = ctx.createLinearGradient(0, iy, 0, iy + ih);
+            inShade.addColorStop(0, 'rgba(0,0,0,0.55)');
+            inShade.addColorStop(0.3, 'rgba(0,0,0,0)');
+            inShade.addColorStop(0.75, 'rgba(0,0,0,0)');
+            inShade.addColorStop(1, 'rgba(0,0,0,0.45)');
+            ctx.fillStyle = inShade;
+            ctx.fillRect(ix, iy, iw, ih);
+            ctx.restore();
+
+            // double filet doré intérieur
+            ctx.strokeStyle = 'rgba(252, 211, 77, 0.9)';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.roundRect(ix + 4, iy + 4, iw - 8, ih - 8, 8);
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(252, 211, 77, 0.35)';
+            ctx.lineWidth = 0.8;
+            ctx.beginPath();
+            ctx.roundRect(ix + 7, iy + 7, iw - 14, ih - 14, 6);
+            ctx.stroke();
+
+            // ampoules du cadre
+            const pBulbs = 28;
+            for (let b = 0; b < pBulbs; b++) {
+                const bx = plaqueX + 22 + (b / (pBulbs - 1)) * (plaqueW - 44);
+                drawBulb(ctx, bx, plaqueY + 4.6, 2.1, T * 6 - b * 0.5);
+                drawBulb(ctx, bx, plaqueY + plaqueH - 4.6, 2.1, T * 6 + b * 0.5);
+            }
+
+            // ornements : losanges et filets
+            const drawDiamond = (dx, dy, s) => {
+                ctx.beginPath();
+                ctx.moveTo(dx, dy - s);
+                ctx.lineTo(dx + s * 0.7, dy);
+                ctx.lineTo(dx, dy + s);
+                ctx.lineTo(dx - s * 0.7, dy);
+                ctx.closePath();
+                const dg = ctx.createLinearGradient(dx - s, dy - s, dx + s, dy + s);
+                dg.addColorStop(0, '#fff6bd');
+                dg.addColorStop(0.5, '#f0b429');
+                dg.addColorStop(1, '#7a4306');
+                ctx.fillStyle = dg;
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(40,18,2,0.8)';
+                ctx.lineWidth = 0.8;
+                ctx.stroke();
+            };
+            for (const dir of [-1, 1]) {
+                const ox = pcx + dir * (plaqueW * 0.5 - 34);
+                drawDiamond(ox, pcy, 8);
+                drawDiamond(ox - dir * 18, pcy, 4);
+                const lg = ctx.createLinearGradient(ox - dir * 26, 0, ox - dir * 66, 0);
+                lg.addColorStop(0, 'rgba(252,211,77,0.9)');
+                lg.addColorStop(1, 'rgba(252,211,77,0)');
+                ctx.strokeStyle = lg;
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                ctx.moveTo(ox - dir * 26, pcy);
+                ctx.lineTo(ox - dir * 66, pcy);
+                ctx.stroke();
+            }
+
+            // nom : lueur néon, extrusion en relief, face dorée avec reflet
+            const shimmer = 0.72 + 0.28 * Math.sin(T * 3.2);
+            const textLabel = 'GRYPHON AGENCY';
+            ctx.save();
+            ctx.font = PLAQUE_FONT;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            if ('letterSpacing' in ctx) ctx.letterSpacing = '5px';
+            const ty = pcy + 1;
+
+            ctx.shadowColor = `rgba(255, 190, 50, ${0.75 * shimmer})`;
+            ctx.shadowBlur = 24;
+            ctx.fillStyle = 'rgba(255, 200, 70, 0.35)';
+            ctx.fillText(textLabel, pcx + 2.5, ty);
+            ctx.shadowBlur = 0;
+            ctx.shadowColor = 'transparent';
+
+            for (let k = 5; k >= 1; k--) {
+                ctx.fillStyle = k > 3 ? '#2a1303' : '#6b3a05';
+                ctx.fillText(textLabel, pcx + 2.5, ty + k);
+            }
+            ctx.restore();
+
+            const Lw = plaqueW - 40;
+            const Lh = 64;
+            const L = getPlaqueTextLayer(Lw, Lh);
+            const lg2 = L.g;
+            lg2.setTransform(1, 0, 0, 1, 0, 0);
+            lg2.clearRect(0, 0, L.c.width, L.c.height);
+            lg2.scale(L.S, L.S);
+            lg2.font = PLAQUE_FONT;
+            lg2.textAlign = 'center';
+            lg2.textBaseline = 'middle';
+            if ('letterSpacing' in lg2) lg2.letterSpacing = '5px';
+            const lcx = Lw / 2 + 2.5;
+            const lcy = Lh / 2 + 1;
+            const faceG = lg2.createLinearGradient(0, lcy - 22, 0, lcy + 22);
+            faceG.addColorStop(0, '#fffbe0');
+            faceG.addColorStop(0.3, '#ffe27a');
+            faceG.addColorStop(0.5, '#f5b82a');
+            faceG.addColorStop(0.53, '#b8700c');
+            faceG.addColorStop(0.8, '#e6a420');
+            faceG.addColorStop(1, '#ffd966');
+            lg2.fillStyle = faceG;
+            lg2.fillText(textLabel, lcx, lcy);
+            lg2.lineWidth = 1.1;
+            lg2.strokeStyle = 'rgba(110, 60, 5, 0.9)';
+            lg2.strokeText(textLabel, lcx, lcy);
+
+            lg2.globalCompositeOperation = 'source-atop';
+            const sweepX = ((T * 0.45) % 1.7 - 0.35) * Lw;
+            const sweep = lg2.createLinearGradient(sweepX - 46, lcy - 28, sweepX + 46, lcy + 28);
+            sweep.addColorStop(0, 'rgba(255,255,255,0)');
+            sweep.addColorStop(0.5, 'rgba(255,255,255,0.9)');
+            sweep.addColorStop(1, 'rgba(255,255,255,0)');
+            lg2.fillStyle = sweep;
+            lg2.fillRect(0, 0, Lw, Lh);
+            lg2.globalCompositeOperation = 'source-over';
+
+            ctx.drawImage(L.c, pcx - Lw / 2, pcy - Lh / 2, Lw, Lh);
+
+            // ===== Étincelles =====
+            for (const p of pusherState.particles) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, p.alpha);
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size * 0.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        function renderLoop() {
+            try {
+                const ctx = pusherState.ctx;
+                if (ctx && pusherState.width && pusherState.height) {
+                    stepPusherPhysics();
+
+                    ctx.save();
+                    ctx.setTransform(1, 0, 0, 1, 0, 0);
+                    ctx.fillStyle = '#090c18';
+                    ctx.fillRect(0, 0, pusherState.width, pusherState.height);
+
+                    const { scale, stretchX, offsetX, offsetY } = getTableTransform();
+                    ctx.translate(offsetX, offsetY);
+                    ctx.scale(scale * stretchX, scale);
+
+                    drawPusherTable(ctx);
+
+                    ctx.restore();
+                }
+            } catch (err) {
+                console.error('Erreur de rendu de la table Coin Pusher :', err);
+            }
+            requestAnimationFrame(renderLoop);
+        }
+
+        /**
+         * INTERACTION SOURIS & TACTILE
+         */
+        function screenToTable(clientX, clientY) {
+            const rect = pusherState.canvas.getBoundingClientRect();
+            const { scale, stretchX, offsetX, offsetY } = getTableTransform();
+            return {
+                x: (clientX - rect.left - offsetX) / (scale * stretchX),
+                y: (clientY - rect.top - offsetY) / scale
+            };
+        }
+
+        function resizeCanvas() {
+            if (!pusherState.canvas) return;
+            pusherState.width = window.innerWidth;
+            pusherState.height = window.innerHeight;
+            pusherState.canvas.width = pusherState.width;
+            pusherState.canvas.height = pusherState.height;
+            clampPinnedQueue();
+        }
+
+        /**
+         * TIKTOK LIVE, FILE D'ATTENTE ÉPINGLABLE & DÉPLAÇABLE
+         */
+        function toggleConfigModal(open) {
+            const modal = document.getElementById('configModal');
+            if (!modal) return;
+            modal.classList.toggle('hidden', !open);
+            if (open) {
+                renderCardConfigTable();
+            }
+            renderQueueLists();
+        }
+
+        function connectTikTok() {
+            const input = document.getElementById('tiktokInput');
+            if (!input) return;
+            const clean = input.value.trim().replace(/^@+/, '');
+            if (!clean) return;
+
+            input.value = clean;
+            pusherState.tiktokUser = `@${clean}`;
+
+            const badge = document.getElementById('tiktokStatusBadge');
+            badge.textContent = 'Connexion…';
+            badge.className = 'text-xs px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-500/30';
+
+            document.getElementById('tiktokActiveName').textContent = pusherState.tiktokUser;
+            document.getElementById('tiktokActiveBox').classList.remove('hidden');
+            appendLog(`Connexion au compte TikTok ${pusherState.tiktokUser}…`);
+            connectToTikTokRelay();
+        }
+
+        function disconnectTikTok() {
+            clearTimeout(pusherState.wsReconnectTimer);
+            pusherState.wsReconnectTimer = null;
+            pusherState.tiktokConnected = false;
+            pusherState.tiktokUser = '';
+            if (pusherState.ws) {
+                pusherState.ws.onclose = null;
+                pusherState.ws.close();
+                pusherState.ws = null;
+            }
+            const badge = document.getElementById('tiktokStatusBadge');
+            badge.textContent = 'Déconnecté';
+            badge.className = 'text-xs px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30';
+            document.getElementById('tiktokActiveBox').classList.add('hidden');
+            appendLog('🔌 Compte TikTok déconnecté.');
+        }
+
+        function connectToTikTokRelay() {
+            if (!pusherState.tiktokUser ||
+                (pusherState.ws && [WebSocket.OPEN, WebSocket.CONNECTING].includes(pusherState.ws.readyState))) return;
+            const relayUrl = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}`;
+            try {
+                const socket = new WebSocket(relayUrl);
+                pusherState.ws = socket;
+                socket.onopen = () => {
+                    if (pusherState.ws !== socket) return;
+                    socket.send(JSON.stringify({
+                        action: 'CONNECT_TIKTOK',
+                        username: pusherState.tiktokUser.replace(/^@/, ''),
+                        gameId: '/top-3-coin-pusher.html'
+                    }));
+                    appendLog('🌐 Connexion au relais TikTok Griffon Arcade.');
+                };
+                socket.onmessage = (event) => {
+                    try {
+                        const payload = JSON.parse(event.data);
+                        if (payload.type === 'STATUS') {
+                            const statusText = String(payload.message || '');
+                            const connected = /connecté|connected|live/i.test(statusText) &&
+                                !/pas connecté|non connecté|déconnecté|erreur|interrompue|hors ligne/i.test(statusText);
+                            pusherState.tiktokConnected = connected;
+                            const badge = document.getElementById('tiktokStatusBadge');
+                            badge.textContent = connected ? 'Connecté' : statusText || 'Connexion…';
+                            badge.className = connected
+                                ? 'text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                                : 'text-xs px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-500/30';
+                            if (/erreur|interrompue|invalide|désactivé|révoqué/i.test(statusText)) {
+                                appendLog(`⚠️ ${statusText}`);
+                            }
+                            return;
+                        }
+                        if (payload.type !== 'gift' || !payload.gift) return;
+                        const gift = payload.gift;
+                        if (gift.repeatEnd === false) return;
+                        const user = gift.uniqueId || gift.username || gift.nickname || 'Spectateur';
+                        const coinValue = Number(gift.diamondCount || gift.coins || gift.giftCoins || 1);
+                        const repeatCount = Number(gift.repeatCount || 1);
+                        const total = Math.floor(coinValue * repeatCount);
+                        if (!Number.isSafeInteger(total) || total < 1) {
+                            console.error('Valeur de cadeau TikTok invalide :', gift);
+                            appendLog('⚠️ Valeur de cadeau TikTok invalide : aucun jeton lancé.');
+                            return;
+                        }
+                        const avatar = gift.profilePictureUrl || gift.avatarUrl || gift.avatar || gift.profilePicture;
+                        const avatarUrl = typeof avatar === 'string'
+                            ? avatar
+                            : (avatar && (avatar.url || (avatar.urlList && avatar.urlList[0]))) || '';
+                        if (avatarUrl) setPlayerAvatar(user, avatarUrl);
+                        document.getElementById('giftSenderInput').value = user;
+                        enqueuePlayer(user, total, true);
+                        scheduleProgressiveCoins(user, total, gift.giftName || gift.name || 'Cadeau TikTok', true);
+                        appendLog(`🎁 ${normalizePlayerName(user)} → ${total} jeton(s) réel(s)`);
+                    } catch (error) {
+                        console.error('Message reçu du relais TikTok invalide :', error);
+                        appendLog('⚠️ Message reçu du relais TikTok invalide.');
+                    }
+                };
+                socket.onerror = (error) => {
+                    console.error('Connexion au relais TikTok impossible :', error);
+                    appendLog('⚠️ Impossible de joindre le relais TikTok Griffon Arcade.');
+                };
+                socket.onclose = () => {
+                    if (pusherState.ws !== socket) return;
+                    pusherState.ws = null;
+                    if (!pusherState.tiktokUser) return;
+                    pusherState.tiktokConnected = false;
+                    document.getElementById('tiktokStatusBadge').textContent = 'Reconnexion…';
+                    clearTimeout(pusherState.wsReconnectTimer);
+                    pusherState.wsReconnectTimer = setTimeout(connectToTikTokRelay, 3000);
+                };
+            } catch (err) {
+                console.error('Erreur WebSocket TikTok :', err);
+                appendLog('⚠️ Erreur pendant la connexion au relais TikTok.');
+            }
+        }
+
+        function toggleAutoGiftStream() {
+            const enabled = document.getElementById('autoGiftSwitch').checked;
+            if (pusherState.autoGiftTimer) {
+                clearInterval(pusherState.autoGiftTimer);
+                pusherState.autoGiftTimer = null;
+            }
+            if (enabled) {
+                const names = ['@Léo_Live', '@Inès_Montagne', '@Tom_74', '@Chloé_Star', '@Yanis_TV'];
+                pusherState.autoGiftTimer = setInterval(() => {
+                    const who = names[Math.floor(Math.random() * names.length)];
+                    const bigGift = Math.random() > 0.65;
+                    document.getElementById('giftSenderInput').value = who;
+                    triggerGiftCoins(bigGift ? '👑 Couronne' : '🌹 Rose', bigGift ? 6 : 2);
+                }, 3800);
+            }
+        }
+
+        function enqueuePlayer(rawName, turns, isReal = false) {
+            const trimmed = (rawName || '').trim();
+            if (!trimmed) return;
+            const formatted = normalizePlayerName(trimmed);
+            const count = Math.max(1, parseInt(turns, 10) || 1);
+
+            const found = pusherState.queue.find((item) => item.name === formatted);
+            if (found) {
+                found.turns += count;
+                found.isReal = found.isReal || Boolean(isReal);
+            } else {
+                pusherState.queue.push({ name: formatted, turns: count, isReal: Boolean(isReal) });
+            }
+            renderQueueLists();
+        }
+
+        function addManualQueuePlayer() {
+            const nameInput = document.getElementById('manualQueueName');
+            const coinsInput = document.getElementById('manualQueueCoins');
+            if (!nameInput || !nameInput.value.trim()) return;
+            const count = Math.max(1, parseInt(coinsInput.value, 10) || 1);
+            const rawName = nameInput.value.trim();
+            enqueuePlayer(rawName, count, false);
+            scheduleProgressiveCoins(rawName, count, 'File manuelle', false);
+            nameInput.value = '';
+        }
+
+        function clearQueue() {
+            pusherState.queue = [];
+            renderQueueLists();
+        }
+
+        function setQueuePinned(pinned) {
+            pusherState.queuePinned = Boolean(pinned);
+            const widget = document.getElementById('pinnedQueueWidget');
+            const label = document.getElementById('pinBtnText');
+            if (widget) {
+                widget.classList.toggle('hidden', !pusherState.queuePinned);
+                if (pusherState.queuePinned) {
+                    clampPinnedQueue();
+                }
+            }
+            if (label) {
+                label.textContent = pusherState.queuePinned ? 'Retirer la file' : 'Épingler la file';
+            }
+            renderQueueLists();
+        }
+
+        function toggleQueuePin() {
+            setQueuePinned(!pusherState.queuePinned);
+        }
+
+        function renderQueueLists() {
+            const drawerBox = document.getElementById('drawerQueueItems');
+            const pinnedBox = document.getElementById('pinnedQueueItems');
+            const emptyHtml = '<div class="text-slate-400 italic text-center py-2">File vide</div>';
+
+            if (pusherState.queue.length === 0) {
+                if (drawerBox) drawerBox.innerHTML = emptyHtml;
+                if (pinnedBox) pinnedBox.innerHTML = emptyHtml;
+                return;
+            }
+
+            const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            })[char]);
+            const html = pusherState.queue.map((item, idx) => `
+                <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-white/5 border ${idx === 0 ? 'border-amber-400/50' : 'border-white/10'}">
+                    <span class="font-semibold truncate ${idx === 0 ? 'text-amber-300' : 'text-slate-200'}">${idx === 0 ? '▶ ' : ''}${escapeHtml(item.name)}</span>
+                    <span class="ml-2 px-2 py-0.5 rounded-md bg-amber-400/15 text-amber-200 font-bold shrink-0">${item.turns} pièce(s)</span>
+                </div>
+            `).join('');
+
+            if (drawerBox) drawerBox.innerHTML = html;
+            if (pinnedBox) pinnedBox.innerHTML = html;
+        }
+
+        function clampPinnedQueue() {
+            const widget = document.getElementById('pinnedQueueWidget');
+            if (!widget || widget.classList.contains('hidden')) return;
+            const rect = widget.getBoundingClientRect();
+            const maxLeft = Math.max(8, window.innerWidth - rect.width - 8);
+            const maxTop = Math.max(8, window.innerHeight - rect.height - 8);
+            const curLeft = parseFloat(widget.style.left);
+            const curTop = parseFloat(widget.style.top);
+            widget.style.left = `${Number.isFinite(curLeft) ? Math.max(8, Math.min(curLeft, maxLeft)) : 16}px`;
+            widget.style.top = `${Number.isFinite(curTop) ? Math.max(8, Math.min(curTop, maxTop)) : Math.max(8, window.innerHeight - rect.height - 16)}px`;
+            widget.style.right = 'auto';
+            widget.style.bottom = 'auto';
+        }
+
+        function setupQueueDragging() {
+            const widget = document.getElementById('pinnedQueueWidget');
+            const handle = document.getElementById('pinnedQueueDragHandle');
+            if (!widget || !handle) return;
+
+            let dragging = false;
+            let dx = 0;
+            let dy = 0;
+
+            const start = (clientX, clientY) => {
+                const rect = widget.getBoundingClientRect();
+                widget.style.left = `${rect.left}px`;
+                widget.style.top = `${rect.top}px`;
+                widget.style.right = 'auto';
+                widget.style.bottom = 'auto';
+                dx = clientX - rect.left;
+                dy = clientY - rect.top;
+                dragging = true;
+            };
+
+            const move = (clientX, clientY) => {
+                if (!dragging) return;
+                const rect = widget.getBoundingClientRect();
+                const maxLeft = Math.max(8, window.innerWidth - rect.width - 8);
+                const maxTop = Math.max(8, window.innerHeight - rect.height - 8);
+                widget.style.left = `${Math.max(8, Math.min(clientX - dx, maxLeft))}px`;
+                widget.style.top = `${Math.max(8, Math.min(clientY - dy, maxTop))}px`;
+            };
+
+            const stop = () => { dragging = false; };
+
+            handle.addEventListener('mousedown', (e) => {
+                if (e.button !== 0) return;
+                e.preventDefault();
+                start(e.clientX, e.clientY);
+            });
+            window.addEventListener('mousemove', (e) => move(e.clientX, e.clientY));
+            window.addEventListener('mouseup', stop);
+
+            handle.addEventListener('touchstart', (e) => {
+                if (e.touches.length > 0) {
+                    e.preventDefault();
+                    start(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: false });
+            window.addEventListener('touchmove', (e) => {
+                if (dragging && e.touches.length > 0) {
+                    move(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: true });
+            window.addEventListener('touchend', stop);
+        }
+
+        function appendLog(text) {
+            const log = document.getElementById('liveActivityLog');
+            if (!log) return;
+            const stamp = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            const line = document.createElement('div');
+            line.textContent = `[${stamp}] ${text}`;
+            log.prepend(line);
+            while (log.children.length > 35) {
+                log.removeChild(log.lastChild);
+            }
+        }
+
+        function showWalletBalance(player, message = '') {
+            if (!player) return;
+            const username = player.nickname || player.username || player.uniqueId || 'Spectateur';
+            const cleanName = String(username).replace(/^@+/, '');
+            const balance = Number(player.stars);
+            const avatarCandidate = player.avatarUrl || player.profilePictureUrl || player.avatar || '';
+            const avatarUrl = safeAvatarUrl(typeof avatarCandidate === 'string'
+                ? avatarCandidate
+                : (avatarCandidate.url || (avatarCandidate.urlList && avatarCandidate.urlList[0])));
+            const avatar = document.getElementById('walletAvatar');
+            const fallback = document.getElementById('walletAvatarFallback');
+
+            document.getElementById('walletUsername').textContent = `@${cleanName}`;
+            document.getElementById('walletBalance').textContent =
+                `${(Number.isFinite(balance) && balance > 0 ? balance : 0).toLocaleString('fr-FR')} étoiles`;
+            document.getElementById('walletNote').textContent = message;
+            if (avatarUrl) {
+                avatar.src = avatarUrl;
+                avatar.hidden = false;
+                fallback.hidden = true;
+                avatar.onerror = () => {
+                    avatar.hidden = true;
+                    fallback.textContent = cleanName.charAt(0).toUpperCase() || '★';
+                    fallback.hidden = false;
+                };
+                setPlayerAvatar(username, avatarUrl);
+            } else {
+                avatar.removeAttribute('src');
+                avatar.hidden = true;
+                fallback.textContent = cleanName.charAt(0).toUpperCase() || '★';
+                fallback.hidden = false;
+            }
+            const banner = document.getElementById('walletBanner');
+            banner.hidden = false;
+            clearTimeout(pusherState.walletBannerTimeout);
+            pusherState.walletBannerTimeout = setTimeout(() => { banner.hidden = true; }, 8000);
+        }
+
+        function awardWalletStars(rawName, amount) {
+            const username = String(rawName || '').replace(/^@+/, '');
+            if (!username || !Number.isSafeInteger(amount) || amount < 1) return;
+            if (!window.ArcadeStars || typeof window.ArcadeStars.award !== 'function') {
+                console.error('Gain réel non crédité : ArcadeStars.award est indisponible.');
+                appendLog('⚠️ Gain réel non crédité : portefeuille indisponible.');
+                return;
+            }
+            try {
+                Promise.resolve(window.ArcadeStars.award({ username, amount })).catch((error) => {
+                    console.error(`Impossible de créditer les étoiles de ${username} :`, error);
+                    appendLog(`⚠️ Crédit des étoiles de @${username} impossible.`);
+                });
+            } catch (error) {
+                console.error(`Impossible de créditer les étoiles de ${username} :`, error);
+                appendLog(`⚠️ Crédit des étoiles de @${username} impossible.`);
+            }
+        }
+
+        window.addEventListener('arcade:wallet', (event) => {
+            const detail = event.detail || {};
+            if (/^Solde global/.test(String(detail.message || ''))) {
+                showWalletBalance(detail.player, 'Solde du portefeuille global');
+            }
+        });
+
+        window.addEventListener('arcade:wallet-run', (event) => {
+            const data = event.detail || {};
+            const spent = Math.floor(Number(data.spent) || 0);
+            const player = data.player;
+            const username = player && (player.uniqueId || player.username || player.nickname);
+            if (!username || !Number.isSafeInteger(spent) || spent < 1) return;
+            const avatar = player.avatarUrl || player.profilePictureUrl || '';
+            if (avatar) setPlayerAvatar(username, avatar);
+            enqueuePlayer(username, spent, true);
+            scheduleProgressiveCoins(username, spent, `RUN · ${spent} étoiles`, true);
+            showWalletBalance(player, `${spent.toLocaleString('fr-FR')} étoiles utilisées pour le RUN`);
+        });
+
+        window.addEventListener('arcade:wallet-run-rejected', (event) => {
+            const data = event.detail || {};
+            if (data.player) showWalletBalance(data.player, 'RUN non accepté');
+            if (data.message) appendLog(`⚠️ RUN refusé : ${data.message}`);
+        });
+
+        function bootApp() {
+            pusherState.canvas = document.getElementById('pusherCanvas');
+            if (!pusherState.canvas) return;
+            pusherState.ctx = pusherState.canvas.getContext('2d');
+
+            buildRealisticTextures();
+            if (document.fonts && document.fonts.load) {
+                Promise.all([
+                    document.fonts.load('900 38px "Cinzel"'),
+                    document.fonts.load('bold 22px "Fredoka"')
+                ]).then(() => { pusherState.sprites = null; }).catch(() => {});
+            }
+            initPusherTable();
+            setupQueueDragging();
+            resizeCanvas();
+            renderQueueLists();
+
+            const speedControl = document.getElementById('pusherSpeed');
+            const speedValue = document.getElementById('pusherSpeedValue');
+            if (speedControl) {
+                const updateSpeed = () => {
+                    pusherState.speedMultiplier = Number(speedControl.value);
+                    if (speedValue) speedValue.textContent = `${pusherState.speedMultiplier.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}×`;
+                };
+                speedControl.addEventListener('input', updateSpeed);
+                updateSpeed();
+            }
+
+            window.addEventListener('resize', resizeCanvas);
+            pusherState.canvas.addEventListener('mousemove', (e) => {
+                const pt = screenToTable(e.clientX, e.clientY);
+                pusherState.aimX = Math.max(BED_LEFT + 24, Math.min(BED_RIGHT - 24, pt.x));
+            });
+            pusherState.canvas.addEventListener('click', (e) => {
+                const pt = screenToTable(e.clientX, e.clientY);
+                dropCoinAt(pt.x);
+            });
+            pusherState.canvas.addEventListener('touchstart', (e) => {
+                if (e.touches.length > 0) {
+                    const pt = screenToTable(e.touches[0].clientX, e.touches[0].clientY);
+                    pusherState.aimX = Math.max(BED_LEFT + 24, Math.min(BED_RIGHT - 24, pt.x));
+                    dropCoinAt(pt.x);
+                }
+            }, { passive: true });
+
+            requestAnimationFrame(renderLoop);
+        }
+
+        if (document.readyState === 'complete' || document.readyState === 'interactive') {
+            bootApp();
+        } else {
+            window.addEventListener('DOMContentLoaded', bootApp);
+        }
+    </script>
+</body>
+</html>
