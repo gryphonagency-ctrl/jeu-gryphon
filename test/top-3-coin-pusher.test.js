@@ -97,6 +97,10 @@ test('enregistre le jeu protégé, son image et sa carte avec abonnement', () =>
     assert.match(server, /['"]\/top-3-coin-pusher\.html['"],\s*\[top3CoinPusherFile,/);
     assert.match(server, /['"]\/images-vitrine\/top-3-coin-pusher\.png['"]/);
     assert.match(homepage, /data-game-id="\/top-3-coin-pusher\.html"[\s\S]*?NOUVEAU \/ ABONNEMENT/);
+    const top3Card = homepage.match(/<a class="game-card" data-game-id="\/top-3-coin-pusher\.html"[\s\S]*?<\/a>/)?.[0];
+    assert.ok(top3Card);
+    assert.match(top3Card, /class="game-visual custom-game-image"/);
+    assert.equal((top3Card.match(/<img\b/g) || []).length, 1);
     assert.ok(fs.existsSync(path.join(root, 'images-vitrine', 'top-3-coin-pusher.png')));
 });
 
