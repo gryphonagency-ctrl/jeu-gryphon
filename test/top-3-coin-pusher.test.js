@@ -197,18 +197,175 @@ test('RUN débite le nombre reçu et ajoute les mêmes jetons au jeu', () => {
     assert.equal(elements.walletUsername.textContent, '@joueur');
 });
 
-test('les lancers déjà en file continuent même si la réserve initiale est épuisée', () => {
-    const { context } = createGameContext();
+test('la file reprend au cycle suivant sans créer de jeton hors réserve', () => {
+    const { context, timers } = createGameContext();
 
     vm.runInContext(`
         pusherState.remainingJetons = 0;
-        dropCoinAt(120, '@joueur', true);
+        pusherState.dropQueue = [{ x: 120, sender: '@joueur', isReal: true }];
+        checkReserveEndAndRestart();
     `, context);
 
+    assert.equal(vm.runInContext('pusherState.items.length', context), 0);
+    assert.equal(vm.runInContext('pusherState.dropQueue.length', context), 1);
+    assert.equal(timers.length, 1);
+    timers[0]();
+
+    assert.equal(vm.runInContext('pusherState.remainingJetons', context), 9860);
+    assert.equal(vm.runInContext('pusherState.dropQueue.length', context), 1);
+    assert.equal(vm.runInContext('pusherState.giftCardsUnlocked', context), true);
+    vm.runInContext('stepPusherPhysics()', context);
+    assert.equal(vm.runInContext('pusherState.remainingJetons', context), 9859);
+    assert.equal(vm.runInContext("pusherState.items.some(item => item.owner === '@joueur' && item.isReal)", context), true);
+});
+
+test('les cartes sont réparties sans répétition sur la progression des jetons', () => {
+    const { context } = createGameContext();
+
+    const result = JSON.parse(vm.runInContext(`
+        (() => {
+            initPusherTable();
+            pusherState.items = [];
+            scheduleProgressiveCoins('@alice', 1, 'cadeau', true);
+            pusherState.dropQueue = [];
+            const budget = pusherState.cardDropBudget;
+            const total = pusherState.cardDropTotal;
+            for (let i = 0; i < 25; i++) {
+                pusherState.remainingJetons -= 1;
+                spawnScheduledCardForCoin('@alice', true);
+            }
+            const cardsAfter25 = pusherState.items.filter(item => item.kind === 'card').length;
+            pusherState.remainingJetons -= 1;
+            spawnScheduledCardForCoin('@alice', true);
+            const cardsAtFirstThreshold = pusherState.items.filter(item => item.kind === 'card').length;
+            for (let i = 26; i < budget - 1; i++) {
+                pusherState.remainingJetons -= 1;
+                spawnScheduledCardForCoin('@alice', true);
+            }
+            const cardsBeforeLastToken = pusherState.items.filter(item => item.kind === 'card').length;
+            pusherState.remainingJetons -= 1;
+            spawnScheduledCardForCoin('@alice', true);
+            const cards = pusherState.items.filter(item => item.kind === 'card');
+            const positions = cards.map(item => item.x);
+            const firstSweepPositions = positions.slice(0, Math.min(8, positions.length));
+            const lastCard = cards[cards.length - 1];
+            pusherState.items = [lastCard];
+            lastCard.isReal = false;
+            let frames = 0;
+            while (lastCard.skyDropping && frames < 20) {
+                stepPusherPhysics();
+                frames += 1;
+            }
+            spawnScheduledCardForCoin('@alice', true);
+            return JSON.stringify({
+                budget,
+                total,
+                cardsAfter25,
+                cardsAtFirstThreshold,
+                cardsBeforeLastToken,
+                cardsAfterLastToken: cards.length,
+                remaining: pusherState.remainingJetons,
+                deckRemaining: pusherState.cardDeck.length,
+                uniquePositions: new Set(positions).size,
+                firstX: positions[0],
+                firstSweepLastX: firstSweepPositions[firstSweepPositions.length - 1],
+                firstSweepIncreasing: firstSweepPositions.every((x, index) => index === 0 || firstSweepPositions[index - 1] < x),
+                lastX: positions[positions.length - 1],
+                minX: BED_LEFT + 24,
+                maxX: BED_RIGHT - 24,
+                lastCardLanded: !lastCard.skyDropping,
+                issuedAfterExhaustion: pusherState.cardDropIssued
+            });
+        })()
+    `, context));
+
+    assert.equal(result.cardsAfter25, 0);
+    assert.equal(result.cardsAtFirstThreshold, 1);
+    assert.equal(result.cardsBeforeLastToken, result.total - 1);
+    assert.equal(result.cardsAfterLastToken, result.total);
+    assert.equal(result.remaining, 0);
+    assert.equal(result.deckRemaining, 0);
+    assert.equal(result.uniquePositions, result.total);
+    assert.equal(result.firstX, result.minX);
+    assert.equal(result.firstSweepLastX, result.maxX);
+    assert.equal(result.firstSweepIncreasing, true);
+    assert.ok(result.lastX > result.minX && result.lastX < result.maxX);
+    assert.equal(result.lastCardLanded, true);
+    assert.equal(result.issuedAfterExhaustion, result.total);
+});
+
+test('les jetons de joueurs différents tombent en même temps à des positions distinctes', () => {
+    const { context } = createGameContext();
+
+    vm.runInContext(`
+        pusherState.remainingJetons = 100;
+        pusherState.dropQueue = [
+            { x: 100, sender: '@alice', isReal: true },
+            { x: 200, sender: '@alice', isReal: true },
+            { x: 300, sender: '@bob', isReal: true },
+            { x: 400, sender: '@charlie', isReal: true }
+        ];
+        stepPusherPhysics();
+    `, context);
+
+    assert.equal(vm.runInContext('pusherState.items.length', context), 2);
+    assert.equal(vm.runInContext('pusherState.items[0].owner', context), '@alice');
+    assert.equal(vm.runInContext('pusherState.items[1].owner', context), '@bob');
+    assert.ok(vm.runInContext('pusherState.items[0].x < pusherState.items[1].x', context));
+    assert.equal(vm.runInContext('pusherState.dropQueue.length', context), 2);
+});
+
+test('huit cadeaux unitaires successifs balaient toute la largeur du plateau', () => {
+    const { context } = createGameContext();
+
+    const positions = vm.runInContext(`
+        pusherState.remainingJetons = 100;
+        for (let i = 0; i < 8; i++) {
+            scheduleProgressiveCoins('@joueur' + i, 1, 'cadeau', false);
+        }
+        pusherState.dropQueue.slice(0, 8).map(drop => drop.x);
+    `, context);
+
+    assert.equal(new Set(positions).size, 8);
+    assert.equal(positions[0], vm.runInContext('BED_LEFT + 34', context));
+    assert.equal(positions[7], vm.runInContext('BED_RIGHT - 34', context));
+    assert.ok(positions.every((x, index) => index === 0 || positions[index - 1] < x));
+});
+
+test('un gros arriéré augmente le nombre de chutes par image et accélère la file', () => {
+    const { context } = createGameContext();
+
+    vm.runInContext(`
+        pusherState.remainingJetons = 1000;
+        pusherState.dropQueue = Array.from({ length: 500 }, (_, index) => ({
+            x: BED_LEFT + 34 + index * (BED_RIGHT - BED_LEFT - 68) / 499,
+            sender: '@alice',
+            isReal: false
+        }));
+        stepPusherPhysics();
+    `, context);
+
+    assert.equal(vm.runInContext('pusherState.items.length', context), 8);
+    assert.equal(vm.runInContext('pusherState.dropQueue.length', context), 492);
+    assert.equal(vm.runInContext('pusherState.dropCooldown', context), 2);
+    assert.ok(vm.runInContext('Math.max(...pusherState.items.map(item => item.x)) - Math.min(...pusherState.items.map(item => item.x)) > 500', context));
+});
+
+test('la trajectoire physique des jetons reste inchangée', () => {
+    const { context } = createGameContext();
+
+    vm.runInContext(`
+        pusherState.remainingJetons = 1;
+        dropCoinAt(420, '@alice', true);
+    `, context);
+
+    assert.equal(vm.runInContext('pusherState.remainingJetons', context), 0);
     assert.equal(vm.runInContext('pusherState.items.length', context), 1);
-    assert.equal(vm.runInContext('pusherState.remainingJetons', context), 9999);
-    assert.equal(vm.runInContext('pusherState.items[0].owner', context), '@joueur');
-    assert.equal(vm.runInContext('pusherState.items[0].isReal', context), true);
+    assert.equal(vm.runInContext('pusherState.items[0].kind', context), 'coin');
+    assert.equal(vm.runInContext('pusherState.items[0].y', context), 166);
+    assert.equal(vm.runInContext('pusherState.items[0].vy', context), 9.5);
+    assert.equal(vm.runInContext('pusherState.items[0].skyDropping', context), true);
+    assert.equal(vm.runInContext('pusherState.items[0].owner', context), '@alice');
 });
 
 test('seules les cartes réellement gagnées créditent le portefeuille et la bannière identifie le gagnant', async () => {

@@ -372,6 +372,9 @@
         const PUSHER_BASE_H = 155;
         const PUSHER_TRAVEL = 88;
         const TOTAL_JETONS_RESERVE = 10000;
+        const INITIAL_TABLE_COLS = 14;
+        const INITIAL_TABLE_ROWS = 10;
+        const INITIAL_TABLE_COINS = INITIAL_TABLE_COLS * INITIAL_TABLE_ROWS;
 
         const pusherState = {
             canvas: null,
@@ -400,7 +403,13 @@
             collectedStars: 0,
             dropQueue: [],
             dropCooldown: 0,
+            dropPositionStep: 0,
+            coinGiftIndex: 0,
             giftCardsUnlocked: false,
+            cardDropBudget: 0,
+            cardDropProgress: 0,
+            cardDropTotal: 0,
+            cardDropIssued: 0,
             aimX: (BED_LEFT + BED_RIGHT) * 0.5,
             bannerTimeout: null,
             walletBannerTimeout: null,
@@ -1024,25 +1033,31 @@
             const tbody = document.getElementById('cardConfigTableBody');
             if (!tbody) return;
 
-            pusherState.cardCatalog.forEach((item, idx) => {
+            const nextCatalog = pusherState.cardCatalog.map((item, idx) => {
                 const starsInput = tbody.querySelector(`[data-card-stars="${idx}"]`);
                 const countInput = tbody.querySelector(`[data-card-count="${idx}"]`);
-                if (starsInput) {
-                    item.stars = Math.max(1, parseInt(starsInput.value, 10) || 1);
-                }
-                if (countInput) {
-                    item.count = Math.max(0, parseInt(countInput.value, 10) || 0);
-                }
+                return {
+                    ...item,
+                    stars: starsInput ? Math.max(1, parseInt(starsInput.value, 10) || 1) : item.stars,
+                    count: countInput ? Math.max(0, parseInt(countInput.value, 10) || 0) : item.count
+                };
             });
 
+            const totalCards = nextCatalog.reduce((sum, item) => sum + item.count, 0);
+            const maxCards = TOTAL_JETONS_RESERVE - INITIAL_TABLE_COINS;
+            if (totalCards > maxCards) {
+                appendLog(`⚠️ Le total de cartes doit rester inférieur ou égal à ${maxCards} pour tenir dans la réserve.`);
+                renderCardConfigTable();
+                return;
+            }
+
+            pusherState.cardCatalog = nextCatalog;
             initPusherTable();
             appendLog('🃏 Tableau des cartes mis à jour et nouvelle partie lancée (10 000 jetons).');
         }
 
         function drawNextCardStars() {
-            if (pusherState.remainingJetons <= 0 || pusherState.cardDeck.length === 0) {
-                return null;
-            }
+            if (pusherState.cardDeck.length === 0) return null;
             return pusherState.cardDeck.pop();
         }
 
@@ -1084,7 +1099,7 @@
             };
         }
 
-        function initPusherTable() {
+        function initPusherTable({ preserveQueue = false } = {}) {
             try {
                 if (!Array.isArray(pusherState.cardCatalog) || pusherState.cardCatalog.length === 0) {
                     pusherState.cardCatalog = getDefaultCardCatalog();
@@ -1093,19 +1108,27 @@
                 pusherState.items = [];
                 pusherState.remainingJetons = TOTAL_JETONS_RESERVE;
                 pusherState.cardDeck = buildStarCardDeck();
+                if (pusherState.cardDeck.length > TOTAL_JETONS_RESERVE - INITIAL_TABLE_COINS) {
+                    appendLog(`⚠️ Le total de cartes doit rester inférieur ou égal à ${TOTAL_JETONS_RESERVE - INITIAL_TABLE_COINS}.`);
+                    return;
+                }
                 if (!pusherState.cycleRestarting) {
                     pusherState.starBoard = {};
                 }
                 pusherState.cycleRestarting = false;
                 pusherState.particles = [];
-                pusherState.dropQueue = [];
+                if (!preserveQueue) pusherState.dropQueue = [];
                 pusherState.dropCooldown = 0;
                 pusherState.giftCardsUnlocked = false;
+                pusherState.cardDropBudget = 0;
+                pusherState.cardDropProgress = 0;
+                pusherState.cardDropTotal = 0;
+                pusherState.cardDropIssued = 0;
                 pusherState.collectedCoins = 0;
                 pusherState.collectedStars = 0;
 
-                const cols = 14;
-                const rows = 10;
+                const cols = INITIAL_TABLE_COLS;
+                const rows = INITIAL_TABLE_ROWS;
                 const padX = 56;
                 const usableW = (BED_RIGHT - BED_LEFT) - padX * 2;
                 const startY = BED_TOP + PUSHER_BASE_H + 34;
@@ -1127,6 +1150,9 @@
                     }
                 }
 
+                if (preserveQueue && pusherState.dropQueue.length > 0) {
+                    unlockScheduledCardDrops();
+                }
                 renderCardConfigTable();
                 updatePusherHUD();
             } catch (err) {
@@ -1135,10 +1161,11 @@
         }
 
         function checkReserveEndAndRestart() {
-            const activeCoins = pusherState.items.filter((it) => it.kind === 'coin').length;
-            if (pusherState.remainingJetons <= 0 && activeCoins === 0 && pusherState.dropQueue.length === 0) {
+            if (pusherState.remainingJetons <= 0 && pusherState.cardDeck.length > 0) {
                 pusherState.cardDeck = [];
-                pusherState.giftCardsUnlocked = false;
+                updatePusherHUD();
+            }
+            if (pusherState.remainingJetons <= 0 && pusherState.items.length === 0) {
                 pusherState.items = [];
                 updatePusherHUD();
 
@@ -1146,7 +1173,7 @@
                     pusherState.cycleRestarting = true;
                     appendLog('♻️ Tous les jetons sont épuisés (plus aucune carte). Redémarrage à zéro...');
                     setTimeout(() => {
-                        initPusherTable();
+                        initPusherTable({ preserveQueue: true });
                     }, 1200);
                 }
             }
@@ -1211,17 +1238,12 @@
 
         function dropCoinAt(worldX, senderName = null, isReal = false) {
             if (pusherState.remainingJetons <= 0) {
-                if (!senderName) {
-                    checkReserveEndAndRestart();
-                    return;
-                }
-                pusherState.remainingJetons = TOTAL_JETONS_RESERVE;
-                appendLog('♻️ Réserve renouvelée pour servir tous les lancers en attente.');
+                checkReserveEndAndRestart();
+                return;
             }
 
             const bandX = getTopBandCoinX(worldX);
             const spawnY = 166;
-            const isFromGift = Boolean(senderName);
 
             pusherState.remainingJetons -= 1;
             const newCoin = createTokenItem(bandX, spawnY);
@@ -1231,26 +1253,23 @@
             newCoin.owner = senderName ? normalizePlayerName(senderName) : 'Joueur';
             newCoin.isReal = Boolean(isReal);
             pusherState.items.push(newCoin);
-
-            if (isFromGift && pusherState.giftCardsUnlocked && pusherState.remainingJetons > 0 && pusherState.cardDeck.length > 0 && Math.random() < 0.35) {
-                const cardStars = drawNextCardStars();
-                if (cardStars !== null) {
-                    const cardX = getTopBandCoinX(bandX + (Math.random() - 0.5) * 140);
-                    const cardItem = createStarCardItem(cardX, spawnY - 12, cardStars);
-                    if (cardItem) {
-                        cardItem.vx = (Math.random() - 0.5) * 1.4;
-                        cardItem.vy = 8.5;
-                        cardItem.skyDropping = true;
-                        cardItem.owner = newCoin.owner;
-                        cardItem.isReal = newCoin.isReal;
-                        pusherState.items.push(cardItem);
-                    }
-                }
-            }
+            spawnScheduledCardForCoin(newCoin.owner, newCoin.isReal);
 
             pusherAudio.playDrop();
             updatePusherHUD();
             checkReserveEndAndRestart();
+        }
+
+        function getNextCoinDropX() {
+            const minX = BED_LEFT + 34;
+            const maxX = BED_RIGHT - 34;
+            const sweepSize = 8;
+            const sweep = Math.floor(pusherState.dropPositionStep / sweepSize);
+            const slot = pusherState.dropPositionStep % sweepSize;
+            const inset = ((sweep * 0.61803398875) % 1) * 0.04;
+            pusherState.dropPositionStep += 1;
+            const ratio = inset + (slot / (sweepSize - 1)) * (1 - 2 * inset);
+            return minX + ratio * (maxX - minX);
         }
 
         function scheduleProgressiveCoins(sender, coinCount, _giftLabel, isReal = false) {
@@ -1258,13 +1277,17 @@
             const minX = BED_LEFT + 34;
             const maxX = BED_RIGHT - 34;
             const spanX = Math.max(60, maxX - minX);
+            const giftIndex = pusherState.coinGiftIndex++;
+            const startOffset = ((giftIndex * 0.61803398875) % 1) * spanX * 0.04;
+            const endOffset = ((giftIndex * 0.41421356237) % 1) * spanX * 0.04;
 
-            pusherState.giftCardsUnlocked = true;
-
+            unlockScheduledCardDrops();
             const plannedDrops = [];
             for (let i = 0; i < total; i++) {
                 const ratio = total === 1 ? 0.5 : (i / (total - 1));
-                const spreadX = Math.max(minX, Math.min(maxX, minX + ratio * spanX));
+                const spreadX = total === 1
+                    ? getNextCoinDropX()
+                    : minX + startOffset + ratio * (spanX - startOffset - endOffset);
                 plannedDrops.push({
                     x: spreadX,
                     sender: normalizePlayerName(sender),
@@ -1276,6 +1299,58 @@
             pusherState.dropQueue.push(...plannedDrops);
             updatePusherHUD();
             checkReserveEndAndRestart();
+        }
+
+        function unlockScheduledCardDrops() {
+            if (pusherState.giftCardsUnlocked || pusherState.remainingJetons <= 0) return;
+
+            pusherState.giftCardsUnlocked = true;
+            pusherState.cardDropBudget = pusherState.remainingJetons;
+            pusherState.cardDropProgress = 0;
+            pusherState.cardDropIssued = 0;
+            pusherState.cardDropTotal = Math.min(pusherState.cardDeck.length, pusherState.cardDropBudget);
+            if (pusherState.cardDropTotal < pusherState.cardDeck.length) {
+                pusherState.cardDeck = pusherState.cardDeck.slice(0, pusherState.cardDropTotal);
+                appendLog(`⚠️ Le nombre de cartes a été limité aux ${pusherState.cardDropBudget} jetons encore disponibles.`);
+            }
+        }
+
+        function getNextCardDropX() {
+            const minX = BED_LEFT + 24;
+            const maxX = BED_RIGHT - 24;
+            const sweepSize = Math.min(8, pusherState.cardDropTotal);
+            if (sweepSize <= 1) return (minX + maxX) / 2;
+            const sweep = Math.floor(pusherState.cardDropIssued / sweepSize);
+            const slot = pusherState.cardDropIssued % sweepSize;
+            const inset = ((sweep * 0.61803398875) % 1) * 0.04;
+            const ratio = inset + (slot / (sweepSize - 1)) * (1 - 2 * inset);
+            return minX + ratio * (maxX - minX);
+        }
+
+        function spawnScheduledCardForCoin(owner = null, isReal = false) {
+            if (!pusherState.giftCardsUnlocked ||
+                pusherState.cardDropBudget <= 0 ||
+                pusherState.cardDropIssued >= pusherState.cardDropTotal) {
+                return;
+            }
+
+            pusherState.cardDropProgress += 1;
+            const expectedCards = Math.floor(
+                pusherState.cardDropProgress * pusherState.cardDropTotal / pusherState.cardDropBudget
+            );
+            while (pusherState.cardDropIssued < expectedCards) {
+                const stars = drawNextCardStars();
+                if (stars === null) return;
+                const card = createStarCardItem(getNextCardDropX(), 154, stars);
+                if (!card) return;
+                card.vx = (Math.random() - 0.5) * 1.4;
+                card.vy = 8.5;
+                card.skyDropping = true;
+                if (owner) card.owner = owner;
+                card.isReal = Boolean(isReal);
+                pusherState.items.push(card);
+                pusherState.cardDropIssued += 1;
+            }
         }
 
         function triggerGiftCoins(giftLabel, coinCount) {
@@ -1356,17 +1431,10 @@
                     if (pusherState.remainingJetons <= 0) break;
                     const rx = BED_LEFT + 40 + Math.random() * (BED_RIGHT - BED_LEFT - 80);
                     const ry = BED_TOP + PUSHER_BASE_H + 20 + Math.random() * 240;
-                    const allowCard = pusherState.giftCardsUnlocked && (k % 3 === 0) && pusherState.cardDeck.length > 0;
-                    if (allowCard) {
-                        const card = createStarCardItem(rx, ry);
-                        if (card) {
-                            pusherState.remainingJetons -= 1;
-                            pusherState.items.push(card);
-                        }
-                    } else {
-                        pusherState.remainingJetons -= 1;
-                        pusherState.items.push(createTokenItem(rx, ry));
-                    }
+                    pusherState.remainingJetons -= 1;
+                    const coin = createTokenItem(rx, ry);
+                    pusherState.items.push(coin);
+                    spawnScheduledCardForCoin(null, false);
                 }
                 updatePusherHUD();
             }
@@ -1388,6 +1456,27 @@
             }
         }
 
+        function takeConcurrentDropBatch(limit) {
+            const batch = [];
+            const seenSenders = new Set();
+            for (let index = 0; index < pusherState.dropQueue.length && batch.length < limit;) {
+                const drop = pusherState.dropQueue[index];
+                if (seenSenders.has(drop.sender)) {
+                    index += 1;
+                    continue;
+                }
+                batch.push(...pusherState.dropQueue.splice(index, 1));
+                seenSenders.add(drop.sender);
+            }
+            let takeFromEnd = true;
+            while (batch.length < limit && pusherState.dropQueue.length > 0) {
+                const index = takeFromEnd ? pusherState.dropQueue.length - 1 : 0;
+                batch.push(pusherState.dropQueue.splice(index, 1)[0]);
+                takeFromEnd = !takeFromEnd;
+            }
+            return batch;
+        }
+
         /**
          * PHYSIQUE DU POUSSOIR ET DES PIÈCES
          */
@@ -1401,10 +1490,16 @@
 
             if (pusherState.dropCooldown > 0) {
                 pusherState.dropCooldown -= 1;
-            } else if (pusherState.dropQueue.length > 0) {
-                const nextDrop = pusherState.dropQueue.shift();
-                dropCoinAt(nextDrop.x, nextDrop.sender, nextDrop.isReal);
-                pusherState.dropCooldown = 9;
+            } else if (pusherState.dropQueue.length > 0 && pusherState.remainingJetons > 0) {
+                const backlog = pusherState.dropQueue.length;
+                const batchSize = backlog === 1
+                    ? 1
+                    : Math.min(8, Math.max(2, Math.ceil(backlog / 20)));
+                const batch = takeConcurrentDropBatch(Math.min(batchSize, pusherState.remainingJetons));
+                for (const drop of batch) {
+                    dropCoinAt(drop.x, drop.sender, drop.isReal);
+                }
+                pusherState.dropCooldown = Math.max(0, 4 - Math.floor(backlog / 250));
                 updatePusherHUD();
             }
 
