@@ -77,6 +77,9 @@ test('un cadeau envoie exactement ses pièces en fléchettes, sans plafond artif
     assert.equal(context.getGiftDartCount({ diamondCount: 44000 }), 44000);
     assert.equal(context.getGiftDartCount({ diamondCount: 100, repeatCount: 4 }), 400);
     assert.equal(context.getGiftDartCount({ coins: 25 }), 25);
+    assert.equal(context.getGiftDartCount({ coinCount: 1, coinValue: 1, repeatCount: 1 }), 1);
+    assert.equal(context.getGiftDartCount({ coinCount: 10, coinValue: 10, repeatCount: 1 }), 10);
+    assert.equal(context.getGiftDartCount({ coinCount: 44000, coinValue: 100, repeatCount: 1 }), 44000);
     assert.equal(context.getGiftDartCount({ diamondCount: 0, coins: 0 }), 0);
 
     const pending = vm.runInContext(
