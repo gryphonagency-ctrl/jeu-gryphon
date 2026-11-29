@@ -1036,7 +1036,7 @@
                         <div class="brand-badge" aria-hidden="true">✎</div>
                         <div>
                             <div class="brand-title">Dessiner, c'est gagné !</div>
-                            <div class="brand-sub">Spécial Live TikTok • <span id="total-words-count">500</span> mots simples</div>
+                            <div class="brand-sub">Spécial Live TikTok • <span id="total-words-count">0</span> mots simples</div>
                         </div>
                     </div>
 
@@ -1059,7 +1059,7 @@
                             ✏️ Dessiner soi-même
                         </button>
                         <button type="button" class="pill-btn" onclick="openCatalog()">
-                            📚 Catalogue (<span id="catalog-badge-count">500</span>)
+                            📚 Catalogue (<span id="catalog-badge-count">0</span>)
                         </button>
                     </div>
                 </div>
@@ -1163,7 +1163,7 @@
     <div id="catalog-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="catalog-title">
         <div class="modal-card">
             <div class="modal-head">
-                <h2 id="catalog-title" style="font-size:1.1rem; font-weight:900;">📚 Catalogue des 500 dessins simples</h2>
+                <h2 id="catalog-title" style="font-size:1.1rem; font-weight:900;">📚 Catalogue des dessins simples</h2>
                 <button type="button" class="action-btn btn-soft" onclick="closeCatalog()">✕ Fermer</button>
             </div>
             <div class="modal-search-bar">
@@ -2104,6 +2104,182 @@
                 : String(clue || '').trim();
         }
 
+        // Variation enfantine d'un dessin : léger décalage, taille et tremblement des traits (déterministe)
+        function varyChildDrawing(strokes, seed) {
+            let a = (seed * 9301 + 49297) % 233280;
+            const rnd = () => { a = (a * 9301 + 49297) % 233280; return a / 233280; };
+            const dx = (rnd() - 0.5) * 8, dy = (rnd() - 0.5) * 6;
+            const sc = 0.9 + rnd() * 0.2;
+            const ang = (rnd() - 0.5) * 0.2;
+            const cos = Math.cos(ang), sin = Math.sin(ang);
+            const move = (x, y, j) => {
+                const rx = (x - 50) * sc, ry = (y - 50) * sc;
+                return [50 + rx * cos - ry * sin + dx + (j ? (rnd() - 0.5) * 1.6 : 0),
+                        50 + rx * sin + ry * cos + dy + (j ? (rnd() - 0.5) * 1.6 : 0)];
+            };
+            return strokes.map(st => {
+                if (st.type === 'path') return { ...st, pts: st.pts.map(pt => move(pt[0], pt[1], true)) };
+                if (st.type === 'circle') { const [x, y] = move(st.cx, st.cy, false); return { ...st, cx: x, cy: y, r: st.r * sc }; }
+                if (st.type === 'ellipse') { const [x, y] = move(st.cx, st.cy, false); return { ...st, cx: x, cy: y, rx: st.rx * sc, ry: st.ry * sc }; }
+                if (st.type === 'arc') { const [x, y] = move(st.cx, st.cy, false); return { ...st, cx: x, cy: y, r: st.r * sc }; }
+                if (st.type === 'potato') { const [x, y] = move(st.cx, st.cy, false); return { ...st, cx: x, cy: y, rx: st.rx * sc, ry: st.ry * sc }; }
+                return st;
+            });
+        }
+
+        // Nouveaux mots (un dessin enfantin chacun, jamais répétés)
+        const EXTRA_WORDS_DB = [
+            { word: "Lion", category: "Animaux", clue: "Une grosse crinière autour d'une face ronde.", strokes: [C(50,50,28), C(50,54,15), C(44,50,2), C(56,50,2), PO(50,58,4,3,2.5), P([[44,64],[50,68],[56,64]],2.5)] },
+            { word: "Singe", category: "Animaux", clue: "Longue queue enroulée et grandes oreilles rondes.", strokes: [C(50,40,16), C(30,40,7), C(70,40,7), PO(50,46,9,7,2.5), C(45,36,2), C(55,36,2), PO(50,70,14,16), P([[64,76],[82,70],[86,56]],3.5)] },
+            { word: "Zèbre", category: "Animaux", clue: "Un cheval tout rayé.", strokes: [PO(46,58,24,13), PO(72,40,10,8), P([[64,30],[62,20]],3), P([[26,58],[16,66]],3), P([[34,70],[34,84]],3), P([[58,70],[58,84]],3), P([[38,48],[38,68]],2.5), P([[46,46],[46,70]],2.5), P([[54,48],[54,68]],2.5)] },
+            { word: "Hippopotame", category: "Animaux", clue: "Énorme bouche ronde et petites oreilles.", strokes: [PO(46,60,28,16), PO(78,56,12,10), C(74,48,2), C(82,48,2), P([[34,74],[34,86]],4), P([[56,74],[56,86]],4), PO(70,40,3,3,2.5)] },
+            { word: "Kangourou", category: "Animaux", clue: "Saute avec une poche sur le ventre.", strokes: [PO(44,58,14,20), PO(52,28,8,7), P([[48,22],[44,10]],3), P([[56,22],[60,10]],3), P([[34,78],[22,86],[40,86]],3), P([[56,76],[78,84],[62,86]],3), PO(46,68,7,6,2.5)] },
+            { word: "Panda", category: "Animaux", clue: "Rond, noir et blanc, mange des tiges vertes.", strokes: [C(50,50,24), C(30,28,8), C(70,28,8), PO(41,48,5,7,2.5), PO(59,48,5,7,2.5), PO(50,60,4,3,2.5)] },
+            { word: "Koala", category: "Animaux", clue: "Énormes oreilles rondes, accroché à une branche.", strokes: [C(50,52,22), C(26,38,11), C(74,38,11), PO(50,56,6,9,2.5), C(42,48,2), C(58,48,2)] },
+            { word: "Souris", category: "Animaux", clue: "Petite bête à longue queue fine qui aime le gruyère.", strokes: [PO(46,60,20,13), C(62,40,8), C(48,42,8), P([[26,60],[10,52],[8,66]],3), PO(74,62,8,6,2.5), C(70,58,1.8), P([[36,72],[36,82]],3), P([[56,72],[56,82]],3)] },
+            { word: "Cheval", category: "Animaux", clue: "Long cou, crinière et quatre sabots.", strokes: [PO(44,56,24,13), P([[62,50],[72,28],[84,34]],5), PO(84,34,8,5), P([[70,28],[74,18]],3), P([[20,52],[12,66]],4), P([[30,68],[30,84]],3), P([[56,68],[56,84]],3), P([[66,38],[60,30]],2.5)] },
+            { word: "Loup", category: "Animaux", clue: "Museau pointu, oreilles dressées, hurle à la lune.", strokes: [PO(44,58,22,13), PO(72,42,11,9), P([[66,34],[64,20],[72,32]],3,true), P([[76,32],[82,20],[82,36]],3,true), P([[22,56],[10,46]],4), P([[34,70],[34,84]],3), P([[56,70],[56,84]],3), C(76,40,1.8), PO(82,46,3,2.5,2.5)] },
+            { word: "Ours", category: "Animaux", clue: "Gros et poilu, dort tout l'hiver.", strokes: [C(50,38,16), C(36,24,6), C(64,24,6), PO(50,70,22,18), C(44,36,2), C(56,36,2), PO(50,44,5,4,2.5)] },
+            { word: "Perroquet", category: "Animaux", clue: "Bec crochu, plumes colorées, répète ce qu'on dit.", strokes: [PO(50,50,14,22), C(54,32,10), P([[58,30],[72,34],[62,42]],3,true), C(52,30,2), P([[40,70],[34,90]],3.5), P([[50,72],[50,92]],3.5), P([[38,48],[26,64],[40,66]],3)] },
+            { word: "Chauve-souris", category: "Animaux", clue: "Ailes de peau, dort la tête en bas.", strokes: [PO(50,50,7,12), P([[43,44],[22,32],[26,48],[16,56],[36,56],[43,56]],3.5), P([[57,44],[78,32],[74,48],[84,56],[64,56],[57,56]],3.5), P([[46,38],[44,30]],2.5), P([[54,38],[56,30]],2.5)] },
+            { word: "Méduse", category: "Animaux", clue: "Un dôme mou avec des filaments qui flottent.", strokes: [PO(50,38,24,18), P([[30,50],[28,72],[32,84]],3), P([[42,54],[44,76],[40,88]],3), P([[56,54],[54,76],[58,88]],3), P([[68,50],[72,72],[68,84]],3), C(42,36,2), C(58,36,2)] },
+            { word: "Dauphin", category: "Animaux", clue: "Saute hors des vagues avec un long nez.", strokes: [P([[14,60],[30,36],[60,34],[84,48],[72,56],[84,70],[62,62],[30,72],[14,60]],3.5), P([[50,34],[54,22],[62,34]],3), C(30,50,2)] },
+            { word: "Coq", category: "Animaux", clue: "Une crête rouge et il chante le matin.", strokes: [PO(46,58,20,16), C(70,38,9), P([[66,30],[68,20],[72,28],[74,18],[76,28]],3), P([[78,40],[86,44],[78,46]],3,true), P([[28,52],[12,38],[20,60]],3.5), P([[44,74],[44,86]],3), P([[56,74],[56,86]],3)] },
+            { word: "Mouche", category: "Animaux", clue: "Petite bête noire qui bourdonne autour de la nourriture.", strokes: [PO(50,54,9,13), C(50,34,6), C(44,32,3), C(56,32,3), P([[44,48],[26,34],[34,50]],2.5,true), P([[56,48],[74,34],[66,50]],2.5,true), P([[44,64],[36,76]],2.5), P([[56,64],[64,76]],2.5)] },
+            { word: "Dragon", category: "Fantastique", clue: "Des ailes, une queue pointue, il crache du feu.", strokes: [PO(46,56,20,14), PO(72,38,12,9), P([[66,30],[62,18]],3), P([[74,30],[78,18]],3), P([[26,58],[12,48],[10,62]],3.5), P([[40,40],[34,26],[50,38]],3,true), P([[84,42],[94,40]],3), P([[36,70],[36,84]],3), P([[56,70],[56,84]],3)] },
+            { word: "Licorne", category: "Fantastique", clue: "Cheval magique avec une pointe sur le front.", strokes: [PO(46,58,22,13), PO(70,40,10,8), P([[70,32],[74,12]],3.5), P([[62,38],[58,28]],3), P([[26,58],[14,68]],3.5), P([[36,70],[36,84]],3), P([[58,70],[58,84]],3)] },
+            { word: "Sirène", category: "Fantastique", clue: "Cheveux longs et queue d'écailles au fond de la mer.", strokes: [C(50,24,9), P([[44,34],[44,56],[34,76],[50,84],[66,76],[56,56],[56,34]],3.5,true), P([[42,20],[36,44]],2.5), P([[58,20],[64,44]],2.5)] },
+            { word: "Citrouille", category: "Nourriture", clue: "Gros légume orange qu'on creuse en automne.", strokes: [PO(50,58,28,22), P([[40,40],[40,76]],2.5), P([[60,40],[60,76]],2.5), P([[50,38],[52,28]],3.5)] },
+            { word: "Tomate", category: "Nourriture", clue: "Ronde et rouge avec un petit chapeau vert.", strokes: [C(50,56,24), P([[40,34],[50,40],[60,34],[50,30]],3), P([[50,34],[50,26]],3)] },
+            { word: "Poire", category: "Nourriture", clue: "Fruit rond en bas, étroit en haut.", strokes: [PO(50,66,20,18), PO(50,40,11,14), P([[50,26],[54,16]],3)] },
+            { word: "Raisin", category: "Nourriture", clue: "Une grappe de petites boules sucrées.", strokes: [C(40,38,8), C(56,38,8), C(34,54,8), C(48,54,8), C(62,54,8), C(42,70,8), C(56,70,8), C(50,84,7), P([[48,30],[50,18],[58,14]],3)] },
+            { word: "Citron", category: "Nourriture", clue: "Jaune, ovale, avec deux petites pointes.", strokes: [PO(50,52,26,16), P([[24,52],[16,50]],3), P([[76,52],[84,54]],3)] },
+            { word: "Orange", category: "Nourriture", clue: "Boule juteuse à éplucher, en quartiers.", strokes: [C(50,54,26), P([[50,28],[54,20]],3), P([[54,22],[62,18],[60,26]],3)] },
+            { word: "Brocoli", category: "Nourriture", clue: "Un petit arbre vert à croquer.", strokes: [C(36,40,13), C(50,32,14), C(64,40,13), P([[44,50],[44,82],[56,82],[56,50]],3.5)] },
+            { word: "Cupcake", category: "Nourriture", clue: "Petit gâteau dans un papier plissé avec une cerise.", strokes: [P([[32,58],[38,84],[62,84],[68,58]],3.5,true), PO(50,48,22,12), C(50,32,6)] },
+            { word: "Sandwich", category: "Nourriture", clue: "Deux tranches de pain avec de la garniture au milieu.", strokes: [PO(50,38,30,10), P([[22,52],[34,58],[46,52],[58,58],[70,52],[78,56]],3), PO(50,68,30,9)] },
+            { word: "Lit", category: "Objets", clue: "On y dort avec un oreiller.", strokes: [P([[16,50],[16,82]],3.5), P([[16,66],[86,66],[86,82]],3.5), PO(32,56,12,6)] },
+            { word: "Table", category: "Objets", clue: "Un plateau posé sur quatre pieds.", strokes: [P([[20,44],[80,44]],4.5), P([[28,44],[26,84]],3.5), P([[72,44],[74,84]],3.5)] },
+            { word: "Lampe", category: "Objets", clue: "Un abat-jour sur un pied qui éclaire la chambre.", strokes: [P([[34,50],[66,50],[56,20],[44,20]],3.5,true), P([[50,50],[50,78]],3.5), P([[36,82],[64,82]],4)] },
+            { word: "Bougie", category: "Objets", clue: "Un bâton de cire avec une petite flamme.", strokes: [P([[40,46],[40,84],[60,84],[60,46]],3.5,true), P([[50,46],[50,40]],2.5), PO(50,32,5,8,2.5)] },
+            { word: "Chaussette", category: "Objets", clue: "Se met au pied, dans la chaussure, et se perd souvent.", strokes: [P([[38,18],[38,60],[24,76],[40,84],[62,66],[62,18]],3.5,true), P([[38,28],[62,28]],2.5)] },
+            { word: "Ballon", category: "Objets", clue: "Rond et léger, attaché à une ficelle.", strokes: [PO(50,38,20,24), P([[50,62],[46,70],[54,76]],2.5), P([[54,76],[50,92]],2.5)] },
+            { word: "Échelle", category: "Objets", clue: "Deux grands montants et plein de barreaux pour monter.", strokes: [P([[36,14],[36,88]],3.5), P([[64,14],[64,88]],3.5), P([[36,30],[64,30]],3), P([[36,46],[64,46]],3), P([[36,62],[64,62]],3), P([[36,78],[64,78]],3)] },
+            { word: "Balai", category: "Objets", clue: "Un long manche et des poils pour ramasser la poussière.", strokes: [P([[50,12],[50,62]],3.5), P([[34,62],[66,62],[72,86],[28,86]],3.5,true), P([[42,68],[40,84]],2), P([[50,68],[50,84]],2), P([[58,68],[60,84]],2)] },
+            { word: "Seau", category: "Objets", clue: "Petit récipient avec une anse, pour la plage.", strokes: [P([[28,38],[34,84],[66,84],[72,38]],3.5,true), PO(50,38,22,5,3), P([[28,38],[50,16],[72,38]],3)] },
+            { word: "Valise", category: "Objets", clue: "On la remplit avant de partir en vacances.", strokes: [P([[20,38],[80,38],[80,80],[20,80]],3.5,true), P([[40,38],[40,28],[60,28],[60,38]],3), P([[20,58],[80,58]],2.5)] },
+            { word: "Bouteille", category: "Objets", clue: "Un long goulot au-dessus d'un corps qui contient de l'eau.", strokes: [P([[44,14],[44,34],[34,46],[34,84],[66,84],[66,46],[56,34],[56,14]],3.5,true)] },
+            { word: "Botte", category: "Objets", clue: "Chaussure haute pour sauter dans les flaques.", strokes: [P([[38,14],[38,66],[20,70],[22,86],[66,86],[66,66],[62,14]],3.5,true)] },
+            { word: "Bonnet", category: "Objets", clue: "Se porte sur la tête quand il fait froid, avec un pompon.", strokes: [PO(50,56,26,22), P([[24,60],[76,60]],4), C(50,28,7)] },
+            { word: "Diamant", category: "Objets", clue: "Pierre précieuse taillée qui brille de mille facettes.", strokes: [P([[28,34],[72,34],[84,48],[50,86],[16,48]],3.5,true), P([[16,48],[84,48]],3), P([[38,34],[50,48],[62,34]],2.5)] },
+            { word: "Drapeau", category: "Objets", clue: "Un tissu qui flotte au bout d'un mât.", strokes: [P([[28,14],[28,88]],3.5), P([[28,20],[50,16],[70,26],[78,22],[78,50],[70,54],[50,44],[28,48]],3.5,true)] },
+            { word: "Feu de camp", category: "Nature & Météo", clue: "Des bûches croisées et des flammes pour se réchauffer dehors.", strokes: [P([[22,84],[78,72]],4), P([[22,72],[78,84]],4), P([[50,70],[36,56],[46,40],[44,24],[60,44],[66,58]],3.5,true)] },
+            { word: "Télévision", category: "Objets", clue: "Un écran avec deux antennes pour les dessins animés.", strokes: [P([[16,26],[84,26],[84,72],[16,72]],3.5,true), P([[24,34],[76,34],[76,64],[24,64]],2.5,true), P([[40,26],[30,14]],3), P([[60,26],[70,14]],3)] },
+            { word: "Ordinateur", category: "Objets", clue: "Un écran sur un pied avec un clavier devant.", strokes: [P([[24,24],[76,24],[76,60],[24,60]],3.5,true), P([[50,60],[50,72]],3), P([[34,78],[66,78]],4)] },
+            { word: "Plume", category: "Objets", clue: "Légère, on s'en servait pour écrire avec de l'encre.", strokes: [P([[28,88],[72,14]],3), P([[72,14],[84,40],[60,64],[46,64]],3.5), P([[72,14],[54,28],[44,52]],3)] },
+            { word: "Œil", category: "Objets", clue: "Une amande avec un rond au centre pour regarder.", strokes: [PO(50,50,34,16), C(50,50,10), C(50,50,3)] },
+            { word: "Main", category: "Objets", clue: "Cinq doigts pour dire bonjour.", strokes: [PO(50,66,18,18), P([[36,56],[32,30]],4), P([[44,52],[44,24]],4), P([[54,52],[56,24]],4), P([[63,56],[70,32]],4), P([[34,70],[16,60]],4)] },
+            { word: "Dent", category: "Objets", clue: "Blanche, on la brosse après chaque repas.", strokes: [P([[30,24],[70,24],[74,50],[64,84],[54,56],[46,56],[36,84],[26,50]],3.5,true)] },
+            { word: "Fer à cheval", category: "Objets", clue: "Arc de métal qu'on porte chance, cloué sous un sabot.", strokes: [P([[28,80],[22,48],[36,22],[64,22],[78,48],[72,80]],4.5), C(30,62,2), C(26,46,2), C(70,62,2), C(74,46,2)] }
+        ];
+
+        // Lot 2 de nouveaux mots (un dessin enfantin chacun)
+        const X = (word, category, clue, strokes) => ({ word, category, clue, strokes });
+        const EXTRA_WORDS_DB_2 = [
+            X("Tigre","Animaux","Un chat géant à rayures noires et orange.",[C(50,48,24),P([[38,24],[34,10],[46,22]],3,true),P([[62,24],[66,10],[54,22]],3,true),C(41,46,2.5),C(59,46,2.5),PO(50,56,4,3,2.5),P([[30,40],[38,44]],2.5),P([[70,40],[62,44]],2.5),P([[50,26],[50,34]],2.5)]),
+            X("Écureuil","Animaux","Queue touffue, il croque des noisettes.",[PO(46,64,14,18),C(50,40,10),P([[44,32],[42,24]],3),P([[56,32],[58,24]],3),PO(68,50,12,22),C(52,38,1.8)]),
+            X("Chameau","Animaux","Deux bosses sur le dos dans le désert.",[PO(46,56,24,12),PO(36,40,8,10),PO(54,40,8,10),P([[70,50],[78,30],[88,30]],4),PO(88,30,6,4),P([[30,66],[30,86]],3),P([[60,66],[60,86]],3)]),
+            X("Rhinocéros","Animaux","Une grosse corne sur le nez.",[PO(44,58,28,16),PO(78,56,10,9),P([[84,48],[90,36],[88,50]],3,true),C(74,52,1.8),P([[30,74],[30,86]],4),P([[58,74],[58,86]],4)]),
+            X("Autruche","Animaux","Long cou, grandes pattes, ne vole pas.",[PO(40,64,18,14),P([[52,60],[58,30],[62,20]],3.5),C(64,18,6),P([[70,18],[78,20]],3),P([[34,76],[32,92]],3),P([[46,76],[48,92]],3)]),
+            X("Hamster","Animaux","Joues rebondies pleines de graines.",[C(50,56,22),C(36,38,7),C(64,38,7),C(42,52,2),C(58,52,2),PO(50,60,4,3,2.5),C(34,62,7),C(66,62,7)]),
+            X("Phoque","Animaux","Glisse sur la banquise avec de longues moustaches.",[PO(46,60,28,13),C(76,48,9),P([[18,62],[8,54],[10,70]],3.5),C(78,46,1.8),PO(82,52,3,2.5,2.5),P([[60,70],[70,80],[58,76]],3)]),
+            X("Homard","Animaux","Rouge une fois cuit, avec deux grosses pinces.",[PO(50,56,12,20),P([[44,36],[30,24]],3),PO(28,22,8,6),PO(72,22,8,6),P([[56,36],[70,24]],3),P([[38,52],[24,60]],2.5),P([[62,52],[76,60]],2.5),P([[44,76],[56,76]],3)]),
+            X("Hippocampe","Animaux","Petit cheval de mer enroulé sur lui-même.",[P([[44,20],[58,22],[62,30],[54,36]],3.5),P([[54,36],[44,48],[56,62],[50,78],[38,84],[34,76]],4),P([[62,30],[78,28]],3),C(52,26,1.8),P([[46,44],[34,40]],3)]),
+            X("Scorpion","Animaux","Une queue recourbée avec un dard.",[PO(40,64,22,10),P([[62,62],[80,56],[84,40],[72,32]],4),P([[72,32],[68,26]],3.5),P([[26,54],[16,44],[22,38]],3.5),P([[26,72],[16,78]],3),P([[40,74],[36,84]],3)]),
+            X("Toucan","Animaux","Énorme bec coloré dans la jungle.",[PO(40,56,14,20),C(44,34,9),P([[50,30],[76,28],[72,42],[50,40]],3.5,true),C(44,32,2),P([[36,74],[32,88]],3),P([[46,74],[48,88]],3)]),
+            X("Cigogne","Animaux","Grand oiseau blanc au long bec rouge qui livre les bébés.",[PO(46,56,16,12),P([[58,52],[66,30],[70,24]],3),C(70,22,5),P([[74,22],[88,24]],3),P([[40,68],[38,90]],2.5),P([[50,68],[52,90]],2.5)]),
+            X("Bonbon","Nourriture","Sucrerie enveloppée dans un papier torsadé.",[PO(50,50,16,12),P([[34,50],[18,40],[18,60],[34,50]],3,true),P([[66,50],[82,40],[82,60],[66,50]],3,true)]),
+            X("Biscuit","Nourriture","Rond et croquant avec des pépites.",[C(50,50,26),C(42,42,2.5),C(58,44,2.5),C(46,58,2.5),C(60,58,2.5),C(50,50,2.5)]),
+            X("Saucisse","Nourriture","Longue et rosée, cuite au barbecue.",[PO(50,50,32,10),P([[22,44],[16,40]],3),P([[78,56],[84,60]],3)]),
+            X("Maïs","Nourriture","Un épi plein de grains jaunes.",[PO(50,50,14,32),P([[50,20],[50,80]],2),P([[36,50],[64,50]],2),P([[38,36],[62,36]],2),P([[38,64],[62,64]],2),P([[40,70],[28,86]],3),P([[60,70],[72,86]],3)]),
+            X("Cacahuète","Nourriture","Dans une coque qui craque.",[P([[26,44],[40,36],[50,42],[60,36],[74,44],[74,56],[60,64],[50,58],[40,64],[26,56]],3.5,true)]),
+            X("Kiwi","Nourriture","Vert dedans avec des petites graines noires.",[C(50,50,26),C(50,50,6),P([[50,40],[50,32]],2),P([[50,60],[50,68]],2),P([[40,50],[32,50]],2),P([[60,50],[68,50]],2)]),
+            X("Radis","Nourriture","Petit légume rond et rouge au goût piquant.",[PO(50,44,16,20),P([[50,64],[50,86]],2.5),P([[44,24],[40,12]],3),P([[56,24],[60,12]],3)]),
+            X("Poivron","Nourriture","Légume creux qui se mange vert, jaune ou rouge.",[PO(50,56,22,24),P([[50,32],[52,22]],3.5),P([[40,40],[40,74]],2),P([[60,40],[60,74]],2)]),
+            X("Aubergine","Nourriture","Légume violet allongé avec un chapeau vert.",[P([[34,40],[66,40],[60,80],[44,84],[34,60]],3.5,true),P([[40,40],[34,26],[46,32],[52,24],[56,34],[66,40]],3)]),
+            X("Fourchette","Objets","On y pique ses pâtes.",[P([[36,14],[36,38]],3),P([[50,14],[50,38]],3),P([[64,14],[64,38]],3),P([[36,38],[50,48],[64,38]],3),P([[50,48],[50,88]],3.5)]),
+            X("Cuillère","Objets","Petit creux au bout d'un manche pour la soupe.",[PO(50,28,12,16),P([[50,44],[50,88]],3.5)]),
+            X("Casserole","Objets","Une marmite avec un long manche.",[P([[24,40],[24,76],[66,76],[66,40]],3.5,true),P([[66,48],[88,48]],4),P([[24,40],[66,40]],3)]),
+            X("Montre","Objets","S'attache au poignet et donne l'heure.",[C(50,50,20),P([[50,50],[50,38]],3),P([[50,50],[58,54]],3),P([[40,30],[40,14]],3),P([[60,30],[60,14]],3),P([[40,70],[40,86]],3),P([[60,70],[60,86]],3)]),
+            X("Bague","Objets","Un anneau avec une pierre, au doigt.",[C(50,64,20),P([[42,40],[50,28],[58,40],[50,44]],3.5,true)]),
+            X("Écharpe","Objets","S'enroule autour du cou l'hiver.",[P([[26,30],[74,30],[74,44],[26,44]],3.5,true),P([[60,44],[60,82],[74,82],[74,44]],3.5)]),
+            X("Piano","Objets","Des touches noires et blanches.",[P([[16,36],[84,36],[84,76],[16,76]],3.5,true),P([[30,36],[30,76]],2),P([[44,36],[44,76]],2),P([[58,36],[58,76]],2),P([[72,36],[72,76]],2)]),
+            X("Trompette","Objets","Instrument en cuivre qui sonne fort.",[P([[14,50],[60,50]],4),P([[60,50],[84,34],[84,66],[60,50]],3.5,true),C(34,62,6)]),
+            X("Pelle","Objets","Pour creuser un trou dans le sable.",[P([[50,12],[50,56]],3.5),P([[38,56],[62,56],[58,86],[42,86]],3.5,true)]),
+            X("Peigne","Objets","Démêle les cheveux avec ses dents.",[P([[18,36],[82,36],[82,50],[18,50]],3.5,true),P([[26,50],[26,72]],2.5),P([[38,50],[38,72]],2.5),P([[50,50],[50,72]],2.5),P([[62,50],[62,72]],2.5),P([[74,50],[74,72]],2.5)]),
+            X("Râteau","Objets","Ramasse les feuilles mortes au jardin.",[P([[50,14],[50,60]],3.5),P([[22,60],[78,60]],3.5),P([[26,60],[26,80]],2.5),P([[42,60],[42,80]],2.5),P([[58,60],[58,80]],2.5),P([[74,60],[74,80]],2.5)]),
+            X("Pinceau","Objets","Trempé dans la couleur pour peindre.",[P([[30,84],[66,28]],3.5),P([[62,32],[74,14],[78,24],[66,38]],3.5,true)]),
+            X("Règle","Objets","Graduée pour tracer des traits droits.",[P([[16,40],[84,40],[84,60],[16,60]],3.5,true),P([[26,40],[26,48]],2),P([[38,40],[38,52]],2),P([[50,40],[50,48]],2),P([[62,40],[62,52]],2),P([[74,40],[74,48]],2)]),
+            X("Cravate","Objets","Un long ruban noué sous le col.",[P([[42,14],[58,14],[54,30],[60,82],[50,90],[40,82],[46,30]],3.5,true)]),
+            X("Pantalon","Objets","Deux jambes et une ceinture.",[P([[28,14],[72,14],[76,86],[56,86],[50,40],[44,86],[24,86]],3.5,true)]),
+            X("T-shirt","Objets","Haut léger à manches courtes.",[P([[34,16],[66,16],[84,34],[72,46],[66,38],[66,84],[34,84],[34,38],[28,46],[16,34]],3.5,true)]),
+            X("Robe","Objets","Un haut et une jupe tout d'une pièce.",[P([[40,14],[60,14],[56,40],[78,86],[22,86],[44,40]],3.5,true)]),
+            X("Balançoire","Lieux & Monuments","On s'y balance d'avant en arrière au parc.",[P([[30,14],[20,86]],3.5),P([[70,14],[80,86]],3.5),P([[24,14],[76,14]],4),P([[40,14],[40,68]],2.5),P([[60,14],[60,68]],2.5),P([[34,68],[66,68]],4)]),
+            X("Toboggan","Lieux & Monuments","Une pente pour glisser avec une échelle.",[P([[24,86],[24,16],[38,16]],3.5),P([[38,16],[80,80],[90,80]],4),P([[24,40],[38,40]],2.5),P([[24,60],[38,60]],2.5)]),
+            X("Boussole","Objets","Une aiguille indique toujours le nord.",[C(50,50,30),P([[50,24],[56,50],[50,76],[44,50]],3,true)]),
+            X("Bol","Objets","Pour boire le lait et manger les céréales.",[P([[20,40],[80,40],[70,76],[50,84],[30,76]],3.5,true),PO(50,40,30,5,3)]),
+            X("Feuille","Nature & Météo","Verte, avec des nervures, elle tombe à l'automne.",[P([[50,14],[74,40],[70,70],[50,86],[30,70],[26,40]],3.5,true),P([[50,24],[50,86]],2.5),P([[50,46],[64,36]],2),P([[50,58],[36,48]],2)]),
+            X("Palmier","Nature & Météo","Arbre des îles avec de grandes feuilles en éventail.",[P([[50,86],[48,40]],4),P([[48,40],[26,28]],3.5),P([[48,40],[70,26]],3.5),P([[48,40],[30,46]],3.5),P([[48,40],[68,46]],3.5),P([[48,40],[48,22]],3.5),C(46,46,3.5)]),
+            X("Tournesol","Nature & Météo","Grande fleur jaune qui suit la lumière.",[C(50,22,6),C(70,32,6),C(70,56,6),C(50,66,6),C(30,56,6),C(30,32,6),C(50,44,10),P([[50,70],[50,90]],3.5),P([[50,82],[62,76]],3)]),
+            X("Goutte","Nature & Météo","Une larme d'eau qui tombe.",[P([[50,14],[72,52],[66,74],[50,84],[34,74],[28,52]],3.5,true)]),
+            X("Vague","Nature & Météo","Elle roule sur la mer et finit sur le sable.",[P([[10,60],[26,40],[42,60],[58,40],[74,60],[90,40]],4),P([[10,76],[26,56],[42,76],[58,56],[74,76],[90,56]],3.5)])
+        ];
+
+        // Lot 3 de nouveaux mots (un dessin enfantin chacun)
+        const EXTRA_WORDS_DB_3 = [
+            X("Crocodile","Animaux","Long museau plein de dents, vit dans le fleuve.",[PO(44,58,30,10),P([[70,54],[92,52],[92,60],[70,62]],3,true),P([[74,54],[76,58],[80,54],[84,58]],2),C(66,48,3),P([[14,58],[6,66]],3.5),P([[30,66],[30,78]],3),P([[56,66],[56,78]],3),P([[34,50],[38,44],[42,50],[46,44],[50,50]],2.5)]),
+            X("Gorille","Animaux","Un grand singe costaud qui se tape le torse.",[C(50,34,14),PO(50,66,24,22),PO(50,38,8,6,2.5),C(44,32,2),C(56,32,2),P([[28,56],[16,80]],5),P([[72,56],[84,80]],5)]),
+            X("Lama","Animaux","Long cou laineux, il vit dans les montagnes.",[PO(44,66,18,14),P([[56,58],[60,26]],4),PO(62,22,7,6),P([[58,16],[56,8]],2.5),P([[66,16],[68,8]],2.5),P([[36,78],[36,90]],3),P([[52,78],[52,90]],3),C(64,21,1.6)]),
+            X("Cerf","Animaux","Des bois ramifiés sur la tête.",[PO(44,60,22,12),P([[60,54],[70,36]],4),PO(74,32,7,6),P([[72,26],[66,12],[60,8]],2.5),P([[66,16],[60,18]],2.5),P([[78,26],[84,12],[90,8]],2.5),P([[84,16],[90,18]],2.5),P([[34,70],[34,86]],3),P([[54,70],[54,86]],3)]),
+            X("Chenille","Animaux","Longue bête à anneaux qui deviendra papillon.",[C(24,60,8),C(38,56,8),C(52,60,8),C(66,56,8),C(80,60,9),P([[78,50],[76,40]],2.5),P([[84,52],[88,42]],2.5),C(82,58,1.5)]),
+            X("Raie","Animaux","Plate comme une aile, elle nage au fond de l'eau.",[P([[50,22],[86,50],[50,74],[14,50]],3.5,true),P([[50,74],[50,92]],3),C(42,46,2),C(58,46,2)]),
+            X("Pigeon","Animaux","Gris, il roucoule sur les places de la ville.",[PO(46,56,18,14),C(66,40,8),P([[72,40],[82,42],[72,45]],2.5,true),C(68,38,1.6),P([[28,56],[12,66]],3.5),P([[42,70],[40,84]],2.5),P([[52,70],[54,84]],2.5)]),
+            X("Moustique","Animaux","Il bourdonne la nuit et laisse des boutons.",[PO(50,52,5,12),C(50,36,5),P([[50,36],[64,30],[74,34]],2.5),P([[46,60],[32,78]],2),P([[54,60],[68,78]],2),P([[46,46],[28,34],[36,50]],2,true),P([[54,46],[72,34],[64,50]],2,true)]),
+            X("Bretzel","Nourriture","Pain salé tordu en nœud.",[P([[30,70],[22,40],[40,24],[50,40],[60,24],[78,40],[70,70],[50,52],[30,70]],4.5)]),
+            X("Tarte","Nourriture","Un disque de pâte garni de fruits.",[PO(50,60,34,12),P([[16,60],[20,72],[80,72],[84,60]],3.5),P([[30,56],[44,66]],2.5),P([[44,56],[58,66]],2.5),P([[58,56],[72,66]],2.5)]),
+            X("Noix","Nourriture","Coque dure qui ressemble à un petit cerveau.",[PO(50,50,24,22),P([[50,28],[50,72]],3),P([[38,40],[44,46]],2),P([[62,40],[56,46]],2)]),
+            X("Pop-corn","Nourriture","Grains éclatés qu'on mange au cinéma.",[P([[30,40],[36,86],[64,86],[70,40]],3.5,true),P([[40,40],[40,86]],2),P([[60,40],[60,86]],2),C(36,32,8),C(50,26,9),C(64,32,8)]),
+            X("Miel","Nourriture","Doré et collant, il coule d'un pot.",[P([[30,40],[26,76],[34,86],[66,86],[74,76],[70,40]],3.5,true),PO(50,40,20,5,3),P([[36,60],[64,60]],2.5)]),
+            X("Moufle","Objets","Gant avec un seul compartiment pour quatre doigts.",[P([[36,84],[34,40],[44,20],[60,22],[66,44],[64,84]],3.5,true),P([[66,52],[80,46],[78,60],[66,62]],3)]),
+            X("Toupie","Objets","Elle tourne sur sa pointe.",[P([[30,24],[70,24],[56,64],[50,84],[44,64]],3.5,true),P([[50,24],[50,12]],3.5),P([[36,36],[64,36]],2.5)]),
+            X("Yoyo","Objets","Monte et descend au bout d'une ficelle.",[C(36,66,16),C(36,66,5),P([[36,50],[44,14]],2.5)]),
+            X("Poupée","Objets","Jouet avec des cheveux et une jolie robe.",[C(50,26,12),P([[40,18],[34,40]],2.5),P([[60,18],[66,40]],2.5),P([[42,38],[58,38],[70,84],[30,84]],3.5,true),P([[42,42],[28,62]],3),P([[58,42],[72,62]],3),C(45,25,1.6),C(55,25,1.6)]),
+            X("Dé","Objets","Cube à points qu'on lance au jeu de l'oie.",[P([[24,24],[76,24],[76,76],[24,76]],4,true),C(36,36,3.5),C(64,36,3.5),C(50,50,3.5),C(36,64,3.5),C(64,64,3.5)]),
+            X("Cadenas","Objets","Il ferme avec une clé, avec une anse en U.",[P([[32,48],[68,48],[68,84],[32,84]],3.5,true),P([[38,48],[38,32],[50,22],[62,32],[62,48]],3.5),C(50,64,4)]),
+            X("Loupe","Objets","Fait paraître les petites choses plus grosses.",[C(42,42,22),P([[58,58],[84,84]],5)]),
+            X("Aimant","Objets","Il attire le métal avec ses deux bouts.",[P([[26,20],[26,60],[38,80],[62,80],[74,60],[74,20]],4.5),P([[26,28],[40,28]],3),P([[60,28],[74,28]],3)]),
+            X("Bouée","Objets","Anneau gonflé qui fait flotter.",[C(50,50,30),C(50,50,12),P([[50,20],[50,38]],3.5),P([[50,62],[50,80]],3.5),P([[20,50],[38,50]],3.5),P([[62,50],[80,50]],3.5)]),
+            X("Sablier","Objets","Le sable coule d'un bulbe à l'autre.",[P([[30,16],[70,16],[54,50],[70,84],[30,84],[46,50],[30,16]],3.5,true),P([[40,76],[60,76]],2.5)]),
+            X("Arrosoir","Objets","Un long bec pour donner à boire aux plantes.",[P([[28,44],[28,80],[64,80],[64,44]],3.5,true),P([[64,60],[86,36],[90,42]],3.5),P([[34,44],[42,26],[58,26],[62,44]],3)]),
+            X("Brouette","Objets","Une roue et deux manches pour transporter la terre.",[P([[26,44],[72,44],[62,70],[34,70]],3.5,true),C(22,74,8),P([[72,44],[90,34]],3.5),P([[60,70],[64,86]],3)]),
+            X("Hache","Objets","Fend le bois de chauffage.",[P([[40,86],[60,20]],4),P([[56,28],[78,22],[80,46],[62,42]],3.5,true)]),
+            X("Scie","Objets","Des dents en zigzag pour couper le bois.",[P([[16,40],[84,34],[84,54],[16,56]],3.5,true),P([[16,56],[22,64],[28,56],[34,64],[40,56],[46,64],[52,56],[58,64],[64,56],[70,64],[76,56],[82,64]],2.5),P([[84,34],[92,30],[92,56],[84,54]],3)]),
+            X("Tournevis","Objets","Il tourne pour serrer les vis.",[PO(50,28,9,16),P([[50,44],[50,84]],3),P([[44,84],[56,84]],3)]),
+            X("Palette","Objets","Un peintre y mélange ses couleurs.",[PO(50,50,34,26),C(36,46,4),C(50,36,4),C(64,46,4),C(58,62,4),PO(34,64,6,5,2.5)]),
+            X("Micro","Objets","On chante dedans pour être entendu.",[PO(50,28,14,18),P([[50,46],[50,84]],4),P([[40,86],[60,86]],4)]),
+            X("Casque","Objets","Deux coques sur les oreilles pour écouter de la musique.",[P([[22,56],[22,40],[34,20],[66,20],[78,40],[78,56]],4),PO(22,62,8,12),PO(78,62,8,12)]),
+            X("Enveloppe","Objets","On y glisse une lettre avant de la poster.",[P([[16,30],[84,30],[84,74],[16,74]],3.5,true),P([[16,30],[50,56],[84,30]],3)]),
+            X("Ancre","Transports","Lourde, jetée au fond pour retenir le navire.",[P([[50,18],[50,82]],4),C(50,14,5),P([[36,32],[64,32]],3.5),P([[22,64],[34,82],[50,82],[66,82],[78,64]],4)]),
+            X("Panier","Objets","Tressé avec une anse, pour les courses.",[P([[22,44],[30,84],[70,84],[78,44]],3.5,true),P([[22,44],[78,44]],3),P([[30,44],[50,14],[70,44]],3.5),P([[44,44],[44,84]],2),P([[56,44],[56,84]],2)]),
+            X("Poubelle","Objets","On y jette les déchets.",[P([[30,34],[34,86],[66,86],[70,34]],3.5,true),P([[24,34],[76,34]],4),P([[40,26],[60,26]],3),P([[42,46],[43,76]],2),P([[50,46],[50,76]],2),P([[58,46],[57,76]],2)]),
+            X("Cintre","Objets","Il accroche les vêtements dans l'armoire.",[P([[50,30],[50,38],[16,62],[84,62],[50,38]],3.5),P([[50,30],[44,24],[50,16],[56,22]],3)]),
+            X("Rose","Nature & Météo","Fleur parfumée avec des épines.",[C(50,36,12),C(50,36,6),P([[38,40],[44,54],[56,54],[62,40]],3),P([[50,56],[50,90]],3.5),P([[50,76],[64,68],[60,80]],3,true)]),
+            X("Nid","Nature & Météo","Des brindilles tressées avec des œufs dedans.",[PO(50,62,28,14),P([[24,60],[36,70],[50,74],[64,70],[76,60]],3),PO(42,54,6,7,2.5),PO(58,54,6,7,2.5)]),
+            X("Puits","Lieux & Monuments","On y puise de l'eau avec un seau.",[P([[26,50],[26,80],[74,80],[74,50]],3.5),PO(50,50,24,6),P([[30,50],[30,24]],3.5),P([[70,50],[70,24]],3.5),P([[24,24],[76,24],[50,10]],3.5,true),P([[50,24],[50,40]],2.5)]),
+            X("Banc","Lieux & Monuments","On s'y assoit dans le parc.",[P([[16,30],[84,30]],3.5),P([[16,44],[84,44]],4.5),P([[26,44],[24,84]],3.5),P([[74,44],[76,84]],3.5)]),
+            X("Lampadaire","Lieux & Monuments","Il éclaire la rue la nuit.",[P([[50,86],[50,26]],4),P([[36,26],[64,26],[58,12],[42,12]],3.5,true),P([[40,86],[60,86]],4)])
+        ];
+
         function buildUnique500WordsDB() {
             const targetTotal = 500;
             const seenWords = new Set();
@@ -2125,6 +2301,17 @@
                     strokes: entry.strokes
                 });
                 if (result.length >= targetTotal) return result;
+            }
+
+            // 1 bis) Ajoute les nouveaux mots, un dessin enfantin chacun
+            for (const entry of [...EXTRA_WORDS_DB, ...EXTRA_WORDS_DB_2, ...EXTRA_WORDS_DB_3]) {
+                const wKey = entry.word.trim().toLowerCase();
+                const clue = makeDrawingOnlyClue(entry.word, entry.clue, result.length + 1);
+                const cKey = clue.toLowerCase();
+                if (seenWords.has(wKey) || seenClues.has(cKey)) continue;
+                seenWords.add(wKey);
+                seenClues.add(cKey);
+                result.push({ word: entry.word.trim(), category: entry.category, clue, strokes: entry.strokes });
             }
 
             // 2) Complète jusqu'à 500 avec des variantes enfantines originales (mots & indices jamais répétés)
@@ -2302,9 +2489,10 @@
             for (const noun of baseNouns) {
                 for (const adj of adjectives) {
                     if (result.length >= targetTotal) break;
-                    const word = `${noun} ${adj}`;
-                    const wKey = word.toLowerCase();
-                    if (seenWords.has(wKey)) continue;
+                    // Le mot à deviner reste le nom simple (ex. « Chèvre »), l'adjectif ne sert qu'à varier le dessin
+                    const word = noun;
+                    const wKey = noun.toLowerCase();
+                    if (seenWords.has(wKey)) break;
 
                     const isAnimal = !objectNouns.has(noun);
                     const cat = isAnimal ? "Animaux" : "Objets";
@@ -2312,7 +2500,7 @@
                         ? (counter + result.length) % 2
                         : 2 + ((counter + result.length) % (strokeTemplates.length - 2));
                     if (isAnimal && (!generatedAnimalClues[noun] || !generatedAnimalDrawings[noun])) {
-                        throw new Error(`Tracé ou indice manquant pour ${noun}`);
+                        break; // pas de dessin prévu pour ce nom : on le saute
                     }
                     const clue = makeDrawingOnlyClue(
                         word,
@@ -2328,33 +2516,11 @@
                         word,
                         category: cat,
                         clue,
-                        strokes: isAnimal
+                        strokes: varyChildDrawing(isAnimal
                             ? generatedAnimalDrawings[noun](counter + result.length * 3)
-                            : strokeTemplates[templateIndex](counter + result.length * 3)
+                            : strokeTemplates[templateIndex](counter + result.length * 3), counter + result.length * 7)
                     });
                     counter += 1;
-                }
-            }
-
-            // Sécurité supplémentaire si nécessaire pour atteindre exactement 500
-            while (result.length < targetTotal) {
-                const idx = result.length + 1;
-                const word = `Création ${idx}`;
-                const cat = categories[idx % categories.length];
-                const clue = makeDrawingOnlyClue(
-                    word,
-                    `Dessin n°${idx} : observe les contours, les formes et les détails visibles du dessin.`,
-                    idx
-                );
-                if (!seenWords.has(word.toLowerCase()) && !seenClues.has(clue.toLowerCase())) {
-                    seenWords.add(word.toLowerCase());
-                    seenClues.add(clue.toLowerCase());
-                    result.push({
-                        word,
-                        category: cat,
-                        clue,
-                        strokes: strokeTemplates[idx % strokeTemplates.length](idx)
-                    });
                 }
             }
 
