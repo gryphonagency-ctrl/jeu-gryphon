@@ -28,3 +28,101 @@ test('keeps game scripts parseable and uses a save key distinct from the other r
     assert.match(game, /data-save-key="tir-a-la-corde-tiktok-realiste-save"/);
     assert.doesNotMatch(game, /ws:\/\/localhost|wsUrlInput|connectRealWebSocket/);
 });
+
+function extractFunction(source, functionName) {
+    const start = source.indexOf(`function ${functionName}(`);
+    assert.notEqual(start, -1, `expected ${functionName} to exist`);
+    const bodyStart = source.indexOf('{', start);
+    let depth = 0;
+    let quote = '';
+    let escaped = false;
+
+    for (let index = bodyStart; index < source.length; index += 1) {
+        const character = source[index];
+        if (quote) {
+            if (escaped) escaped = false;
+            else if (character === '\\') escaped = true;
+            else if (character === quote) quote = '';
+            continue;
+        }
+        if (character === '"' || character === "'" || character === '`') {
+            quote = character;
+        } else if (character === '{') {
+            depth += 1;
+        } else if (character === '}') {
+            depth -= 1;
+            if (depth === 0) return source.slice(start, index + 1);
+        }
+    }
+
+    assert.fail(`unterminated function ${functionName}`);
+}
+
+test('a relay gift queues pulls and the current viewer can select an unpulled rope in chat', () => {
+    const calls = [];
+    const elements = {
+        ropesFor1Coin: { value: '1' },
+        ropesFor10Coins: { value: '3' },
+        chatPickToggle: { checked: true }
+    };
+    const context = {
+        document: { getElementById: (id) => elements[id] },
+        state: {
+            playerQueue: [],
+            ropes: [
+                { label: '01', pulled: false },
+                { label: '42', pulled: false }
+            ]
+        },
+        enqueuePlayerPulls: (...args) => calls.push(['enqueue', ...args]),
+        addEventLog: (message) => calls.push(['log', message]),
+        pullRope: (rope) => calls.push(['pull', rope.label])
+    };
+    vm.runInNewContext([
+        extractFunction(game, 'getTikTokGiftCoinCount'),
+        extractFunction(game, 'handleTikTokGift'),
+        extractFunction(game, 'handleTikTokRopeChoice')
+    ].join('\n'), context);
+
+    context.handleTikTokGift({
+        uniqueId: 'liveuser',
+        coinValue: 4,
+        repeatCount: 3,
+        coinCount: 12,
+        giftName: 'Cadeau'
+    });
+    context.state.playerQueue.push({ username: '@liveuser' });
+    context.handleTikTokRopeChoice({
+        uniqueId: 'liveuser',
+        comment: '!corde 42'
+    });
+
+    assert.deepEqual(calls[0].slice(0, 4), ['enqueue', 'liveuser', 3, 'Cadeau']);
+    assert.equal(calls[0][4].isReal, true);
+    assert.ok(calls.some(([type, message]) =>
+        type === 'log' && message.includes('!corde 42')
+    ));
+    assert.ok(calls.some(([type, ropeNumber]) => type === 'pull' && ropeNumber === '42'));
+});
+
+test('rope choice comments cannot pull for another viewer or select an already pulled rope', () => {
+    const pulls = [];
+    const events = [];
+    const elements = { chatPickToggle: { checked: true } };
+    const context = {
+        document: { getElementById: (id) => elements[id] },
+        state: {
+            playerQueue: [{ username: '@liveuser' }],
+            ropes: [{ label: '42', pulled: false }, { label: '43', pulled: true }]
+        },
+        addEventLog: (message) => events.push(message),
+        pullRope: (rope) => pulls.push(rope.label)
+    };
+    vm.runInNewContext(extractFunction(game, 'handleTikTokRopeChoice'), context);
+
+    context.handleTikTokRopeChoice({ username: 'otheruser', comment: '!corde 42' });
+    context.handleTikTokRopeChoice({ username: 'liveuser', comment: '!corde 43' });
+
+    assert.deepEqual(pulls, []);
+    assert.equal(events.length, 2);
+});

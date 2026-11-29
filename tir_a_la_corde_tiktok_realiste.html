@@ -2941,6 +2941,67 @@
             if (connected) document.getElementById('profileDisplayName').textContent = state.tiktokUsername;
         }
 
+        function getTikTokGiftCoinCount(gift) {
+            const reportedCoinCount = Number(gift.coinCount);
+            if (Number.isSafeInteger(reportedCoinCount) && reportedCoinCount > 0) return reportedCoinCount;
+
+            const coinValue = Number(gift.coinValue ?? gift.diamondCount ?? gift.coins ?? gift.giftCoins);
+            const repeatCount = Math.max(1, Math.floor(Number(gift.repeatCount) || 1));
+            const total = Math.floor(coinValue * repeatCount);
+            return Number.isSafeInteger(total) && total > 0 ? total : 0;
+        }
+
+        function handleTikTokGift(gift) {
+            if (!gift || gift.repeatEnd === false) return;
+            const user = gift.uniqueId || gift.username || gift.nickname || 'Spectateur';
+            const coins = getTikTokGiftCoinCount(gift);
+            if (!coins) {
+                addEventLog('⚠️ Valeur du cadeau TikTok invalide : aucun tirage ajouté.');
+                return;
+            }
+
+            const c1 = parseInt(document.getElementById('ropesFor1Coin').value, 10) || 1;
+            const c10 = parseInt(document.getElementById('ropesFor10Coins').value, 10) || 3;
+            const pulls = coins >= 10 ? c10 : c1;
+            enqueuePlayerPulls(user, pulls, gift.giftName || gift.name || `${coins} pièce(s)`, { isReal: true });
+            addEventLog(`💬 @${String(user).replace(/^@+/, '')} : choisis ta corde avec « !corde 42 » quand c'est ton tour.`);
+        }
+
+        function handleTikTokRopeChoice(commentData) {
+            if (!document.getElementById('chatPickToggle').checked) return;
+
+            const match = String(commentData.comment || '').trim().match(/^!?corde\s+#?(\d+)$/i);
+            if (!match) return;
+
+            const username = String(commentData.uniqueId || commentData.username || commentData.nickname || '')
+                .trim()
+                .replace(/^@+/, '')
+                .toLocaleLowerCase();
+            const currentEntry = state.playerQueue[0];
+            if (!currentEntry) {
+                addEventLog('⚠️ Aucun tirage en attente : envoie un cadeau avant de choisir une corde.');
+                return;
+            }
+            const currentUsername = currentEntry.username.replace(/^@+/, '').toLocaleLowerCase();
+            if (!username || username !== currentUsername) {
+                addEventLog(`⏳ ${currentEntry.username}, c'est ton tour de choisir une corde.`);
+                return;
+            }
+
+            const ropeNumber = Number(match[1]);
+            const rope = state.ropes.find((item) => Number(item.label) === ropeNumber);
+            if (!rope) {
+                addEventLog(`⚠️ Corde invalide : choisis un numéro de 01 à ${state.ropes.length}.`);
+                return;
+            }
+            if (rope.pulled) {
+                addEventLog(`⚠️ La corde #${rope.label} a déjà été tirée. Choisis-en une autre.`);
+                return;
+            }
+
+            pullRope(rope);
+        }
+
         function connectTikTokAccount() {
             const raw = document.getElementById('tiktokUsernameInput').value.trim().replace(/^@+/, '');
             if (!/^[a-zA-Z0-9._]{1,32}$/.test(raw)) {
@@ -2997,15 +3058,13 @@
                             }
                             return;
                         }
-                        if (payload.type !== 'gift' || !payload.gift) return;
-                        const gift = payload.gift;
-                        if (gift.repeatEnd === false) return;
-                        const user = gift.uniqueId || gift.username || gift.nickname || 'Spectateur';
-                        const coins = Math.max(1, Number(gift.diamondCount || gift.coins || gift.giftCoins || 1));
-                        const c1 = parseInt(document.getElementById('ropesFor1Coin').value) || 1;
-                        const c10 = parseInt(document.getElementById('ropesFor10Coins').value) || 3;
-                        const pulls = coins >= 10 ? c10 : c1;
-                        enqueuePlayerPulls(user, pulls, gift.giftName || gift.name || `${coins} pièce(s)`, { isReal: true });
+                        if (payload.type === 'comment' && payload.commentData) {
+                            handleTikTokRopeChoice(payload.commentData);
+                            return;
+                        }
+                        if (payload.type === 'gift' && payload.gift) {
+                            handleTikTokGift(payload.gift);
+                        }
                     } catch (error) {
                         console.error('Message reçu du relais TikTok invalide :', error);
                         addEventLog('⚠️ Message reçu du relais TikTok invalide.');
