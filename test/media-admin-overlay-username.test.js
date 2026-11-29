@@ -38,6 +38,43 @@ test('existing overlay links use the current TikTok username without changing th
     assert.equal(handle.findOverlay(token), null);
 });
 
+test('changing the overlay username updates the active username without rotating the link', async t => {
+    const mediaDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'griffon-overlay-username-'));
+    t.after(() => fs.rmSync(mediaDirectory, { recursive: true, force: true }));
+
+    const token = 'c'.repeat(64);
+    fs.writeFileSync(path.join(mediaDirectory, 'overlay-tokens.json'), JSON.stringify({
+        alice: { token, username: 'ancien_pseudo' }
+    }));
+    let currentUsername = 'ancien_pseudo';
+    const handle = createMediaAdmin({
+        mediaDirectory,
+        getUser: () => 'alice',
+        canManage: () => true,
+        canManageUser: () => true,
+        onOverlayRevoke: () => {},
+        onOverlayUsernameChange: (_owner, username) => { currentUsername = username; },
+        getTikTokUsername: () => currentUsername,
+        readJsonBody: (_req, _res, callback) => callback({
+            action: 'overlay-set-username',
+            username: 'nouveau_pseudo'
+        })
+    });
+    const response = {
+        writeHead(status) { this.statusCode = status; },
+        end(body) { this.body = body; }
+    };
+
+    handle({ method: 'POST', resume() {} }, response, '/api/media', new URLSearchParams());
+    await new Promise(resolve => setImmediate(resolve));
+
+    assert.equal(response.statusCode, 200);
+    assert.equal(JSON.parse(response.body).overlayUsername, 'nouveau_pseudo');
+    assert.equal(handle.findOverlay(token).username, 'nouveau_pseudo');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(mediaDirectory, 'overlay-tokens.json'), 'utf8'))
+        .alice.token, token);
+});
+
 test('revoking an overlay link notifies the server and invalidates its token', async t => {
     const mediaDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'griffon-overlay-revoke-'));
     t.after(() => fs.rmSync(mediaDirectory, { recursive: true, force: true }));

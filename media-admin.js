@@ -295,6 +295,7 @@ function createMediaAdmin({
     canManageCarousel = canManage,
     canManageUser,
     onOverlayRevoke,
+    onOverlayUsernameChange = () => {},
     getTikTokUsername = () => '',
     readJsonBody
 }) {
@@ -338,6 +339,7 @@ function createMediaAdmin({
         }
         tokens[owner] = { ...tokens[owner], username: normalized };
         writeTokens(tokens);
+        onOverlayUsernameChange(owner, normalized);
         return normalized;
     }
 

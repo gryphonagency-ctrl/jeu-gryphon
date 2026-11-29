@@ -1332,7 +1332,7 @@ async function saveAdminGame(body) {
 function canManageMedia(req) {
     if (!access.isAuthenticated(req)) return false;
     const username = access.usernameForRequest(req);
-    return canUseCreatorOverlay(username);
+    return Boolean(username) && access.canUseCreatorService(username, 'tts');
 }
 
 function validPushEndpoint(value) {
@@ -1460,6 +1460,13 @@ const handleMedia = createMediaAdmin({
     canManageCarousel: req => access.isAuthenticated(req),
     canManageUser: username => canUseCreatorOverlay(username),
     onOverlayRevoke: username => closeCreatorMediaOverlaySockets(username),
+    onOverlayUsernameChange: (username, tiktokUsername) => {
+        const previousUsername = store.getCreatorSettings(username).tiktokUsername || '';
+        store.setCreatorTiktokUsername(username, tiktokUsername);
+        if (previousUsername.toLocaleLowerCase() !== tiktokUsername.toLocaleLowerCase()) {
+            closeCreatorTikTokOverlaySockets(username);
+        }
+    },
     getTikTokUsername: getOverlayTiktokUsername,
     readJsonBody: (...args) => readJsonBody(...args)
 });
