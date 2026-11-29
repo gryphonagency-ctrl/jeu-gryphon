@@ -113,7 +113,7 @@ test('le fichier renommé masque l’adresse WebSocket et relie le relais intern
     assert.match(game, /simulateShare\(\)/);
 });
 
-test('les cadeaux TikTok sont reçus par le relais et ajoutent toutes leurs pièces au nom du joueur', () => {
+test('les cadeaux normalisés du relais ajoutent toutes leurs pièces et la photo du joueur', () => {
     const elements = createBannerElements();
     const { context } = createGameContext({ elements });
     const sockets = [];
@@ -141,9 +141,10 @@ test('les cadeaux TikTok sont reçus par le relais et ajoutent toutes leurs piè
             type: 'gift',
             gift: {
                 uniqueId: 'liveuser',
-                diamondCount: 4,
+                coinValue: 4,
                 repeatCount: 3,
-                profilePictureUrl: 'https://example.test/liveuser.png'
+                coinCount: 12,
+                avatarDataUri: 'data:image/png;base64,aGVsbG8='
             }
         })
     });
@@ -153,7 +154,7 @@ test('les cadeaux TikTok sont reçus par le relais et ajoutent toutes leurs piè
     assert.equal(socket.sent[0].gameId, '/top-3-coin-pusher.html');
     assert.equal(vm.runInContext('pusherState.dropQueue.length', context), 12);
     assert.equal(vm.runInContext('pusherState.queue[0].turns', context), 12);
-    assert.equal(vm.runInContext("pusherState.playerAvatars['@liveuser']", context), 'https://example.test/liveuser.png');
+    assert.equal(vm.runInContext("pusherState.playerAvatars['@liveuser']", context), 'data:image/png;base64,aGVsbG8=');
 });
 
 test('les scripts embarqués sont syntaxiquement valides', () => {

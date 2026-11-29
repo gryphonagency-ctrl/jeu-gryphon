@@ -1778,8 +1778,12 @@
 
         function safeAvatarUrl(rawUrl) {
             if (!rawUrl) return '';
+            const candidate = String(rawUrl).trim();
+            if (/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z\d+/]+={0,2}$/i.test(candidate)) {
+                return candidate;
+            }
             try {
-                const url = new URL(String(rawUrl), location.href);
+                const url = new URL(candidate, location.href);
                 return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : '';
             } catch (error) {
                 console.warn('URL de photo TikTok invalide.', error);
@@ -1810,7 +1814,7 @@
             let rec = pusherState.avatarCache[url];
             if (!rec) {
                 const img = new Image();
-                img.crossOrigin = 'anonymous';
+                if (!url.startsWith('data:')) img.crossOrigin = 'anonymous';
                 rec = { img, ok: false };
                 img.onload = () => { rec.ok = img.naturalWidth > 0; };
                 img.onerror = () => { rec.ok = false; };
@@ -3045,15 +3049,23 @@
                         const gift = payload.gift;
                         if (gift.repeatEnd === false) return;
                         const user = gift.uniqueId || gift.username || gift.nickname || 'Spectateur';
-                        const coinValue = Number(gift.diamondCount || gift.coins || gift.giftCoins || 1);
+                        const coinValue = Number(gift.coinValue || gift.diamondCount || gift.coins || gift.giftCoins || 1);
                         const repeatCount = Number(gift.repeatCount || 1);
-                        const total = Math.floor(coinValue * repeatCount);
+                        const reportedCoinCount = Number(gift.coinCount);
+                        const total = Number.isSafeInteger(reportedCoinCount) && reportedCoinCount > 0
+                            ? reportedCoinCount
+                            : Math.floor(coinValue * repeatCount);
                         if (!Number.isSafeInteger(total) || total < 1) {
                             console.error('Valeur de cadeau TikTok invalide :', gift);
                             appendLog('⚠️ Valeur de cadeau TikTok invalide : aucun jeton lancé.');
                             return;
                         }
-                        const avatar = gift.profilePictureUrl || gift.avatarUrl || gift.avatar || gift.profilePicture;
+                        const avatar = gift.avatarDataUri ||
+                            gift.profilePictureUrl ||
+                            gift.avatarUrl ||
+                            gift.avatar ||
+                            gift.profilePicture ||
+                            (Array.isArray(gift.avatarUrls) ? gift.avatarUrls[0] : '');
                         const avatarUrl = typeof avatar === 'string'
                             ? avatar
                             : (avatar && (avatar.url || (avatar.urlList && avatar.urlList[0]))) || '';
