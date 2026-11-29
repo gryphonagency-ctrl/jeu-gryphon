@@ -175,18 +175,21 @@ test('les pièces montrent la photo du joueur et les cartes son pseudo', () => {
         };
     `, context);
 
-    let avatarDrawCount = 0;
+    let avatarDrawArgs;
+    const avatarRadii = [];
     const avatarContext = {
         save() {},
         restore() {},
         beginPath() {},
-        arc() {},
+        arc(_x, _y, radius) { avatarRadii.push(radius); },
         clip() {},
         stroke() {},
-        drawImage() { avatarDrawCount += 1; }
+        drawImage(...args) { avatarDrawArgs = args; }
     };
     vm.runInContext('drawCoinOwnerAvatar', context)(avatarContext, '@alice');
-    assert.equal(avatarDrawCount, 1);
+    assert.deepEqual(avatarRadii, [25, 25]);
+    assert.equal(avatarDrawArgs.length, 9);
+    assert.deepEqual(avatarDrawArgs.slice(5), [-25, -25, 50, 50]);
 
     const displayedNameParts = [];
     const cardContext = {
