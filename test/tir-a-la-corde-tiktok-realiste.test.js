@@ -94,7 +94,11 @@ test('a relay gift queues pulls and the current viewer can select an unpulled ro
     context.state.playerQueue.push({ username: '@liveuser' });
     context.handleTikTokRopeChoice({
         uniqueId: 'liveuser',
-        comment: '!corde 42'
+        comment: '42'
+    });
+    context.handleTikTokRopeChoice({
+        uniqueId: 'liveuser',
+        comment: '!corde 01'
     });
 
     assert.deepEqual(calls[0].slice(0, 4), ['enqueue', 'liveuser', 3, 'Cadeau']);
@@ -103,6 +107,7 @@ test('a relay gift queues pulls and the current viewer can select an unpulled ro
         type === 'log' && message.includes('!corde 42')
     ));
     assert.ok(calls.some(([type, ropeNumber]) => type === 'pull' && ropeNumber === '42'));
+    assert.ok(calls.some(([type, ropeNumber]) => type === 'pull' && ropeNumber === '01'));
 });
 
 test('rope choice comments cannot pull for another viewer or select an already pulled rope', () => {
@@ -125,4 +130,55 @@ test('rope choice comments cannot pull for another viewer or select an already p
 
     assert.deepEqual(pulls, []);
     assert.equal(events.length, 2);
+});
+
+test('pulling a rope at the far end automatically pans the camera to it', () => {
+    const worldWidth = 100 * 54 + 260;
+    const canvas = { width: 1600, height: 720 };
+    const state = {
+        ropes: [],
+        playerQueue: [],
+        cameraX: 0,
+        targetCameraX: 0,
+        zoom: 1,
+        targetZoom: 1,
+        activeFocusedRopeId: null,
+        focusReleaseTimeout: null
+    };
+    const rope = {
+        id: 99,
+        worldX: worldWidth - 80,
+        pulled: false,
+        swingVelocity: 0,
+        nodes: Array.from({ length: 12 }, () => ({ velX: 0 }))
+    };
+    state.ropes.push(rope);
+    const context = {
+        WORLD_WIDTH: worldWidth,
+        ROPE_NODES: 12,
+        canvas,
+        state,
+        soundFX: { playRopePull() {} },
+        updateQueueUI() {},
+        updateHUDCounters() {},
+        triggerRewardReveal() {},
+        setTimeout() { return 1; },
+        clearTimeout() {},
+        clampCamera() {
+            const visibleWorldWidth = canvas.width / (canvas.height / 720 * state.targetZoom);
+            state.targetCameraX = Math.max(0, Math.min(worldWidth - visibleWorldWidth, state.targetCameraX));
+        }
+    };
+    vm.runInNewContext([
+        extractFunction(game, 'focusCameraOnRope'),
+        extractFunction(game, 'pullRope')
+    ].join('\n'), context);
+
+    context.pullRope(rope);
+
+    const visibleWorldWidth = canvas.width / (canvas.height / 720 * state.targetZoom);
+    assert.equal(state.activeFocusedRopeId, rope.id);
+    assert.equal(state.targetCameraX, worldWidth - visibleWorldWidth);
+    assert.ok(rope.worldX >= state.targetCameraX);
+    assert.ok(rope.worldX <= state.targetCameraX + visibleWorldWidth);
 });
