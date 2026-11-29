@@ -24,7 +24,8 @@ const FREE_GAME_IDS = Object.freeze([
     '/live-photo-printer-studio.html',
     '/lunar-interstellar.html',
     '/monopoly-royal-tiktok-live.html',
-    '/aegis-city-meteorites.html'
+    '/aegis-city-meteorites.html',
+    '/dessiner-cest-gagne.html'
 ]);
 
 const FREE_GAME_PATHS = new Map(FREE_GAME_IDS.map(gameId => [gameId, gameId]));

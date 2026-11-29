@@ -254,6 +254,7 @@ const protectedRoutes = new Set([
     '/lion-temple-maya.html',
     '/mots-associes.html',
     '/mot-du-live.html',
+    '/dessiner-cest-gagne.html',
     '/squid-storm.html',
     '/tower-up.html',
     '/tir-a-la-corde.html',
@@ -304,6 +305,7 @@ const freeTrialRoutes = new Set([
     '/pendu.html',
     '/mots-associes.html',
     '/mot-du-live.html',
+    '/dessiner-cest-gagne.html',
     '/qui-veut-gagner-des-etoiles.html',
     '/lion-temple-maya.html',
     '/petits-chevaux-tiktok.html',
@@ -367,6 +369,7 @@ store.grantGameAccessToExistingCreators('/lancer-de-cerceaux.html');
 store.grantGameAccessToExistingCreators('/lion-temple-maya.html');
 store.grantGameAccessToExistingCreators('/mots-associes.html');
 store.grantGameAccessToExistingCreators('/mot-du-live.html');
+store.grantGameAccessToExistingCreators('/dessiner-cest-gagne.html');
 store.grantGameAccessToExistingCreators('/flipper-neon.html');
 store.grantGameAccessToExistingCreators('/gryphon-blackjack.html');
 store.grantGameAccessToExistingCreators('/telepusher.html');
@@ -473,6 +476,7 @@ const staticGameTitles = {
     '/lion-temple-maya.html': 'Lion dans la Savane',
     '/mots-associes.html': 'Mots Associés',
     '/mot-du-live.html': 'Le Mot du Live',
+    '/dessiner-cest-gagne.html': 'Dessiner, c’est gagné ! — Live TikTok',
     '/flipper-neon.html': 'Flipper Néon',
     '/gryphon-blackjack.html': 'Gryphon Blackjack',
     '/telepusher.html': 'A, ma télépusher',
@@ -563,6 +567,7 @@ const gameRouteIds = new Map([
     ['/lion-temple-maya.html', '/lion-temple-maya.html'],
     ['/mots-associes.html', '/mots-associes.html'],
     ['/mot-du-live.html', '/mot-du-live.html'],
+    ['/dessiner-cest-gagne.html', '/dessiner-cest-gagne.html'],
     ['/flipper-neon.html', '/flipper-neon.html'],
     ['/gryphon-blackjack.html', '/gryphon-blackjack.html'],
     ['/telepusher.html', '/telepusher.html'],
@@ -3996,6 +4001,7 @@ const server = http.createServer((req, res) => {
         ['/lion-temple-maya.html', [path.join(__dirname, 'lion-temple-maya.html'), 'text/html; charset=utf-8']],
         ['/mots-associes.html', [path.join(__dirname, 'mots-associes.html'), 'text/html; charset=utf-8']],
         ['/mot-du-live.html', [path.join(__dirname, 'mot-du-live.html'), 'text/html; charset=utf-8']],
+        ['/dessiner-cest-gagne.html', [path.join(__dirname, 'dessiner-cest-gagne.html'), 'text/html; charset=utf-8']],
         ['/flipper-neon.html', [path.join(__dirname, 'flipper-neon.html'), 'text/html; charset=utf-8']],
         ['/gryphon-blackjack.html', [path.join(__dirname, 'gryphon-blackjack.html'), 'text/html; charset=utf-8']],
         ['/telepusher.html', [path.join(__dirname, 'telepusher.html'), 'text/html; charset=utf-8']],
@@ -4077,6 +4083,7 @@ const server = http.createServer((req, res) => {
         ['/images-vitrine/live-photo-printer-studio.png', [path.join(__dirname, 'images-vitrine', 'live-photo-printer-studio.png'), 'image/png']],
         ['/images-vitrine/gryphon-zombie.png', [path.join(__dirname, 'images-vitrine', 'gryphon-zombie.png'), 'image/png']],
         ['/images-vitrine/aegis-city-meteorites.png', [path.join(__dirname, 'images-vitrine', 'aegis-city-meteorites.png'), 'image/png']],
+        ['/images-vitrine/dessiner-cest-gagne.png', [path.join(__dirname, 'images-vitrine', 'dessiner-cest-gagne.png'), 'image/png']],
         ['/images-vitrine/gryphon-tiktok-profile.png', [path.join(__dirname, 'images-vitrine', 'gryphon-tiktok-profile.png'), 'image/png']],
         ['/images-vitrine/aquarium-live.png', [path.join(__dirname, 'images-vitrine', 'aquarium-live.png'), 'image/png']],
         ['/images-vitrine/quartier-des-veilleurs.png', [path.join(__dirname, 'images-vitrine', 'quartier-des-veilleurs.png'), 'image/png']],

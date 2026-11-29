@@ -1,0 +1,3800 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dessiner, c'est gagné ! — Spécial Live TikTok</title>
+    <style>
+        /* ==================== DESIGN TOKENS & RESET ==================== */
+        :root {
+            --bg-top: #eef2ff;
+            --bg-bottom: #fdf2f8;
+            --surface: #ffffff;
+            --surface-soft: #f8fafc;
+        /* ==================== GRILLE PRINCIPALE (CANVAS LARGE) ==================== */
+        .stage-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 14px;
+            align-items: start;
+            width: 100%;
+        }
+
+        .canvas-card {
+            background: #ffffff;
+            border: 2.5px solid #e0e7ff;
+            border-radius: var(--radius-xl);
+            padding: 14px;
+            box-shadow: var(--shadow-md);
+            position: relative;
+            width: 100%;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: linear-gradient(160deg, var(--bg-top) 0%, #f5f3ff 48%, var(--bg-bottom) 100%);
+            color: var(--ink);
+            min-height: 100vh;
+            line-height: 1.45;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        button, input, select {
+            font-family: inherit;
+        }
+
+        button {
+            cursor: pointer;
+            border: none;
+            background: none;
+            transition: transform 0.14s ease, background-color 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+        }
+
+        button:active:not(:disabled) {
+            transform: scale(0.96);
+        }
+
+        button:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        /* ==================== LAYOUT GÉNÉRAL ==================== */
+        .app-shell {
+            width: 100%;
+            max-width: 100%;
+            min-height: 100vh;
+            margin: 0 auto;
+            padding: 10px 12px 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* Barre supérieure */
+        .topbar {
+            background: rgba(255, 255, 255, 0.94);
+            border: 2px solid #e0e7ff;
+            border-radius: var(--radius-xl);
+            padding: 12px 16px;
+            box-shadow: var(--shadow-sm);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .brand-badge {
+            width: 44px;
+            height: 44px;
+            border-radius: 14px;
+            background: linear-gradient(135deg, #4f46e5, #ec4899);
+            color: #fff;
+            font-size: 22px;
+            display: grid;
+            place-items: center;
+            box-shadow: 0 6px 14px rgba(79, 70, 229, 0.25);
+            flex-shrink: 0;
+        }
+
+        .brand-title {
+            font-size: clamp(1rem, 2.4vw, 1.35rem);
+            font-weight: 900;
+            letter-spacing: -0.02em;
+            color: var(--ink);
+        }
+
+        .brand-sub {
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: var(--primary);
+        }
+
+        .mode-switch {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .pill-btn {
+            padding: 9px 14px;
+            border-radius: 999px;
+            font-size: 0.85rem;
+            font-weight: 800;
+            background: #f1f5f9;
+            color: #334155;
+            border: 2px solid transparent;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .pill-btn:hover {
+            background: #e2e8f0;
+        }
+
+        .pill-btn.active {
+            background: linear-gradient(135deg, #4f46e5, #6366f1);
+            color: #ffffff;
+            box-shadow: 0 6px 14px rgba(79, 70, 229, 0.25);
+        }
+
+        .pill-btn.pink.active {
+            background: linear-gradient(135deg, #ec4899, #f43f5e);
+            box-shadow: 0 6px 14px rgba(236, 72, 153, 0.25);
+        }
+
+        .stats-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .stat-chip {
+            background: #f8fafc;
+            border: 1.5px solid var(--border);
+            border-radius: 999px;
+            padding: 6px 12px;
+            font-size: 0.82rem;
+            font-weight: 800;
+            color: #1e293b;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .stat-chip.score {
+            background: #eef2ff;
+            border-color: #c7d2fe;
+            color: var(--primary-dark);
+        }
+
+        .stat-chip.timer {
+            background: #fef3c7;
+            border-color: #fde68a;
+            color: #92400e;
+        }
+
+        .stat-chip.tiktok-connected {
+            background: #fdf2f8;
+            border-color: #f9a8d4;
+            color: #9d174d;
+        }
+
+        /* ==================== CONTRÔLES DE MANCHE & CATÉGORIE ==================== */
+        /* ==================== ZONE INDICE + PETITS POINTS/TRAITS SOUS LE DESSIN ==================== */
+        .word-board {
+            background: #ffffff;
+            border: 2.5px solid #c7d2fe;
+            border-radius: var(--radius-xl);
+            padding: 13px 16px;
+            box-shadow: var(--shadow-md);
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 9px;
+            margin-top: 10px;
+            width: 100%;
+        }
+
+        .filter-group {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .select-input {
+            padding: 8px 12px;
+            border-radius: var(--radius-md);
+            border: 2px solid #cbd5e1;
+            background: #ffffff;
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: var(--ink);
+        }
+
+        .action-btn {
+            padding: 9px 14px;
+            border-radius: var(--radius-md);
+            font-size: 0.84rem;
+            font-weight: 800;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn-primary {
+            background: var(--primary);
+            color: #fff;
+            box-shadow: 0 4px 10px rgba(79, 70, 229, 0.25);
+        }
+
+        .btn-primary:hover {
+            background: var(--primary-dark);
+        }
+
+        .btn-success {
+            background: var(--success);
+            color: #fff;
+            box-shadow: 0 4px 10px rgba(22, 163, 74, 0.22);
+        }
+
+        .btn-success:hover {
+            background: #15803d;
+        }
+
+        .btn-soft {
+            background: #f1f5f9;
+            color: #1e293b;
+            border: 1.5px solid #cbd5e1;
+        }
+
+        .btn-soft:hover {
+            background: #e2e8f0;
+        }
+
+        .btn-amber {
+            background: #fef3c7;
+            color: #92400e;
+            border: 1.5px solid #fcd34d;
+        }
+
+        /* ==================== ZONE INDICE + PETITS TRAITS ==================== */
+        .word-board {
+            background: #ffffff;
+            border: 2.5px solid #c7d2fe;
+            border-radius: var(--radius-xl);
+            padding: 14px 16px;
+            box-shadow: var(--shadow-md);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .clue-box {
+            width: 100%;
+            max-width: 100%;
+            background: #fffbeb;
+            border: 2px solid #fde68a;
+            border-radius: var(--radius-md);
+            padding: 9px 13px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .clue-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: clamp(0.86rem, 2vw, 1rem);
+            color: #78350f;
+        }
+
+        .clue-tag {
+            background: #f59e0b;
+            color: #ffffff;
+            font-size: 0.72rem;
+            font-weight: 900;
+            text-transform: uppercase;
+            padding: 3px 8px;
+            border-radius: 999px;
+            flex-shrink: 0;
+        }
+
+        .clue-text {
+            font-weight: 800;
+        }
+
+        .clue-text.hidden-clue {
+            font-style: italic;
+            color: #b45309;
+            font-weight: 700;
+        }
+
+        .clue-toggle {
+            font-size: 0.78rem;
+            font-weight: 800;
+            color: #92400e;
+            text-decoration: underline;
+            flex-shrink: 0;
+            padding: 4px 6px;
+        }
+
+        .word-meta {
+            width: 100%;
+            max-width: 100%;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 0.78rem;
+            font-weight: 800;
+        }
+
+        .word-meta-left {
+            color: #4f46e5;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        .word-meta-right {
+            background: #ecfdf5;
+            color: #047857;
+            border: 1.5px solid #a7f3d0;
+            padding: 3px 10px;
+            border-radius: 999px;
+        }
+
+        /* Conteneur des petits traits individuels */
+        .tiles-container {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-height: 54px;
+            padding: 4px 2px;
+        }
+
+        .letter-slot {
+            width: clamp(32px, 7.2vw, 46px);
+            height: clamp(40px, 8.5vw, 54px);
+            border-radius: 10px;
+            background: #f8fafc;
+            border: 2px solid #cbd5e1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+        }
+
+        .letter-slot .char-val {
+            font-size: clamp(1rem, 3vw, 1.35rem);
+            font-weight: 900;
+            line-height: 1.05;
+            color: transparent;
+            user-select: none;
+        }
+
+        .letter-slot.revealed .char-val,
+        .letter-slot.full-win .char-val {
+            color: #14532d;
+            user-select: auto;
+        }
+
+        /* Petit point (•) + petit trait (_) sous chaque lettre non révélée */
+        .letter-slot .dot-marker {
+            font-size: clamp(0.72rem, 2.2vw, 0.9rem);
+            line-height: 1;
+            color: #6366f1;
+            margin-bottom: 3px;
+            user-select: none;
+        }
+
+        .letter-slot .dash-bar {
+            width: 64%;
+            height: 3.5px;
+            border-radius: 999px;
+            background: #94a3b8;
+        }
+
+        .letter-slot.revealed {
+            background: #dcfce7;
+            border-color: #22c55e;
+            animation: popIn 0.32s cubic-bezier(0.22, 1.35, 0.36, 1);
+        }
+
+        .letter-slot.revealed .dot-marker {
+            display: none;
+        }
+
+        .letter-slot.revealed .char-val {
+            color: #14532d;
+        }
+
+        .letter-slot.revealed .dash-bar {
+            background: #16a34a;
+        }
+
+        .letter-slot.full-win {
+            background: #fef9c3;
+            border-color: #eab308;
+        }
+
+        .letter-slot.full-win .dot-marker {
+            display: none;
+        }
+
+        .letter-slot.full-win .char-val {
+            color: #854d0e;
+        }
+
+        .slot-space {
+            width: clamp(12px, 3vw, 22px);
+            height: 36px;
+            display: inline-block;
+        }
+
+        .slot-punct {
+            font-size: 1.3rem;
+            font-weight: 900;
+            color: #475569;
+            padding: 0 2px;
+            align-self: center;
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0.72) translateY(4px); }
+            100% { transform: scale(1) translateY(0); }
+        }
+
+        /* ==================== GRILLE PRINCIPALE (CANVAS + CHAT LIVE) ==================== */
+        .stage-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 14px;
+            align-items: stretch;
+            flex: 1 1 auto;
+            width: 100%;
+        }
+
+        .canvas-card {
+            background: #ffffff;
+            border: 2.5px solid #e0e7ff;
+            border-radius: var(--radius-xl);
+            padding: 12px;
+            box-shadow: var(--shadow-md);
+            position: relative;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            flex: 1 1 auto;
+        }
+
+        .canvas-top-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .category-tag {
+            background: #eef2ff;
+            color: #3730a3;
+            border: 1px solid #c7d2fe;
+            padding: 4px 11px;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 800;
+        }
+
+        .kid-badge {
+            background: #fdf2f8;
+            color: #be185d;
+            border: 1px solid #fbcfe8;
+            padding: 4px 11px;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 800;
+            display: none;
+        }
+
+        .kid-badge.active {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .canvas-frame {
+            position: relative;
+            width: 100%;
+            /* Prend un maximum d'espace vertical et horizontal sur la page */
+            height: clamp(300px, calc(68vh - 60px), 820px);
+            flex: 1 1 auto;
+            border-radius: var(--radius-lg);
+            overflow: hidden;
+            border: 2px solid #cbd5e1;
+            background: #ffffff;
+            touch-action: none;
+        }
+
+        .canvas-frame.kid-paper {
+            background-color: #ffffff;
+            background-image: none;
+            border-color: #cbd5e1;
+        }
+
+        canvas#board-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* Chronomètre placé en haut à gauche dans la zone du dessin */
+        .canvas-timer-badge {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            z-index: 9;
+            background: rgba(254, 243, 199, 0.96);
+            color: #92400e;
+            border: 2px solid #f59e0b;
+            border-radius: 999px;
+            padding: 6px 14px;
+            font-size: 0.95rem;
+            font-weight: 900;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        /* Carte de victoire non bloquante en bas à droite */
+        .win-toast {
+            position: absolute;
+            right: 12px;
+            bottom: 12px;
+            max-width: 310px;
+            background: rgba(255, 255, 255, 0.96);
+            border: 2.5px solid #22c55e;
+            border-radius: var(--radius-lg);
+            padding: 12px 14px;
+            box-shadow: var(--shadow-lg);
+            z-index: 10;
+            display: none;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .win-toast.show {
+            display: flex;
+            animation: slideUp 0.28s ease-out;
+        }
+
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .win-toast-title {
+            font-size: 0.92rem;
+            font-weight: 900;
+            color: #15803d;
+        }
+
+        .win-toast-word {
+            font-size: 1.15rem;
+            font-weight: 900;
+            color: var(--ink);
+        }
+
+        .win-toast-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        /* Palette pour le mode Dessiner soi-même */
+        .draw-palette {
+            margin-top: 10px;
+            padding: 10px 12px;
+            border-radius: var(--radius-md);
+            background: #f8fafc;
+            border: 1.5px solid var(--border);
+            display: none;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .draw-palette.show {
+            display: flex;
+        }
+
+        .swatch-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .swatch {
+            width: 26px;
+            height: 26px;
+            border-radius: 999px;
+            border: 2.5px solid #ffffff;
+            box-shadow: 0 0 0 1.5px #94a3b8;
+        }
+
+        .swatch.selected {
+            transform: scale(1.18);
+            box-shadow: 0 0 0 2.5px #0f172a;
+        }
+
+        /* ==================== PANNEAU CHAT & PROPOSITIONS LIVE TIKTOK ==================== */
+        .chat-card {
+            background: #ffffff;
+            border: 2.5px solid #e0e7ff;
+            border-radius: var(--radius-xl);
+            padding: 14px;
+            box-shadow: var(--shadow-md);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .chat-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .chat-title {
+            font-size: 0.98rem;
+            font-weight: 900;
+            color: var(--ink);
+        }
+
+        .live-pill {
+            background: #ffe4e6;
+            color: #be123c;
+            border: 1px solid #fecdd3;
+            font-size: 0.72rem;
+            font-weight: 900;
+            padding: 3px 9px;
+            border-radius: 999px;
+        }
+
+        .chat-helper {
+            font-size: 0.8rem;
+            color: var(--muted);
+            background: #f8fafc;
+            padding: 8px 10px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+        }
+
+        .chat-form {
+            display: flex;
+            gap: 8px;
+        }
+
+        .chat-input {
+            flex: 1;
+            padding: 10px 12px;
+            border-radius: var(--radius-md);
+            border: 2px solid #cbd5e1;
+            font-size: 0.92rem;
+            font-weight: 700;
+            color: var(--ink);
+            min-width: 0;
+        }
+
+        .chat-input:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+
+        .quick-letters {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+        }
+
+        .quick-letter-btn {
+            min-width: 30px;
+            height: 30px;
+            padding: 0 6px;
+            border-radius: 8px;
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            font-size: 0.78rem;
+            font-weight: 800;
+            color: #1e293b;
+        }
+
+        .quick-letter-btn:hover {
+            background: #e0e7ff;
+            border-color: #818cf8;
+            color: #3730a3;
+        }
+
+        .chat-log {
+            max-height: 250px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+            padding-right: 2px;
+        }
+
+        .chat-empty {
+            text-align: center;
+            padding: 24px 12px;
+            color: var(--muted);
+            font-size: 0.84rem;
+            font-weight: 600;
+            border: 1.5px dashed #cbd5e1;
+            border-radius: var(--radius-md);
+        }
+
+        .msg-item {
+            padding: 8px 11px;
+            border-radius: var(--radius-md);
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            font-size: 0.84rem;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .msg-item.hit {
+            background: #f0fdf4;
+            border-color: #86efac;
+        }
+
+        .msg-item.win {
+            background: #fef9c3;
+            border-color: #facc15;
+        }
+
+        .msg-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .msg-author {
+            font-weight: 900;
+            color: #334155;
+            font-size: 0.78rem;
+        }
+
+        .msg-guess {
+            font-weight: 800;
+            color: var(--ink);
+        }
+
+        .msg-feedback {
+            font-size: 0.76rem;
+            font-weight: 800;
+            color: #15803d;
+        }
+
+        .msg-feedback.miss {
+            color: #64748b;
+            font-weight: 600;
+        }
+
+        /* ==================== MODAL CATALOGUE DES 116 MOTS ==================== */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.55);
+            z-index: 50;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 14px;
+        }
+
+        .modal-backdrop.open {
+            display: flex;
+        }
+
+        .modal-card {
+            background: #ffffff;
+            border-radius: var(--radius-xl);
+            width: 100%;
+            max-width: 860px;
+            max-height: 86vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: var(--shadow-lg);
+        }
+
+        .modal-head {
+            padding: 14px 18px;
+            border-bottom: 1.5px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .settings-launcher {
+            display: flex;
+            justify-content: flex-end;
+        }
+
+        .settings-panel-body {
+            padding: 14px 18px 18px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .settings-banner {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px;
+            background: #f8fafc;
+            border: 1px solid var(--border);
+            border-radius: 14px;
+        }
+
+        .settings-controls {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+            align-items: end;
+            gap: 8px;
+        }
+
+        .settings-field {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            min-width: 0;
+            font-size: 0.82rem;
+            font-weight: 800;
+        }
+
+        .settings-field .select-input {
+            width: 100%;
+            min-width: 0;
+        }
+
+        .settings-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .modal-search-bar {
+            padding: 12px 18px;
+            background: #f8fafc;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .modal-grid {
+            padding: 16px 18px;
+            overflow-y: auto;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+            gap: 10px;
+        }
+
+        .word-card-btn {
+            text-align: left;
+            padding: 10px 12px;
+            border-radius: var(--radius-md);
+            border: 1.5px solid var(--border);
+            background: #ffffff;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .word-card-btn:hover {
+            border-color: var(--primary);
+            background: #eef2ff;
+        }
+
+        .word-card-name {
+            font-weight: 900;
+            font-size: 0.92rem;
+            color: var(--ink);
+        }
+
+        .word-card-cat {
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: var(--primary);
+        }
+    </style>
+</head>
+<body>
+    <div class="app-shell">
+        <header class="settings-launcher">
+            <button type="button" id="btn-tiktok-account" class="pill-btn" onclick="openTikTokModal()" aria-haspopup="dialog" aria-label="Ouvrir les réglages du jeu et la connexion TikTok">
+                ⚙️ Réglages · <span id="tiktok-account-label">Connecter TikTok</span>
+            </button>
+        </header>
+
+        <!-- ==================== SCÈNE : TABLEAU LARGE (+ CHRONO HAUT GAUCHE + INDICE & PETITS POINTS DESSOUS) ==================== -->
+        <main class="stage-grid">
+            <!-- Tableau de dessin -->
+            <div class="canvas-card">
+                <div class="canvas-top-bar">
+                    <span id="category-pill" class="category-tag">Catégorie</span>
+                    <span id="kid-mode-pill" class="kid-badge">✎ Dessin noir sur fond blanc</span>
+                </div>
+
+                <div id="canvas-frame" class="canvas-frame">
+                    <div id="canvas-timer-badge" class="canvas-timer-badge" aria-live="polite">
+                        ⏱️ <span id="timer-val">30s</span>
+                    </div>
+                    <canvas id="board-canvas"></canvas>
+                    <!-- Carte de victoire / défaite non bloquante en bas à droite -->
+                    <div id="win-toast" class="win-toast" role="status" aria-live="polite">
+                        <div class="win-toast-title" id="win-toast-title">🎉 Gagné !</div>
+                        <div class="win-toast-word" id="win-toast-word">Chat</div>
+                        <div id="win-toast-winner" style="font-size:0.82rem; font-weight:800; color:#334155;"></div>
+                        <div class="win-toast-actions">
+                            <button type="button" class="action-btn btn-soft" onclick="replayCurrentDrawing()">
+                                🔄 Revoir le dessin
+                            </button>
+                            <button type="button" class="action-btn btn-success" onclick="nextRound()">
+                                ➡️ Mot suivant
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2) INDICE + 3) PETITS POINTS / TRAITS DIRECTEMENT SOUS LA CASE DU DESSIN -->
+                <section class="word-board" aria-label="Indice et lettres du mot à deviner">
+                    <div class="clue-box" id="clue-box">
+                        <div class="clue-left">
+                            <span class="clue-tag">💡 Indice</span>
+                            <span id="clue-text" class="clue-text">Chargement de l'indice...</span>
+                        </div>
+                        <button type="button" id="btn-toggle-clue" class="clue-toggle" onclick="toggleClue()">
+                            Masquer
+                        </button>
+                    </div>
+
+                    <div class="word-meta">
+                        <div class="word-meta-left">
+                            🔤 Mot à deviner (<span id="letter-count-text">0</span> lettres)
+                        </div>
+                        <div class="word-meta-right" id="letters-found-badge">
+                            0 lettre révélée
+                        </div>
+                    </div>
+
+                    <div id="tiles-container" class="tiles-container" aria-live="polite"></div>
+                </section>
+
+                <!-- Palette simple pour le mode Dessiner soi-même -->
+                <div id="draw-palette" class="draw-palette">
+                    <div class="swatch-row" id="swatch-row"></div>
+                    <div class="swatch-row">
+                        <button type="button" class="action-btn btn-soft" onclick="undoUserStroke()">↩️ Annuler</button>
+                        <button type="button" class="action-btn btn-soft" onclick="clearUserCanvas()">🧹 Effacer</button>
+                        <button type="button" class="action-btn btn-success" onclick="validateSelfDrawing()">✅ Mot deviné !</button>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- ==================== MODAL CONNEXION COMPTE TIKTOK LIVE ==================== -->
+    <div id="tiktok-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="tiktok-modal-title">
+        <div class="modal-card" style="max-width:820px; max-height:92vh;">
+            <div class="modal-head">
+                <h2 id="tiktok-modal-title" style="font-size:1.08rem; font-weight:900;">⚙️ Configuration du jeu et TikTok Live</h2>
+                <button type="button" class="action-btn btn-soft" onclick="closeTikTokModal()">✕ Fermer</button>
+            </div>
+            <div class="settings-panel-body">
+                <div class="settings-banner">
+                    <div class="brand">
+                        <div class="brand-badge" aria-hidden="true">✎</div>
+                        <div>
+                            <div class="brand-title">Dessiner, c'est gagné !</div>
+                            <div class="brand-sub">Spécial Live TikTok • <span id="total-words-count">500</span> mots simples</div>
+                        </div>
+                    </div>
+
+                    <div class="stats-bar">
+                        <div class="stat-chip score">🏆 Score : <span id="score-val">0</span></div>
+                        <div class="stat-chip">✅ Trouvés : <span id="found-val">0</span></div>
+                        <div class="stat-chip tiktok-connected" id="tiktok-status-chip" style="display:none;">
+                            👤 <span id="tiktok-status-handle">@compte</span>
+                        </div>
+                        <button type="button" id="btn-sound" class="pill-btn" onclick="toggleSound()" title="Activer/Couper le son">
+                            🔊 Son ON
+                        </button>
+                    </div>
+
+                    <div class="mode-switch" role="tablist" aria-label="Modes de jeu">
+                        <button type="button" id="tab-tiktok" class="pill-btn active" onclick="setGameMode('tiktok')">
+                            📱 TikTok Live
+                        </button>
+                        <button type="button" id="tab-self" class="pill-btn pink" onclick="setGameMode('self')">
+                            ✏️ Dessiner soi-même
+                        </button>
+                        <button type="button" class="pill-btn" onclick="openCatalog()">
+                            📚 Catalogue (<span id="catalog-badge-count">500</span>)
+                        </button>
+                    </div>
+                </div>
+
+                <section class="settings-controls" aria-label="Réglages de la manche">
+                    <label class="settings-field">
+                        Catégorie
+                        <select id="category-select" class="select-input" onchange="handleCategoryChange()" aria-label="Choisir une catégorie">
+                            <option value="Toutes">Toutes les catégories</option>
+                        </select>
+                    </label>
+
+                    <label class="settings-field">
+                        Chronomètre
+                        <select id="timer-select" class="select-input" onchange="changeTimerMode()" aria-label="Durée du chronomètre">
+                            <option value="30" selected>Chrono 30s</option>
+                            <option value="45">Chrono 45s</option>
+                            <option value="60">Chrono 60s</option>
+                            <option value="90">Chrono 90s</option>
+                        </select>
+                    </label>
+
+                    <label class="settings-field">
+                        Vitesse du tracé
+                        <select id="drawing-speed-select" class="select-input" onchange="changeDrawingSpeed()" aria-label="Vitesse d’animation du dessin">
+                            <option value="0.75">Lente</option>
+                            <option value="1" selected>Normale</option>
+                            <option value="1.5">Rapide</option>
+                        </select>
+                    </label>
+
+                    <button type="button" id="btn-autodraw" class="action-btn btn-soft" onclick="toggleAutoDrawHint()">
+                        ✎ Dessin-indice : ON
+                    </button>
+                </section>
+
+                <div class="settings-actions">
+                    <button type="button" class="action-btn btn-soft" onclick="replayCurrentDrawing()">
+                        🔄 Revoir tracé
+                    </button>
+                    <button type="button" class="action-btn btn-amber" onclick="revealWordKidStyle(false)">
+                        👀 Révéler mot
+                    </button>
+                    <button type="button" class="action-btn btn-primary" onclick="nextRound()">
+                        ➡️ Mot suivant
+                    </button>
+                </div>
+
+                <section aria-label="Partie et simulateur">
+                    <strong>Partie</strong>
+                    <div data-save-key="dessiner-cest-gagne-save"></div>
+                    <strong>Simulateur Arcade</strong>
+                    <div class="settings-actions">
+                        <button type="button" class="action-btn btn-soft" onclick="simulateArcadeBigGift()">
+                            🎁 Simuler un gros cadeau
+                        </button>
+                        <button type="button" class="action-btn btn-soft" onclick="simulateArcadeShare()">
+                            ✈️ Simuler un partage
+                        </button>
+                    </div>
+                    <p id="arcade-simulator-status" role="status" aria-live="polite"></p>
+                </section>
+
+                <p style="font-size:0.84rem; color:#334155; background:#f8fafc; padding:10px 12px; border-radius:12px; border:1px solid #e2e8f0;">
+                    Enregistre le pseudo de ton compte : le relais Griffon Arcade transmettra ici les commentaires du direct. Les lettres présentes dans un commentaire seront révélées et le mot entier pourra être proposé. La simulation reste facultative.
+                </p>
+                <p id="tiktok-relay-status" role="status" aria-live="polite" style="font-size:0.82rem; color:#334155; margin:0;">
+                    Déconnecté du relais TikTok.
+                </p>
+
+                <form onsubmit="saveTikTokConnection(event)" style="display:flex; flex-direction:column; gap:10px;">
+                    <label style="font-size:0.84rem; font-weight:800; color:#0f172a;">
+                        Pseudo TikTok (avec ou sans @)
+                        <input
+                            type="text"
+                            id="tiktok-handle-input"
+                            class="chat-input"
+                            style="width:100%; margin-top:6px;"
+                            placeholder="ex: @createur_live"
+                            required
+                        />
+                    </label>
+
+                    <label style="display:flex; align-items:center; gap:8px; font-size:0.84rem; font-weight:700; color:#1e293b;">
+                        <input type="checkbox" id="tiktok-auto-sim-input" checked />
+                        Activer la simulation automatique de commentaires de viewers
+                    </label>
+
+                    <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:4px;">
+                        <button type="submit" class="action-btn btn-primary">🔴 Connecter le compte</button>
+                        <button type="button" id="btn-disconnect-tiktok" class="action-btn btn-soft" onclick="disconnectTikTokAccount()">
+                            Déconnecter
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL CATALOGUE DES 500 MOTS ==================== -->
+    <div id="catalog-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="catalog-title">
+        <div class="modal-card">
+            <div class="modal-head">
+                <h2 id="catalog-title" style="font-size:1.1rem; font-weight:900;">📚 Catalogue des 500 dessins simples</h2>
+                <button type="button" class="action-btn btn-soft" onclick="closeCatalog()">✕ Fermer</button>
+            </div>
+            <div class="modal-search-bar">
+                <input
+                    type="text"
+                    id="catalog-search"
+                    class="chat-input"
+                    placeholder="Rechercher un mot (ex. Chat, Fusée, Pizza)..."
+                    oninput="renderCatalogList()"
+                />
+                <select id="catalog-cat-filter" class="select-input" onchange="renderCatalogList()">
+                    <option value="Toutes">Toutes catégories</option>
+                </select>
+            </div>
+            <div class="modal-grid" id="catalog-grid"></div>
+        </div>
+    </div>
+
+    <script>
+        /* =========================================================================
+           1. AIDE À LA CONSTRUCTION DE TRACÉS ORGANIQUES, COURBÉS ET ENFANTINS
+           Évite les rectangles rigides ou formes trop droites : privilégie les
+           courbes irrégulières, patates/ovales cabossés, arcs ouverts et traits
+           souples à main levée comme un vrai dessin d'enfant.
+           ========================================================================= */
+        const P = (pts, width = 3.8, close = false) => ({ type: 'path', pts, width, close });
+        const C = (cx, cy, r, width = 3.8) => ({ type: 'circle', cx, cy, r, width });
+        const E = (cx, cy, rx, ry, width = 3.8) => ({ type: 'ellipse', cx, cy, rx, ry, width });
+        const A = (cx, cy, r, start, end, width = 3.8) => ({ type: 'arc', cx, cy, r, start, end, width });
+        const PO = (cx, cy, rx, ry, width = 3.8) => ({ type: 'potato', cx, cy, rx, ry, width });
+
+        /* =========================================================================
+           2. BASE DE DONNÉES : 500 MOTS UNIQUES AVEC 500 INDICES UNIQUES
+           ========================================================================= */
+        const BASE_WORDS_DB = [
+            // --- 1. ANIMAUX (20) ---
+            { word: "Chat", category: "Animaux", clue: "Petit animal à moustaches qui fait miaou.", strokes: [
+                C(50, 56, 21),
+                P([[34, 40], [29, 23], [43, 35]]),
+                P([[66, 40], [71, 23], [57, 35]]),
+                C(42, 53, 2.2), C(58, 53, 2.2),
+                P([[47, 61], [50, 65], [53, 61]]),
+                P([[22, 56], [34, 58]], 2.8),
+                P([[78, 56], [66, 58]], 2.8)
+            ]},
+            { word: "Chien", category: "Animaux", clue: "Animal domestique qui aboie et remue la queue.", strokes: [
+                E(50, 53, 20, 21),
+                P([[30, 42], [22, 60]], 4.2),
+                P([[70, 42], [78, 60]], 4.2),
+                C(43, 47, 2.2), C(57, 47, 2.2),
+                C(50, 57, 3.5),
+                A(50, 62, 6, 0.2, Math.PI - 0.2, 3)
+            ]},
+            { word: "Poisson", category: "Animaux", clue: "Il vit dans l'eau et nage avec des nageoires.", strokes: [
+                E(45, 50, 24, 15),
+                P([[69, 50], [87, 36], [87, 64], [69, 50]], 3.6, true),
+                C(31, 47, 2.2),
+                A(38, 50, 8.5, -0.6, 0.6, 3)
+            ]},
+            { word: "Éléphant", category: "Animaux", clue: "Très grand animal avec une longue trompe.", strokes: [
+                E(54, 54, 22, 16),
+                C(31, 47, 13.5),
+                E(38, 46, 6.5, 10.5, 3.2),
+                P([[18, 49], [12, 66], [18, 72]], 4.2),
+                P([[39, 70], [39, 85]], 4.2),
+                P([[64, 70], [64, 85]], 4.2),
+                C(26, 43, 2)
+            ]},
+            { word: "Papillon", category: "Animaux", clue: "Insecte aux grandes ailes qui vole dans le jardin.", strokes: [
+                C(35, 40, 13.5), C(65, 40, 13.5),
+                C(37, 60, 9.5), C(63, 60, 9.5),
+                P([[50, 30], [50, 72]], 4.5),
+                P([[50, 30], [41, 18]], 3),
+                P([[50, 30], [59, 18]], 3)
+            ]},
+            { word: "Tortue", category: "Animaux", clue: "Elle a une carapace sur le dos et avance lentement.", strokes: [
+                A(52, 58, 22, Math.PI, 0),
+                P([[30, 58], [74, 58]]),
+                C(21, 55, 7),
+                P([[36, 58], [36, 72]]),
+                P([[66, 58], [66, 72]]),
+                C(19, 53, 2)
+            ]},
+            { word: "Oiseau", category: "Animaux", clue: "Animal à plumes et à bec qui sait voler.", strokes: [
+                E(50, 54, 18, 12.5),
+                C(34, 43, 9.5),
+                P([[24, 42], [14, 45], [24, 48]], 3.2, true),
+                P([[68, 52], [86, 44], [84, 58], [68, 57]], 3.2, true),
+                C(31, 41, 2),
+                P([[46, 66], [46, 80]], 3), P([[54, 66], [54, 80]], 3)
+            ]},
+            { word: "Lapin", category: "Animaux", clue: "Il a deux très longues oreilles dressées.", strokes: [
+                E(42, 26, 4.5, 16),
+                E(58, 26, 4.5, 16),
+                C(50, 56, 18.5),
+                C(43, 52, 2.2), C(57, 52, 2.2),
+                C(50, 60, 2.8),
+                A(50, 64, 5, 0.2, Math.PI - 0.2, 2.8)
+            ]},
+            { word: "Serpent", category: "Animaux", clue: "Il rampe sans pattes en faisant des vagues.", strokes: [
+                P([[18, 70], [34, 54], [52, 70], [70, 50], [82, 34]], 5.5),
+                C(83, 32, 5.5),
+                P([[88, 31], [95, 29]], 2.8),
+                C(84, 30, 1.6)
+            ]},
+            { word: "Araignée", category: "Animaux", clue: "Elle a huit pattes et tisse une toile.", strokes: [
+                P([[50, 12], [50, 40]], 2.6),
+                C(50, 52, 10.5),
+                P([[39, 49], [22, 38], [15, 48]]),
+                P([[39, 54], [20, 58], [14, 72]]),
+                P([[61, 49], [78, 38], [85, 48]]),
+                P([[61, 54], [80, 58], [86, 72]])
+            ]},
+            { word: "Escargot", category: "Animaux", clue: "Il porte une coquille en spirale sur le dos.", strokes: [
+                P([[18, 72], [84, 72], [78, 63], [22, 63], [18, 72]], 3.6, true),
+                C(52, 49, 15.5),
+                A(52, 49, 7.5, 0, Math.PI * 1.5, 3),
+                P([[23, 63], [18, 48]], 3),
+                P([[29, 63], [26, 48]], 3)
+            ]},
+            { word: "Baleine", category: "Animaux", clue: "Très gros animal marin avec une queue en éventail.", strokes: [
+                E(46, 52, 25, 14.5),
+                P([[71, 52], [88, 38], [85, 52], [89, 66], [71, 52]], 3.4, true),
+                P([[44, 37], [44, 20], [35, 14]], 3),
+                P([[44, 20], [53, 14]], 3),
+                C(28, 49, 2.2)
+            ]},
+            { word: "Hiboux", category: "Animaux", clue: "Oiseau de nuit aux grands yeux ronds.", strokes: [
+                E(50, 54, 19.5, 23.5),
+                P([[33, 34], [29, 23], [42, 31]]),
+                P([[67, 34], [71, 23], [58, 31]]),
+                C(41, 44, 6.5, 3), C(59, 44, 6.5, 3),
+                C(41, 44, 2.2), C(59, 44, 2.2),
+                P([[47, 51], [50, 57], [53, 51]], 3)
+            ]},
+            { word: "Pingouin", category: "Animaux", clue: "Oiseau qui vit dans le froid et ne vole pas.", strokes: [
+                E(50, 52, 18, 25),
+                E(50, 56, 10.5, 17, 2.6),
+                C(44, 37, 2.2), C(56, 37, 2.2),
+                P([[47, 42], [50, 47], [53, 42]], 3),
+                P([[36, 77], [45, 77]], 3.8),
+                P([[55, 77], [64, 77]], 3.8)
+            ]},
+            { word: "Crabe", category: "Animaux", clue: "Animal marin avec deux pinces.", strokes: [
+                E(50, 56, 20, 12.5),
+                P([[33, 47], [22, 32], [28, 24]]),
+                C(26, 23, 5),
+                P([[67, 47], [78, 32], [72, 24]]),
+                C(74, 23, 5),
+                P([[31, 63], [19, 73]]), P([[69, 63], [81, 73]])
+            ]},
+            { word: "Cochon", category: "Animaux", clue: "Animal au groin rond qui fait groin-groin.", strokes: [
+                C(50, 54, 21.5),
+                P([[33, 38], [26, 25], [41, 33]]),
+                P([[67, 38], [74, 25], [59, 33]]),
+                E(50, 60, 8.5, 5.5, 3),
+                C(47, 60, 1.6), C(53, 60, 1.6),
+                C(41, 48, 2.2), C(59, 48, 2.2)
+            ]},
+            { word: "Girafe", category: "Animaux", clue: "Animal avec un très long cou.", strokes: [
+                P([[44, 84], [46, 30], [55, 30], [57, 84]]),
+                E(46, 26, 10.5, 6.5),
+                P([[52, 19], [52, 11]], 3.4),
+                P([[57, 20], [59, 12]], 3.4),
+                C(41, 24, 2),
+                C(50, 48, 2.8, 2.6),
+                C(51, 66, 3.2, 2.6)
+            ]},
+            { word: "Requin", category: "Animaux", clue: "Poisson des mers avec un aileron pointu sur le dos.", strokes: [
+                P([[16, 54], [40, 40], [74, 49], [88, 36], [85, 54], [89, 70], [74, 59], [36, 65], [16, 54]], 3.6, true),
+                P([[47, 41], [54, 20], [61, 44]], 3.4, true),
+                C(29, 50, 2.2),
+                P([[22, 58], [33, 58]], 3)
+            ]},
+            { word: "Abeille", category: "Animaux", clue: "Petit insecte qui butine et fait du miel.", strokes: [
+                C(44, 35, 8.5, 3), C(57, 35, 8.5, 3),
+                E(50, 54, 19.5, 12.5),
+                P([[45, 42], [45, 66]], 3.8),
+                P([[55, 42], [55, 66]], 3.8),
+                P([[70, 54], [80, 54]], 3.4),
+                C(35, 51, 2.2)
+            ]},
+            { word: "Pieuvre", category: "Animaux", clue: "Animal marin avec plusieurs bras souples.", strokes: [
+                A(50, 42, 18, Math.PI, 0),
+                P([[32, 42], [24, 66], [17, 74]]),
+                P([[42, 43], [36, 72], [30, 84]]),
+                P([[58, 43], [64, 72], [70, 84]]),
+                P([[68, 42], [76, 66], [83, 74]]),
+                C(44, 37, 2.2), C(56, 37, 2.2)
+            ]},
+
+            // --- 2. NOURRITURE (18) ---
+            { word: "Pomme", category: "Nourriture", clue: "Fruit rond un peu cabossé avec une tige et une petite feuille.", strokes: [
+                PO(50, 56, 20, 19),
+                P([[50, 37], [52, 21]], 3.8),
+                P([[52, 26], [64, 21], [57, 30]], 3.2)
+            ]},
+            { word: "Banane", category: "Nourriture", clue: "Fruit allongé et tout courbé.", strokes: [
+                P([[26, 30], [31, 52], [44, 67], [67, 74], [80, 62], [65, 63], [48, 55], [35, 30], [26, 30]], 3.8, true),
+                P([[23, 27], [27, 32]], 4.2)
+            ]},
+            { word: "Pizza", category: "Nourriture", clue: "Part triangulaire courbée avec un bord et des ronds.", strokes: [
+                P([[50, 18], [23, 75], [50, 77], [77, 75], [50, 18]], 3.8, true),
+                A(50, 56, 28, 1.15, 2.0, 5.5),
+                C(48, 46, 3.6, 2.8),
+                C(40, 63, 3.6, 2.8),
+                C(60, 63, 3.6, 2.8)
+            ]},
+            { word: "Glace", category: "Nourriture", clue: "Boule ronde posée sur un petit cornet pointu.", strokes: [
+                P([[36, 49], [50, 86], [64, 49]], 3.8),
+                PO(50, 38, 15, 14),
+                C(50, 21, 3, 2.8)
+            ]},
+            { word: "Gâteau", category: "Nourriture", clue: "Dessert arrondi avec une bougie allumée au-dessus.", strokes: [
+                PO(50, 66, 25, 12),
+                P([[25, 55], [25, 76]], 3.8),
+                P([[75, 55], [75, 76]], 3.8),
+                A(50, 76, 25, 0, Math.PI, 3.8),
+                P([[50, 34], [50, 54]], 4),
+                PO(50, 27, 4, 5, 3)
+            ]},
+            { word: "Carotte", category: "Nourriture", clue: "Légume allongé un peu tordu avec des feuilles.", strokes: [
+                P([[40, 35], [46, 60], [50, 84], [55, 58], [60, 35]], 3.8),
+                P([[46, 35], [40, 18]], 3.2),
+                P([[50, 35], [50, 16]], 3.2),
+                P([[54, 35], [60, 18]], 3.2)
+            ]},
+            { word: "Hamburger", category: "Nourriture", clue: "Deux pains tout ronds avec une garniture au milieu.", strokes: [
+                A(50, 45, 21, Math.PI, 0),
+                P([[29, 45], [50, 46], [71, 45]], 3.2),
+                P([[25, 54], [50, 56], [75, 54]], 5.5),
+                PO(50, 67, 21, 6.5)
+            ]},
+            { word: "Croissant", category: "Nourriture", clue: "Petite lune dorée courbée du matin.", strokes: [
+                P([[24, 64], [32, 40], [50, 33], [68, 40], [76, 64], [62, 55], [50, 52], [38, 55], [24, 64]], 3.8, true),
+                P([[40, 37], [39, 53]], 2.8),
+                P([[60, 37], [61, 53]], 2.8)
+            ]},
+            { word: "Fraise", category: "Nourriture", clue: "Petit fruit rond et pointu avec des petits points.", strokes: [
+                PO(50, 56, 16, 19),
+                P([[35, 37], [50, 26], [65, 37]], 3.2),
+                C(45, 49, 1.6), C(55, 49, 1.6), C(50, 62, 1.6)
+            ]},
+            { word: "Fromage", category: "Nourriture", clue: "Part triangulaire avec plusieurs trous ronds.", strokes: [
+                P([[24, 52], [58, 30], [76, 52], [75, 74], [25, 74], [24, 52]], 3.8, true),
+                P([[24, 52], [50, 53], [76, 52]], 3.2),
+                C(38, 64, 3.6, 2.8),
+                C(60, 64, 3.6, 2.8)
+            ]},
+            { word: "Sucette", category: "Nourriture", clue: "Grand bonbon rond au bout d'un bâton.", strokes: [
+                P([[50, 55], [50, 86]], 4),
+                PO(50, 38, 17, 16),
+                C(50, 38, 6.5, 2.8)
+            ]},
+            { word: "Pastèque", category: "Nourriture", clue: "Grand demi-rond d'été avec des pépins.", strokes: [
+                A(50, 40, 28, 0, Math.PI, 4.5),
+                P([[22, 40], [50, 41], [78, 40]], 3.6),
+                C(41, 49, 1.6), C(50, 55, 1.6), C(59, 49, 1.6)
+            ]},
+            { word: "Champignon", category: "Nourriture", clue: "Un pied rond et un grand chapeau.", strokes: [
+                P([[43, 52], [42, 79], [58, 79], [57, 52]]),
+                A(50, 52, 23, Math.PI, 0),
+                P([[27, 52], [50, 53], [73, 52]]),
+                C(40, 41, 2.8, 2.8),
+                C(58, 41, 2.8, 2.8)
+            ]},
+            { word: "Ananas", category: "Nourriture", clue: "Fruit ovale avec des feuilles qui piquent en haut.", strokes: [
+                P([[43, 35], [36, 18], [50, 14], [64, 18], [57, 35]], 3.2),
+                PO(50, 58, 16, 21),
+                P([[38, 48], [62, 68]], 2.6),
+                P([[62, 48], [38, 68]], 2.6)
+            ]},
+            { word: "Donut", category: "Nourriture", clue: "Gâteau tout rond avec un trou au milieu.", strokes: [
+                PO(50, 50, 23, 22),
+                C(50, 50, 7.5)
+            ]},
+            { word: "Oeuf au plat", category: "Nourriture", clue: "Un rond jaune au milieu d'un rond blanc un peu cabossé.", strokes: [
+                PO(50, 52, 24, 22),
+                C(50, 52, 9.5, 3.2)
+            ]},
+            { word: "Cerises", category: "Nourriture", clue: "Deux petits ronds attachés par des tiges.", strokes: [
+                P([[35, 56], [52, 24], [67, 56]], 3.2),
+                PO(34, 64, 10, 9.5),
+                PO(68, 64, 10, 9.5)
+            ]},
+            { word: "Baguette", category: "Nourriture", clue: "Pain long avec des petits traits dessus.", strokes: [
+                PO(51, 52, 36, 9),
+                P([[38, 50], [43, 56]], 2.8),
+                P([[51, 48], [56, 54]], 2.8),
+                P([[64, 46], [69, 52]], 2.8)
+            ]},
+            { word: "Banane", category: "Nourriture", clue: "Fruit allongé et courbé.", strokes: [
+                P([[26, 30], [34, 63], [67, 74], [80, 62], [55, 62], [35, 30], [26, 30]], 3.6, true),
+                P([[23, 27], [27, 32]], 4.2)
+            ]},
+            { word: "Pizza", category: "Nourriture", clue: "Part triangulaire avec une croûte et des rondelles.", strokes: [
+                P([[50, 18], [22, 76], [78, 76], [50, 18]], 3.6, true),
+                P([[20, 76], [80, 76]], 6),
+                C(48, 46, 3.5, 2.6),
+                C(40, 63, 3.5, 2.6),
+                C(60, 63, 3.5, 2.6)
+            ]},
+            { word: "Glace", category: "Nourriture", clue: "Boule fraîche posée sur un cornet pointu.", strokes: [
+                P([[35, 48], [50, 86], [65, 48], [35, 48]], 3.6, true),
+                C(50, 38, 14.5),
+                C(50, 21, 3, 2.6)
+            ]},
+            { word: "Gâteau", category: "Nourriture", clue: "Dessert avec une bougie allumée dessus.", strokes: [
+                P([[24, 54], [76, 54], [76, 78], [24, 78], [24, 54]], 3.6, true),
+                P([[50, 34], [50, 54]], 4),
+                C(50, 27, 3.8, 3)
+            ]},
+            { word: "Carotte", category: "Nourriture", clue: "Légume pointu avec des feuilles en haut.", strokes: [
+                P([[39, 35], [61, 35], [50, 84], [39, 35]], 3.6, true),
+                P([[46, 35], [40, 18]], 3.2),
+                P([[50, 35], [50, 16]], 3.2),
+                P([[54, 35], [60, 18]], 3.2)
+            ]},
+            { word: "Hamburger", category: "Nourriture", clue: "Sandwich entre deux pains ronds.", strokes: [
+                A(50, 45, 21, Math.PI, 0),
+                P([[29, 45], [71, 45]], 3.2),
+                P([[25, 54], [75, 54]], 5.5),
+                P([[29, 63], [71, 63], [71, 72], [29, 72], [29, 63]], 3.6, true)
+            ]},
+            { word: "Croissant", category: "Nourriture", clue: "Viennoiserie courbée du petit-déjeuner.", strokes: [
+                P([[24, 64], [32, 40], [50, 33], [68, 40], [76, 64], [62, 55], [50, 52], [38, 55], [24, 64]], 3.6, true),
+                P([[40, 37], [39, 53]], 2.8),
+                P([[60, 37], [61, 53]], 2.8)
+            ]},
+            { word: "Fraise", category: "Nourriture", clue: "Petit fruit rouge d'été avec des graines.", strokes: [
+                P([[33, 37], [67, 37], [50, 80], [33, 37]], 3.6, true),
+                P([[35, 36], [50, 26], [65, 36]], 3.2),
+                C(45, 49, 1.6), C(55, 49, 1.6), C(50, 62, 1.6)
+            ]},
+            { word: "Fromage", category: "Nourriture", clue: "Part triangulaire avec plusieurs trous ronds.", strokes: [
+                P([[24, 52], [58, 30], [76, 52], [76, 75], [24, 75], [24, 52]], 3.6, true),
+                P([[24, 52], [76, 52]], 3.2),
+                C(38, 64, 3.6, 2.6),
+                C(60, 64, 3.6, 2.6)
+            ]},
+            { word: "Sucette", category: "Nourriture", clue: "Bonbon rond au bout d'un bâton.", strokes: [
+                P([[50, 55], [50, 86]], 4),
+                C(50, 38, 16.5),
+                C(50, 38, 6.5, 2.8)
+            ]},
+            { word: "Pastèque", category: "Nourriture", clue: "Demi-rond de fruit d'été avec des pépins.", strokes: [
+                A(50, 40, 28, 0, Math.PI, 4.5),
+                P([[22, 40], [78, 40]], 3.6),
+                C(41, 49, 1.6), C(50, 55, 1.6), C(59, 49, 1.6)
+            ]},
+            { word: "Champignon", category: "Nourriture", clue: "Il a un pied et un chapeau arrondi.", strokes: [
+                P([[43, 52], [42, 79], [58, 79], [57, 52]]),
+                A(50, 52, 23, Math.PI, 0),
+                P([[27, 52], [73, 52]]),
+                C(40, 41, 2.8, 2.6),
+                C(58, 41, 2.8, 2.6)
+            ]},
+            { word: "Ananas", category: "Nourriture", clue: "Fruit avec des feuilles piquantes en haut.", strokes: [
+                P([[43, 35], [36, 18], [50, 14], [64, 18], [57, 35]], 3.2),
+                E(50, 58, 15.5, 21),
+                P([[38, 48], [62, 68]], 2.6),
+                P([[62, 48], [38, 68]], 2.6)
+            ]},
+            { word: "Donut", category: "Nourriture", clue: "Gâteau rond avec un trou au milieu.", strokes: [
+                C(50, 50, 23),
+                C(50, 50, 7.5)
+            ]},
+            { word: "Oeuf au plat", category: "Nourriture", clue: "Un rond jaune au centre d'un rond blanc.", strokes: [
+                C(50, 52, 23),
+                C(50, 52, 9.5, 3.2)
+            ]},
+            { word: "Cerises", category: "Nourriture", clue: "Deux petits fruits ronds reliés par deux tiges.", strokes: [
+                P([[35, 56], [52, 24], [67, 56]], 3.2),
+                C(34, 64, 9.5),
+                C(68, 64, 9.5)
+            ]},
+            { word: "Baguette", category: "Nourriture", clue: "Pain long avec des petites entailles.", strokes: [
+                P([[22, 74], [74, 24], [81, 31], [29, 81], [22, 74]], 3.6, true),
+                P([[38, 59], [45, 64]], 2.8),
+                P([[50, 47], [57, 52]], 2.8),
+                P([[62, 35], [69, 40]], 2.8)
+            ]},
+
+            // --- 3. OBJETS (18) ---
+            { word: "Lunettes", category: "Objets", clue: "Deux ronds pour regarder.", strokes: [
+                PO(32, 54, 14, 13), PO(68, 54, 14, 13),
+                P([[46, 53], [54, 53]]),
+                P([[18, 52], [11, 45]], 3.2),
+                P([[82, 52], [89, 45]], 3.2)
+            ]},
+            { word: "Parapluie", category: "Objets", clue: "Un grand arc avec un manche courbé.", strokes: [
+                A(50, 48, 27, Math.PI, 0),
+                P([[23, 48], [50, 49], [77, 48]]),
+                P([[50, 21], [50, 77]]),
+                A(44, 77, 6, 0, Math.PI)
+            ]},
+            { word: "Clé", category: "Objets", clue: "Un rond et une tige avec des petits pics.", strokes: [
+                PO(32, 50, 12, 11.5),
+                P([[44, 50], [83, 50]], 4),
+                P([[72, 50], [72, 62]]),
+                P([[82, 50], [82, 63]])
+            ]},
+            { word: "Téléphone", category: "Objets", clue: "Objet aux coins arrondis avec un écran.", strokes: [
+                PO(50, 50, 15, 31),
+                PO(50, 47, 11, 22, 2.8),
+                C(50, 76, 2.4)
+            ]},
+            { word: "Horloge", category: "Objets", clue: "Rond avec des aiguilles pour voir l'heure.", strokes: [
+                PO(50, 50, 27, 26),
+                P([[50, 50], [50, 32]]),
+                P([[50, 50], [64, 50]]),
+                C(50, 50, 2.6)
+            ]},
+            { word: "Ampoule", category: "Objets", clue: "Rond lumineux qui éclaire.", strokes: [
+                PO(50, 40, 16, 15),
+                P([[43, 55], [57, 55], [55, 72], [45, 72], [43, 55]], 3.2, true),
+                P([[46, 45], [50, 35], [54, 45]], 2.8)
+            ]},
+            { word: "Ciseaux", category: "Objets", clue: "Deux ronds et deux traits qui se croisent.", strokes: [
+                C(35, 72, 8, 3.2), C(65, 72, 8, 3.2),
+                P([[40, 64], [64, 24]]),
+                P([[60, 64], [36, 24]])
+            ]},
+            { word: "Guitare", category: "Objets", clue: "Deux ronds collés avec un manche et un trou.", strokes: [
+                PO(43, 64, 15, 14),
+                PO(52, 50, 10, 9.5),
+                C(47, 58, 3.8, 2.8),
+                P([[58, 42], [78, 22]], 4.8)
+            ]},
+            { word: "Livre", category: "Objets", clue: "Deux pages ouvertes avec des petits traits.", strokes: [
+                P([[22, 32], [50, 37], [50, 74], [22, 69], [22, 32]], 3.8, true),
+                P([[78, 32], [50, 37], [50, 74], [78, 69], [78, 32]], 3.8, true),
+                P([[29, 44], [43, 47]], 2.6),
+                P([[57, 47], [71, 44]], 2.6)
+            ]},
+            { word: "Crayon", category: "Objets", clue: "Bâton allongé avec une pointe.", strokes: [
+                PO(52, 55, 29, 6),
+                P([[28, 72], [19, 85], [35, 79]], 3.2, true)
+            ]},
+            { word: "Tasse", category: "Objets", clue: "Petit pot arrondi avec une anse.", strokes: [
+                PO(47, 60, 17, 15),
+                A(64, 59, 8.5, -Math.PI/2, Math.PI/2),
+                P([[42, 34], [44, 24]], 2.8),
+                P([[53, 34], [55, 24]], 2.8)
+            ]},
+            { word: "Chaise", category: "Objets", clue: "Dossier et pieds pour s'asseoir.", strokes: [
+                P([[35, 24], [35, 56], [65, 56]], 4),
+                P([[35, 36], [63, 36]]),
+                P([[35, 56], [35, 83]], 4),
+                P([[63, 56], [63, 83]], 4)
+            ]},
+            { word: "Marteau", category: "Objets", clue: "Un manche et une tête pour bricoler.", strokes: [
+                P([[47, 37], [47, 83], [53, 83], [53, 37]]),
+                PO(51, 31, 22, 6.5)
+            ]},
+            { word: "Appareil photo", category: "Objets", clue: "Forme arrondie avec un grand rond au milieu.", strokes: [
+                PO(50, 55, 28, 17),
+                P([[41, 31], [59, 31], [59, 38], [41, 38]], 3.2),
+                C(50, 55, 10.5)
+            ]},
+            { word: "Cadeau", category: "Objets", clue: "Paquet avec un ruban et deux boucles.", strokes: [
+                PO(50, 61, 22, 17),
+                P([[50, 44], [50, 78]]),
+                P([[28, 61], [72, 61]]),
+                C(43, 37, 5.5, 3.2),
+                C(57, 37, 5.5, 3.2)
+            ]},
+            { word: "Chapeau", category: "Objets", clue: "Un bord ovale et un haut arrondi.", strokes: [
+                A(50, 56, 15, Math.PI, 0),
+                PO(50, 59, 31, 7)
+            ]},
+            { word: "Brosse à dents", category: "Objets", clue: "Un long trait avec une tête en haut.", strokes: [
+                P([[20, 62], [80, 47]], 4.8),
+                PO(74, 41, 9, 6, 3.2)
+            ]},
+            { word: "Sac à dos", category: "Objets", clue: "Forme arrondie avec une petite poche centrale et une poignée courbée.", strokes: [
+                PO(50, 57, 22, 21),
+                A(50, 36, 9, Math.PI, 0),
+                PO(50, 65, 13, 8, 3.2)
+            ]},
+            { word: "Parapluie", category: "Objets", clue: "Il protège quand il pleut.", strokes: [
+                A(50, 48, 27, Math.PI, 0),
+                P([[23, 48], [77, 48]]),
+                P([[50, 21], [50, 77]]),
+                A(44, 77, 6, 0, Math.PI)
+            ]},
+            { word: "Clé", category: "Objets", clue: "Elle ouvre ou ferme une porte.", strokes: [
+                C(32, 50, 11.5),
+                P([[43.5, 50], [83, 50]], 4),
+                P([[72, 50], [72, 62]]),
+                P([[82, 50], [82, 63]])
+            ]},
+            { word: "Téléphone", category: "Objets", clue: "Rectangle avec un écran pour appeler.", strokes: [
+                P([[35, 18], [65, 18], [65, 82], [35, 82], [35, 18]], 3.6, true),
+                P([[39, 25], [61, 25], [61, 70], [39, 70], [39, 25]], 2.8, true),
+                C(50, 76, 2.4)
+            ]},
+            { word: "Horloge", category: "Objets", clue: "Cadran rond avec des aiguilles pour l'heure.", strokes: [
+                C(50, 50, 27),
+                P([[50, 50], [50, 32]]),
+                P([[50, 50], [64, 50]]),
+                C(50, 50, 2.6)
+            ]},
+            { word: "Ampoule", category: "Objets", clue: "Elle s'allume pour éclairer.", strokes: [
+                C(50, 40, 15.5),
+                P([[43, 55], [57, 55], [55, 72], [45, 72], [43, 55]], 3.2, true),
+                P([[46, 45], [50, 35], [54, 45]], 2.8)
+            ]},
+            { word: "Ciseaux", category: "Objets", clue: "Deux lames croisées pour couper.", strokes: [
+                C(35, 72, 8, 3.2), C(65, 72, 8, 3.2),
+                P([[40, 64], [64, 24]]),
+                P([[60, 64], [36, 24]])
+            ]},
+            { word: "Guitare", category: "Objets", clue: "Instrument de musique à cordes et long manche.", strokes: [
+                C(43, 64, 14.5),
+                C(52, 50, 9.5),
+                C(47, 58, 3.8, 2.6),
+                P([[58, 42], [78, 22]], 4.8)
+            ]},
+            { word: "Livre", category: "Objets", clue: "Des pages ouvertes pour lire une histoire.", strokes: [
+                P([[22, 32], [50, 37], [50, 74], [22, 69], [22, 32]], 3.6, true),
+                P([[78, 32], [50, 37], [50, 74], [78, 69], [78, 32]], 3.6, true),
+                P([[29, 44], [43, 47]], 2.6),
+                P([[57, 47], [71, 44]], 2.6)
+            ]},
+            { word: "Crayon", category: "Objets", clue: "Outil pointu pour écrire ou dessiner.", strokes: [
+                P([[28, 72], [68, 32], [75, 39], [35, 79], [28, 72]], 3.6, true),
+                P([[28, 72], [20, 84], [35, 79]], 3.2, true),
+                P([[68, 32], [74, 26], [81, 33], [75, 39]], 3.2, true)
+            ]},
+            { word: "Tasse", category: "Objets", clue: "Récipient avec une anse pour boire chaud.", strokes: [
+                P([[30, 44], [65, 44], [61, 75], [34, 75], [30, 44]], 3.6, true),
+                A(64, 59, 8.5, -Math.PI/2, Math.PI/2),
+                P([[42, 34], [44, 24]], 2.8),
+                P([[53, 34], [55, 24]], 2.8)
+            ]},
+            { word: "Chaise", category: "Objets", clue: "Meuble avec dossier et pieds pour s'asseoir.", strokes: [
+                P([[35, 24], [35, 56], [65, 56]], 4),
+                P([[35, 36], [63, 36]]),
+                P([[35, 56], [35, 83]], 4),
+                P([[63, 56], [63, 83]], 4)
+            ]},
+            { word: "Marteau", category: "Objets", clue: "Outil pour taper sur un clou.", strokes: [
+                P([[47, 37], [47, 83], [53, 83], [53, 37]]),
+                P([[28, 25], [70, 25], [75, 37], [28, 37], [28, 25]], 3.6, true)
+            ]},
+            { word: "Appareil photo", category: "Objets", clue: "Il a un objectif rond pour prendre des photos.", strokes: [
+                P([[22, 38], [78, 38], [78, 73], [22, 73], [22, 38]], 3.6, true),
+                P([[41, 30], [59, 30], [59, 38], [41, 38]], 3.2),
+                C(50, 55, 10.5)
+            ]},
+            { word: "Cadeau", category: "Objets", clue: "Boîte emballée avec un ruban.", strokes: [
+                P([[28, 44], [72, 44], [72, 78], [28, 78], [28, 44]], 3.6, true),
+                P([[50, 44], [50, 78]]),
+                P([[28, 61], [72, 61]]),
+                C(43, 37, 5.5, 3.2),
+                C(57, 37, 5.5, 3.2)
+            ]},
+            { word: "Chapeau", category: "Objets", clue: "Il se pose sur la tête.", strokes: [
+                P([[34, 57], [37, 30], [63, 30], [66, 57]]),
+                E(50, 59, 31, 6.5),
+                P([[35, 49], [65, 49]], 3.2)
+            ]},
+            { word: "Brosse à dents", category: "Objets", clue: "On s'en sert matin et soir.", strokes: [
+                P([[20, 62], [80, 47]], 4.8),
+                P([[66, 37], [81, 33], [83, 45], [68, 49], [66, 37]], 3.2, true)
+            ]},
+            { word: "Sac à dos", category: "Objets", clue: "Forme arrondie avec une poignée et une poche au centre.", strokes: [
+                P([[31, 36], [69, 36], [73, 79], [27, 79], [31, 36]], 3.6, true),
+                A(50, 36, 9, Math.PI, 0),
+                P([[37, 57], [63, 57], [63, 73], [37, 73], [37, 57]], 3.2, true)
+            ]},
+
+            // --- 4. NATURE & MÉTÉO (15) ---
+            { word: "Soleil", category: "Nature & Météo", clue: "Un rond avec des rayons tout autour.", strokes: [
+                PO(50, 50, 17, 16),
+                P([[50, 16], [50, 26]]), P([[50, 74], [50, 84]]),
+                P([[16, 50], [26, 50]]), P([[74, 50], [84, 50]]),
+                P([[25, 25], [32, 32]]), P([[68, 68], [75, 75]]),
+                P([[75, 25], [68, 32]]), P([[25, 75], [32, 68]])
+            ]},
+            { word: "Arbre", category: "Nature & Météo", clue: "Un tronc et un grand nuage de feuilles.", strokes: [
+                P([[45, 54], [44, 83], [56, 83], [55, 54]]),
+                PO(50, 37, 20, 19)
+            ]},
+            { word: "Nuage", category: "Nature & Météo", clue: "Plusieurs petits ronds collés dans le ciel.", strokes: [
+                C(35, 56, 12.5), C(50, 47, 16.5), C(65, 56, 12.5),
+                P([[34, 68.5], [50, 69.5], [66, 68.5]])
+            ]},
+            { word: "Fleur", category: "Nature & Météo", clue: "Une tige avec des pétales ronds.", strokes: [
+                P([[50, 50], [50, 85]]),
+                C(50, 27, 7.5, 3.2), C(50, 53, 7.5, 3.2),
+                C(37, 40, 7.5, 3.2), C(63, 40, 7.5, 3.2),
+                C(50, 40, 6.5, 3.2)
+            ]},
+            { word: "Arc-en-ciel", category: "Nature & Météo", clue: "Trois grands arcs courbés les uns au-dessus des autres.", strokes: [
+                A(50, 72, 34, Math.PI, 0),
+                A(50, 72, 26, Math.PI, 0),
+                A(50, 72, 18, Math.PI, 0)
+            ]},
+            { word: "Éclair", category: "Nature & Météo", clue: "Un trait en zigzag qui brille.", strokes: [
+                P([[56, 16], [34, 52], [50, 52], [40, 84], [68, 45], [52, 45], [56, 16]], 3.8, true)
+            ]},
+            { word: "Lune", category: "Nature & Météo", clue: "Un croissant courbé la nuit.", strokes: [
+                A(55, 50, 26, Math.PI * 0.65, Math.PI * 1.35, 4),
+                A(65, 50, 22, Math.PI * 0.72, Math.PI * 1.28, 4)
+            ]},
+            { word: "Montagne", category: "Nature & Météo", clue: "Grands sommets qui montent dans le ciel.", strokes: [
+                P([[16, 76], [46, 26], [76, 76]], 3.8),
+                P([[46, 76], [68, 40], [88, 76]], 3.8)
+            ]},
+            { word: "Cactus", category: "Nature & Météo", clue: "Plante avec des bras courbés.", strokes: [
+                P([[45, 81], [45, 25], [55, 25], [55, 81]]),
+                P([[45, 52], [30, 52], [30, 38]]),
+                P([[55, 46], [70, 46], [70, 32]]),
+                P([[35, 81], [50, 82], [65, 81]], 4)
+            ]},
+            { word: "Sapin", category: "Nature & Météo", clue: "Trois triangles empilés sur un petit tronc.", strokes: [
+                P([[46, 74], [46, 85], [54, 85], [54, 74]]),
+                P([[26, 74], [50, 50], [74, 74], [26, 74]], 3.5, true),
+                P([[30, 55], [50, 32], [70, 55], [30, 55]], 3.5, true),
+                P([[35, 37], [50, 16], [65, 37], [35, 37]], 3.5, true)
+            ]},
+            { word: "Volcan", category: "Nature & Météo", clue: "Montagne avec des petits ronds de fumée.", strokes: [
+                P([[18, 78], [40, 40], [60, 40], [82, 78]], 3.8),
+                P([[40, 40], [45, 52], [50, 44], [55, 52], [60, 40]], 3.2),
+                C(46, 25, 4.5, 2.8),
+                C(56, 19, 5.5, 2.8)
+            ]},
+            { word: "Flocon de neige", category: "Nature & Météo", clue: "Trois traits croisés en étoile.", strokes: [
+                P([[50, 18], [50, 82]]),
+                P([[22, 34], [78, 66]]),
+                P([[78, 34], [22, 66]])
+            ]},
+            { word: "Pluie", category: "Nature & Météo", clue: "Un nuage avec des gouttes qui tombent.", strokes: [
+                C(36, 36, 10.5, 3.2), C(50, 30, 13.5, 3.2), C(64, 36, 10.5, 3.2),
+                P([[35, 53], [30, 68]], 3.2),
+                P([[49, 53], [44, 68]], 3.2),
+                P([[63, 53], [58, 68]], 3.2)
+            ]},
+            { word: "Bonhomme de neige", category: "Nature & Météo", clue: "Deux boules rondes empilées avec des bras.", strokes: [
+                PO(50, 66, 17, 16),
+                PO(50, 39, 12, 11.5),
+                C(46, 35, 2), C(54, 35, 2),
+                P([[50, 39], [63, 41], [50, 43]], 2.8),
+                P([[37, 56], [21, 47]], 3.2),
+                P([[63, 56], [79, 47]], 3.2)
+            ]},
+            { word: "Tornade", category: "Nature & Météo", clue: "Plusieurs ronds allongés qui tournent.", strokes: [
+                PO(50, 25, 25, 5.5),
+                PO(49, 39, 19, 4.5),
+                PO(51, 53, 13.5, 3.8),
+                PO(49, 67, 8, 3)
+            ]},
+
+            // --- 5. TRANSPORTS (13) ---
+            { word: "Voiture", category: "Transports", clue: "Elle roule sur la route avec deux roues visibles.", strokes: [
+                PO(50, 50, 32, 14),
+                C(32, 65, 8), C(70, 65, 8)
+            ]},
+            { word: "Avion", category: "Transports", clue: "Il vole dans le ciel avec des ailes.", strokes: [
+                PO(52, 52, 34, 6),
+                P([[45, 49], [35, 25], [48, 25], [57, 49]], 3.2),
+                P([[45, 57], [35, 77], [48, 77], [57, 57]], 3.2),
+                P([[20, 54], [14, 40], [23, 40], [27, 54]], 3.2)
+            ]},
+            { word: "Bateau", category: "Transports", clue: "Il flotte sur l'eau avec une grande voile.", strokes: [
+                PO(50, 68, 27, 8),
+                P([[50, 24], [50, 60]]),
+                P([[50, 26], [74, 54], [50, 54], [50, 26]], 3.2, true),
+                P([[48, 31], [28, 54], [48, 54]], 3.2)
+            ]},
+            { word: "Vélo", category: "Transports", clue: "Deux grandes roues et un guidon.", strokes: [
+                C(28, 64, 12.5), C(72, 64, 12.5),
+                P([[28, 64], [46, 45], [66, 45], [50, 64], [28, 64]]),
+                P([[66, 45], [72, 64]]),
+                P([[61, 37], [70, 37]])
+            ]},
+            { word: "Fusée", category: "Transports", clue: "Engin pointu qui monte vers les étoiles.", strokes: [
+                P([[50, 15], [37, 40], [37, 69], [63, 69], [63, 40], [50, 15]], 3.8, true),
+                P([[37, 56], [24, 72], [37, 69]], 3.2),
+                P([[63, 56], [76, 72], [63, 69]], 3.2),
+                C(50, 48, 5.5, 3.2),
+                P([[43, 69], [50, 86], [57, 69]], 3.2)
+            ]},
+            { word: "Train", category: "Transports", clue: "Il roule avec des ronds qui font les roues.", strokes: [
+                PO(40, 55, 18, 12),
+                PO(69, 49, 11, 18),
+                C(32, 71, 6, 3.2), C(50, 71, 6, 3.2), C(69, 71, 7.5, 3.2)
+            ]},
+            { word: "Hélicoptère", category: "Transports", clue: "Un ovale avec une grande barre en haut.", strokes: [
+                PO(46, 54, 20, 12.5),
+                P([[66, 54], [86, 50], [86, 42]]),
+                P([[46, 41.5], [46, 31]]),
+                P([[20, 31], [72, 31]], 4),
+                P([[33, 71], [59, 71]])
+            ]},
+            { word: "Sous-marin", category: "Transports", clue: "Un long ovale avec trois hublots ronds et une petite cabine au-dessus.", strokes: [
+                PO(50, 56, 29, 13.5),
+                P([[43, 42.5], [43, 31], [57, 31], [57, 42.5]], 3.2),
+                P([[50, 31], [50, 20], [57, 20]], 3.2),
+                C(37, 56, 3.2, 2.8), C(50, 56, 3.2, 2.8), C(63, 56, 3.2, 2.8)
+            ]},
+            { word: "Montgolfière", category: "Transports", clue: "Un gros rond au-dessus d'un petit panier.", strokes: [
+                PO(50, 39, 21, 20),
+                P([[37, 56], [42, 70]], 2.8),
+                P([[63, 56], [58, 70]], 2.8),
+                PO(50, 76, 8, 7, 3.4)
+            ]},
+            { word: "Tracteur", category: "Transports", clue: "Une grande roue à l'arrière et une petite devant.", strokes: [
+                PO(40, 56, 14, 9),
+                PO(64, 47, 10, 17),
+                C(32, 68, 7),
+                C(67, 64, 12.5)
+            ]},
+            { word: "Camion", category: "Transports", clue: "Un grand rectangle arrondi avec des roues.", strokes: [
+                PO(40, 50, 22, 14),
+                PO(71, 55, 10, 10),
+                C(29, 68, 7), C(71, 68, 7)
+            ]},
+            { word: "Trottinette", category: "Transports", clue: "Deux petites roues et un guidon.", strokes: [
+                C(27, 73, 6, 3.2), C(73, 73, 6, 3.2),
+                P([[27, 73], [67, 73]], 4),
+                P([[73, 73], [65, 30]]),
+                P([[58, 30], [73, 30]])
+            ]},
+            { word: "Bus", category: "Transports", clue: "Grand véhicule avec des petites fenêtres.", strokes: [
+                PO(50, 52, 32, 15),
+                C(30, 50, 4, 2.8), C(50, 50, 4, 2.8), C(70, 50, 4, 2.8),
+                C(31, 70, 7), C(69, 70, 7)
+            ]},
+
+            // --- 6. LIEUX & MONUMENTS (12) ---
+            { word: "Maison", category: "Lieux & Monuments", clue: "Un toit triangle, des murs, une porte et une fenêtre.", strokes: [
+                P([[28, 49], [72, 49], [72, 80], [28, 80], [28, 49]], 3.8, true),
+                P([[22, 49], [50, 24], [78, 49], [22, 49]], 3.8, true),
+                P([[45, 62], [55, 62], [55, 80], [45, 80]], 3.2),
+                C(37.5, 59.5, 4, 2.8)
+            ]},
+            { word: "Tour Eiffel", category: "Lieux & Monuments", clue: "Silhouette haute qui s'affine vers le sommet, avec deux plateformes et une arche à la base.", strokes: [
+                P([[50, 14], [46, 38], [36, 64], [25, 85]]),
+                P([[50, 14], [54, 38], [64, 64], [75, 85]]),
+                P([[42, 43], [58, 43]]),
+                P([[33, 64], [67, 64]], 4),
+                A(50, 85, 13, Math.PI, 0, 3.2)
+            ]},
+            { word: "Château", category: "Lieux & Monuments", clue: "Grand bâtiment avec des tours pointues.", strokes: [
+                P([[24, 46], [24, 80], [76, 80], [76, 46], [67, 46], [67, 55], [56, 55], [56, 46], [44, 46], [44, 55], [33, 55], [33, 46]]),
+                P([[22, 46], [28, 28], [35, 46], [22, 46]], 3.2, true),
+                P([[65, 46], [72, 28], [78, 46], [65, 46]], 3.2, true),
+                A(50, 80, 5.5, Math.PI, 0, 3.2)
+            ]},
+            { word: "Pyramide", category: "Lieux & Monuments", clue: "Grand triangle pointu.", strokes: [
+                P([[20, 75], [50, 26], [80, 75], [20, 75]], 3.8, true),
+                P([[50, 26], [62, 75]], 3.2)
+            ]},
+            { word: "Igloo", category: "Lieux & Monuments", clue: "Demi-cercle de neige avec une petite porte.", strokes: [
+                A(50, 72, 29, Math.PI, 0),
+                P([[21, 72], [50, 73], [79, 72]]),
+                A(63, 72, 10.5, Math.PI, 0, 3.2),
+                P([[28, 56], [50, 57], [72, 56]], 2.8)
+            ]},
+            { word: "Phare", category: "Lieux & Monuments", clue: "Tour qui fait de la lumière près de la mer.", strokes: [
+                P([[41, 83], [45, 36], [55, 36], [59, 83]]),
+                P([[43, 36], [50, 22], [57, 36], [43, 36]], 3.2, true),
+                P([[58, 29], [85, 21]], 2.8),
+                P([[58, 31], [85, 37]], 2.8)
+            ]},
+            { word: "Tente", category: "Lieux & Monuments", clue: "Triangle pour camper.", strokes: [
+                P([[20, 77], [50, 30], [80, 77], [20, 77]], 3.8, true),
+                P([[50, 30], [50, 77]], 3.2)
+            ]},
+            { word: "Pont", category: "Lieux & Monuments", clue: "Il passe au-dessus de l'eau avec un arc.", strokes: [
+                P([[16, 53], [50, 54], [84, 53]], 4),
+                P([[33, 28], [33, 77]]),
+                P([[67, 28], [67, 77]]),
+                A(50, 28, 17, 0, Math.PI, 3.2)
+            ]},
+            { word: "Moulin", category: "Lieux & Monuments", clue: "Il a une grande croix qui tourne.", strokes: [
+                P([[38, 83], [43, 38], [57, 38], [62, 83]]),
+                P([[41, 38], [50, 24], [59, 38], [41, 38]], 3.2, true),
+                P([[27, 22], [73, 59]]),
+                P([[73, 22], [27, 59]])
+            ]},
+            { word: "Île", category: "Lieux & Monuments", clue: "Un petit dôme avec un arbre.", strokes: [
+                A(50, 75, 25, Math.PI, 0),
+                P([[16, 75], [50, 76], [84, 75]]),
+                P([[49, 51], [52, 28]]),
+                A(43, 30, 10.5, Math.PI, 0, 3.2),
+                A(61, 30, 10.5, Math.PI, 0, 3.2)
+            ]},
+            { word: "École", category: "Lieux & Monuments", clue: "Bâtiment avec un rond au milieu du toit.", strokes: [
+                P([[24, 48], [76, 48], [76, 80], [24, 80], [24, 48]], 3.8, true),
+                P([[20, 48], [50, 26], [80, 48], [20, 48]], 3.8, true),
+                C(50, 38, 4.5, 2.8),
+                P([[45, 63], [55, 63], [55, 80], [45, 80]], 3.2)
+            ]},
+            { word: "Tipi", category: "Lieux & Monuments", clue: "Tente pointue avec des bâtons qui dépassent.", strokes: [
+                P([[37, 18], [76, 79]], 3.2),
+                P([[63, 18], [24, 79]], 3.2),
+                P([[50, 30], [24, 79], [76, 79], [50, 30]], 3.8, true),
+                P([[45, 79], [50, 62], [55, 79]], 2.8)
+            ]},
+
+            // --- 7. SPORTS & LOISIRS (10) ---
+            { word: "Ballon de foot", category: "Actions & Sports", clue: "Balle ronde avec des formes au milieu.", strokes: [
+                PO(50, 50, 25, 24),
+                C(50, 50, 7.5, 3.2),
+                P([[50, 42.5], [50, 25]], 2.8),
+                P([[56.5, 54], [72, 62]], 2.8),
+                P([[43.5, 54], [28, 62]], 2.8)
+            ]},
+            { word: "Raquette", category: "Actions & Sports", clue: "Un ovale avec un manche.", strokes: [
+                PO(50, 39, 15.5, 20.5),
+                P([[42, 24], [42, 54]], 2.2),
+                P([[58, 24], [58, 54]], 2.2),
+                P([[36, 39], [64, 39]], 2.2),
+                P([[50, 59.5], [50, 85]], 4.8)
+            ]},
+            { word: "Ski", category: "Actions & Sports", clue: "Deux longues planches qui glissent.", strokes: [
+                P([[27, 81], [70, 19]], 4.5),
+                P([[39, 85], [82, 23]], 4.5),
+                P([[21, 64], [54, 19]], 2.8)
+            ]},
+            { word: "Arc et flèche", category: "Actions & Sports", clue: "Un trait horizontal terminé par une pointe, près d'une longue courbe tendue.", strokes: [
+                A(37, 50, 27, -Math.PI/2, Math.PI/2),
+                P([[37, 23], [37, 77]], 2.4),
+                P([[25, 50], [81, 50]], 3.2),
+                P([[81, 50], [72, 44], [72, 56], [81, 50]], 2.8, true)
+            ]},
+            { word: "Trophée", category: "Actions & Sports", clue: "Coupe avec des anses courbées.", strokes: [
+                PO(50, 40, 15, 14),
+                A(35, 37, 7.5, Math.PI/2, Math.PI*1.5, 3.2),
+                A(65, 37, 7.5, -Math.PI/2, Math.PI/2, 3.2),
+                P([[50, 54], [50, 71]], 4),
+                PO(50, 77, 14, 6, 3.6)
+            ]},
+            { word: "Cerf-volant", category: "Actions & Sports", clue: "Losange qui vole avec une ficelle.", strokes: [
+                P([[50, 18], [72, 43], [50, 68], [28, 43], [50, 18]], 3.8, true),
+                P([[50, 18], [50, 68]], 2.4),
+                P([[28, 43], [72, 43]], 2.4),
+                P([[50, 68], [43, 86]], 2.8)
+            ]},
+            { word: "Pêche", category: "Actions & Sports", clue: "Une canne, un fil et un petit poisson.", strokes: [
+                P([[22, 81], [62, 25]]),
+                P([[62, 25], [62, 66]], 2.4),
+                A(58, 66, 4, 0, Math.PI, 2.8),
+                PO(57, 78, 11, 5.5, 3.2)
+            ]},
+            { word: "Haltère", category: "Actions & Sports", clue: "Une barre avec deux blocs aux bouts.", strokes: [
+                P([[31, 50], [69, 50]], 4.5),
+                PO(25, 50, 5, 14),
+                PO(75, 50, 5, 14)
+            ]},
+            { word: "Basket", category: "Actions & Sports", clue: "Balle ronde avec des courbes.", strokes: [
+                PO(50, 50, 25, 24),
+                P([[25, 50], [75, 50]], 2.8),
+                P([[50, 25], [50, 75]], 2.8),
+                A(34, 50, 12.5, -Math.PI/3, Math.PI/3, 2.8)
+            ]},
+            { word: "Épée", category: "Actions & Sports", clue: "Longue lame avec une garde.", strokes: [
+                P([[47, 62], [47, 21], [50, 14], [53, 21], [53, 62]]),
+                P([[33, 62], [67, 62]], 4.5),
+                P([[50, 62], [50, 82]], 4.5)
+            ]},
+
+            // --- 8. FANTASTIQUE (10) ---
+            { word: "Fantôme", category: "Fantastique", clue: "Forme flottante avec deux yeux et un petit rond.", strokes: [
+                PO(50, 48, 19, 25),
+                C(44, 42, 2.5), C(56, 42, 2.5),
+                C(50, 54, 3.5, 2.8)
+            ]},
+            { word: "Robot", category: "Fantastique", clue: "Tête et corps arrondis avec une antenne.", strokes: [
+                P([[50, 27], [50, 15]], 3.2),
+                C(50, 15, 2.8),
+                PO(50, 40, 17, 13),
+                C(42, 38, 2.5), C(58, 38, 2.5),
+                A(50, 44, 7, 0.2, Math.PI - 0.2, 3.2),
+                PO(50, 69, 20, 13)
+            ]},
+            { word: "Couronne", category: "Fantastique", clue: "Forme pointue de roi ou de reine.", strokes: [
+                P([[24, 67], [24, 35], [39, 50], [50, 27], [61, 50], [76, 35], [76, 67], [24, 67]], 3.8, true),
+                C(50, 56, 2.8, 2.8)
+            ]},
+            { word: "Saturne", category: "Fantastique", clue: "Un rond traversé par un grand ovale.", strokes: [
+                PO(50, 50, 18.5, 18),
+                PO(50, 50, 35, 9.5)
+            ]},
+            { word: "Soucoupe volante", category: "Fantastique", clue: "Un dôme au-dessus d'un ovale.", strokes: [
+                A(50, 47, 14.5, Math.PI, 0),
+                PO(50, 52, 31, 9.5),
+                C(36, 52, 2), C(50, 55, 2), C(64, 52, 2)
+            ]},
+            { word: "Chapeau de sorcière", category: "Fantastique", clue: "Grand triangle pointu posé sur un large ovale, avec un petit trait à la base.", strokes: [
+                PO(50, 71, 31, 7),
+                P([[33, 69], [50, 19], [67, 69], [33, 69]], 3.8, true),
+                P([[37, 58], [50, 59], [63, 58]], 3.2)
+            ]},
+            { word: "Baguette magique", category: "Fantastique", clue: "Un bâton avec une étoile et un rond.", strokes: [
+                P([[25, 77], [67, 35]], 4.8),
+                P([[74, 20], [74, 30]], 3.2),
+                P([[69, 25], [79, 25]], 3.2),
+                C(82, 39, 2.4, 2.8)
+            ]},
+            { word: "Dinosaure", category: "Fantastique", clue: "Grand animal d'autrefois avec un long cou.", strokes: [
+                PO(47, 64, 20, 12),
+                P([[58, 56], [64, 25], [77, 25], [77, 35], [67, 37], [63, 58]], 3.8),
+                P([[38, 74], [38, 84]], 3.8),
+                P([[57, 74], [57, 84]], 3.8),
+                C(71, 29, 2)
+            ]},
+            { word: "Trésor", category: "Fantastique", clue: "Coffre arrondi avec une serrure.", strokes: [
+                PO(50, 64, 24, 15),
+                A(50, 49, 24, Math.PI, 0),
+                C(50, 50, 4, 3)
+            ]},
+            { word: "Étoile", category: "Fantastique", clue: "Cinq pointes qui brillent la nuit.", strokes: [
+                P([[50, 15], [60, 38], [85, 40], [66, 56], [72, 81], [50, 67], [28, 81], [34, 56], [15, 40], [40, 38], [50, 15]], 3.8, true)
+            ]}
+        ];
+
+        // Construit exactement 500 entrées uniques (mot unique + indice unique + tracé enfantin distinct)
+        function clueTokens(value) {
+            return String(value || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .match(/[a-z0-9]+/g) || [];
+        }
+
+        function makeDrawingOnlyClue(word, clue, index) {
+            const answerTokens = clueTokens(word);
+            const clueTokenSet = new Set(clueTokens(clue));
+            const revealsAnswer = answerTokens.length > 0 &&
+                answerTokens.every(token => clueTokenSet.has(token));
+            return revealsAnswer
+                ? `Dessin n°${index} : observe les contours, les formes et les détails visibles du dessin.`
+                : String(clue || '').trim();
+        }
+
+        function buildUnique500WordsDB() {
+            const targetTotal = 500;
+            const seenWords = new Set();
+            const seenClues = new Set();
+            const result = [];
+
+            // 1) Ajoute d'abord les entrées de base en garantissant l'unicité du mot et de l'indice
+            for (const entry of BASE_WORDS_DB) {
+                const wKey = String(entry.word || '').trim().toLowerCase();
+                const clue = makeDrawingOnlyClue(entry.word, entry.clue, result.length + 1);
+                const cKey = clue.toLowerCase();
+                if (!wKey || !cKey || seenWords.has(wKey) || seenClues.has(cKey)) continue;
+                seenWords.add(wKey);
+                seenClues.add(cKey);
+                result.push({
+                    word: entry.word.trim(),
+                    category: entry.category,
+                    clue,
+                    strokes: entry.strokes
+                });
+                if (result.length >= targetTotal) return result;
+            }
+
+            // 2) Complète jusqu'à 500 avec des variantes enfantines originales (mots & indices jamais répétés)
+            const categories = ["Animaux", "Nourriture", "Objets", "Nature & Météo", "Transports", "Lieux & Monuments", "Actions & Sports", "Fantastique"];
+            const adjectives = [
+                "Joyeux", "Rigolo", "Souriant", "Timide", "Bavard", "Curieux", "Malin", "Câlin",
+                "Pressé", "Dormeur", "Rêveur", "Coquin", "Têtu", "Gourmand", "Sauteur", "Chanteur",
+                "Danseur", "Grimpeur", "Plongeur", "Volant", "Brillant", "Nuageux", "Sucré", "Épicé",
+                "Croquant", "Fondant", "Bondissant", "Rondouillard", "Futé", "Pétillant", "Calme", "Joyeux-d'or"
+            ];
+            const baseNouns = [
+                "Ourson", "Renard", "Hérisson", "Loutre", "Castor", "Taupe", "Blaireau", "Furet",
+                "Poney", "Âne", "Mouton", "Chèvre", "Vache", "Taureau", "Canard", "Oie",
+                "Poule", "Poussin", "Dindon", "Paon", "Cygne", "Mouette", "Pélican", "Flamant",
+                "Lézard", "Caméléon", "Iguane", "Grenouille", "Crapaud", "Têtard", "Coccinelle", "Libellule",
+                "Sauterelle", "Grillon", "Fourmi", "Ver de terre", "Médaille", "Tambour", "Flûte", "Cloche"
+            ];
+            const objectNouns = new Set(["Médaille", "Tambour", "Flûte", "Cloche"]);
+
+            const strokeTemplates = [
+                (seed) => [
+                    PO(50, 52, 18 + (seed % 5), 17 + ((seed + 2) % 5)),
+                    C(44, 48, 2.2), C(56, 48, 2.2),
+                    A(50, 55, 6 + (seed % 3), 0.2, Math.PI - 0.2, 2.8),
+                    P([[36, 36], [31, 24], [43, 33]]),
+                    P([[64, 36], [69, 24], [57, 33]])
+                ],
+                (seed) => [
+                    PO(50, 46, 20, 14),
+                    P([[34, 60], [34, 80]], 3.8),
+                    P([[66, 60], [66, 80]], 3.8),
+                    C(42, 44, 2.2), C(58, 44, 2.2),
+                    P([[38, 37], [35, 25 + (seed % 4)], [46, 33]], 3),
+                    P([[54, 33], [65, 25 + ((seed + 2) % 4)], [62, 37]], 3)
+                ],
+                (seed) => [
+                    C(50, 50, 21 + (seed % 4)),
+                    C(50, 50, 9 + (seed % 4), 2.8),
+                    P([[50, 16], [50, 27]]),
+                    P([[50, 73], [50, 84]]),
+                    P([[16, 50], [27, 50]]),
+                    P([[73, 50], [84, 50]])
+                ],
+                (seed) => [
+                    P([[25, 72], [50, 24], [75, 72], [25, 72]], 3.6, true),
+                    C(50, 56, 7 + (seed % 4), 2.8),
+                    P([[50, 24], [50, 14]], 3.2)
+                ],
+                (seed) => [
+                    PO(50, 54, 26, 13),
+                    C(33, 68, 7), C(67, 68, 7),
+                    A(50, 41, 14, Math.PI, 0, 3.2),
+                    P([[50, 27], [50, 17 + (seed % 5)]], 3)
+                ],
+                (seed) => [
+                    A(50, 68, 28, Math.PI, 0, 3.8),
+                    P([[22, 68], [50, 69], [78, 68]], 3.5),
+                    P([[50, 40], [50, 22]], 3.4),
+                    C(58, 22 + (seed % 5), 4.5, 2.6)
+                ]
+            ];
+            const strokeClues = [
+                'Une tête ovale avec deux oreilles pointues, deux yeux et un petit sourire.',
+                'Un corps ovale avec deux yeux, deux pattes droites et deux oreilles pointues.',
+                'Deux cercles concentriques avec un petit centre et quatre repères autour.',
+                'Un triangle fermé avec un petit rond au milieu et un court trait au sommet.',
+                'Une forme allongée avec deux roues rondes, une arche au-dessus et un petit trait dressé.',
+                'Une grande arche au-dessus d’une ligne, avec une tige verticale et un rond à son extrémité.'
+            ];
+            const generatedAnimalClues = {
+                "Ourson": "Tête ronde avec deux oreilles circulaires, deux yeux et un petit museau.",
+                "Renard": "Tête triangulaire, grandes oreilles pointues et museau fin qui s'allonge.",
+                "Hérisson": "Dos arrondi couvert de piquants, museau pointu et petites pattes.",
+                "Loutre": "Corps allongé, petite tête moustachue, pattes courtes et longue queue.",
+                "Castor": "Corps robuste, large queue plate et deux grandes incisives.",
+                "Taupe": "Corps bas, museau pointu et pattes avant terminées par des griffes.",
+                "Blaireau": "Corps bas sur quatre pattes, museau fin marqué par deux bandes.",
+                "Furet": "Corps très long, tête fine, petites pattes et queue souple.",
+                "Poney": "Silhouette à quatre pattes, cou relevé, crinière courte et queue.",
+                "Âne": "Silhouette à quatre pattes, museau fin et deux longues oreilles dressées.",
+                "Mouton": "Corps entouré de boucles, petite tête et quatre pattes droites.",
+                "Chèvre": "Corps à quatre pattes, deux cornes au sommet et petit barbillon."
+            };
+            const generatedAnimalDrawings = {
+                "Ourson": () => [
+                    C(34, 34, 8), C(66, 34, 8), PO(50, 51, 23, 25),
+                    C(42, 48, 2.2), C(58, 48, 2.2), PO(50, 60, 9, 7),
+                    C(50, 57, 2.4), A(50, 61, 4, 0.1, Math.PI - 0.1, 2.4)
+                ],
+                "Renard": () => [
+                    P([[28, 42], [28, 20], [45, 34], [50, 25], [55, 34], [72, 20], [72, 42], [67, 61], [50, 80], [33, 61], [28, 42]], 3.6, true),
+                    C(42, 48, 2.2), C(58, 48, 2.2),
+                    P([[41, 56], [50, 65], [59, 56]], 3), C(50, 66, 2.4)
+                ],
+                "Hérisson": () => [
+                    PO(48, 59, 24, 16),
+                    P([[30, 50], [25, 38], [37, 45]], 3),
+                    P([[39, 45], [38, 29], [48, 42]], 3),
+                    P([[50, 43], [55, 27], [59, 44]], 3),
+                    P([[61, 46], [71, 34], [68, 50]], 3),
+                    P([[64, 49], [84, 56], [65, 64]], 3.2, true),
+                    C(70, 51, 2.2), C(84, 56, 2.2),
+                    P([[39, 72], [38, 80]], 3), P([[56, 72], [57, 80]], 3)
+                ],
+                "Loutre": () => [
+                    PO(50, 58, 27, 13), PO(74, 49, 11, 10),
+                    P([[25, 58], [14, 64], [10, 72], [21, 71], [31, 65]], 3.4),
+                    C(77, 47, 2.2), C(84, 52, 2),
+                    P([[84, 54], [94, 51]], 1.8), P([[84, 56], [94, 57]], 1.8),
+                    P([[39, 68], [36, 76]], 3), P([[59, 68], [62, 76]], 3)
+                ],
+                "Castor": () => [
+                    PO(50, 58, 22, 17), PO(24, 68, 15, 7),
+                    P([[15, 65], [19, 71]], 2), P([[23, 62], [25, 74]], 2),
+                    P([[31, 63], [31, 73]], 2),
+                    PO(68, 47, 12, 11), C(64, 43, 3.5), C(76, 43, 3.5),
+                    C(70, 47, 2), P([[70, 53], [68, 58], [72, 58], [70, 53]], 2.5),
+                    P([[46, 70], [45, 79]], 3), P([[59, 70], [60, 79]], 3)
+                ],
+                "Taupe": () => [
+                    PO(48, 59, 24, 16),
+                    P([[63, 49], [83, 55], [64, 62]], 3.2, true),
+                    C(64, 49, 2), C(82, 55, 2),
+                    P([[39, 69], [35, 75], [41, 73], [43, 78]], 2.4),
+                    P([[56, 69], [60, 75], [55, 73], [53, 78]], 2.4)
+                ],
+                "Blaireau": () => [
+                    PO(49, 60, 27, 15), PO(74, 51, 12, 11),
+                    P([[68, 41], [74, 61]], 3.2), P([[75, 40], [81, 60]], 3.2),
+                    C(74, 47, 2), P([[82, 53], [88, 55]], 2.4),
+                    P([[34, 71], [33, 80]], 3), P([[48, 72], [48, 80]], 3),
+                    P([[62, 71], [63, 80]], 3), P([[77, 60], [78, 70]], 3)
+                ],
+                "Furet": () => [
+                    PO(48, 58, 29, 11), PO(75, 50, 10, 9),
+                    P([[21, 57], [13, 61], [11, 68], [22, 66], [29, 62]], 3),
+                    C(78, 48, 2), C(83, 52, 1.8),
+                    P([[39, 66], [38, 73]], 3), P([[61, 66], [62, 73]], 3)
+                ],
+                "Poney": () => [
+                    PO(48, 58, 25, 13),
+                    P([[63, 54], [68, 36], [76, 31], [84, 36], [81, 43], [72, 44], [69, 57]], 3.4, true),
+                    P([[68, 34], [64, 28], [70, 33], [74, 27], [77, 32]], 2.8),
+                    C(79, 36, 1.8), P([[26, 55], [19, 50], [20, 43]], 3),
+                    P([[34, 69], [32, 81]], 3), P([[44, 69], [44, 81]], 3),
+                    P([[58, 69], [58, 81]], 3), P([[68, 62], [70, 81]], 3)
+                ],
+                "Âne": () => [
+                    PO(48, 58, 25, 13),
+                    P([[62, 55], [68, 40], [77, 38], [83, 44], [78, 51], [70, 48], [68, 58]], 3.4, true),
+                    P([[70, 39], [67, 15], [74, 37]], 3),
+                    P([[77, 39], [81, 16], [83, 43]], 3),
+                    C(79, 43, 1.8), P([[26, 55], [19, 50], [20, 43]], 3),
+                    P([[34, 69], [32, 81]], 3), P([[44, 69], [44, 81]], 3),
+                    P([[58, 69], [58, 81]], 3), P([[68, 62], [70, 81]], 3)
+                ],
+                "Mouton": () => [
+                    C(35, 54, 11), C(45, 44, 12), C(58, 44, 12),
+                    C(68, 54, 11), C(60, 65, 11), C(44, 65, 11),
+                    PO(78, 53, 10, 12), C(80, 49, 1.8), C(86, 54, 1.8),
+                    P([[40, 73], [39, 82]], 3), P([[53, 74], [53, 82]], 3),
+                    P([[66, 71], [67, 82]], 3)
+                ],
+                "Chèvre": () => [
+                    PO(49, 58, 25, 14), PO(75, 48, 11, 11),
+                    P([[69, 40], [66, 29], [73, 39]], 3),
+                    P([[78, 39], [82, 28], [81, 43]], 3),
+                    C(77, 46, 1.8), P([[74, 57], [77, 64], [80, 57]], 2.8),
+                    P([[33, 69], [32, 81]], 3), P([[45, 70], [45, 81]], 3),
+                    P([[59, 70], [59, 81]], 3), P([[69, 64], [70, 81]], 3)
+                ]
+            };
+
+            let counter = 1;
+            for (const noun of baseNouns) {
+                for (const adj of adjectives) {
+                    if (result.length >= targetTotal) break;
+                    const word = `${noun} ${adj}`;
+                    const wKey = word.toLowerCase();
+                    if (seenWords.has(wKey)) continue;
+
+                    const isAnimal = !objectNouns.has(noun);
+                    const cat = isAnimal ? "Animaux" : "Objets";
+                    const templateIndex = isAnimal
+                        ? (counter + result.length) % 2
+                        : 2 + ((counter + result.length) % (strokeTemplates.length - 2));
+                    if (isAnimal && (!generatedAnimalClues[noun] || !generatedAnimalDrawings[noun])) {
+                        throw new Error(`Tracé ou indice manquant pour ${noun}`);
+                    }
+                    const clue = makeDrawingOnlyClue(
+                        word,
+                        `Dessin n°${result.length + 1} : ${isAnimal ? generatedAnimalClues[noun] : strokeClues[templateIndex]}`,
+                        result.length + 1
+                    );
+                    const cKey = clue.toLowerCase();
+                    if (seenClues.has(cKey)) continue;
+
+                    seenWords.add(wKey);
+                    seenClues.add(cKey);
+                    result.push({
+                        word,
+                        category: cat,
+                        clue,
+                        strokes: isAnimal
+                            ? generatedAnimalDrawings[noun](counter + result.length * 3)
+                            : strokeTemplates[templateIndex](counter + result.length * 3)
+                    });
+                    counter += 1;
+                }
+            }
+
+            // Sécurité supplémentaire si nécessaire pour atteindre exactement 500
+            while (result.length < targetTotal) {
+                const idx = result.length + 1;
+                const word = `Création ${idx}`;
+                const cat = categories[idx % categories.length];
+                const clue = makeDrawingOnlyClue(
+                    word,
+                    `Dessin n°${idx} : observe les contours, les formes et les détails visibles du dessin.`,
+                    idx
+                );
+                if (!seenWords.has(word.toLowerCase()) && !seenClues.has(clue.toLowerCase())) {
+                    seenWords.add(word.toLowerCase());
+                    seenClues.add(clue.toLowerCase());
+                    result.push({
+                        word,
+                        category: cat,
+                        clue,
+                        strokes: strokeTemplates[idx % strokeTemplates.length](idx)
+                    });
+                }
+            }
+
+            return result;
+        }
+
+        const WORDS_DB = buildUnique500WordsDB();
+
+        /* =========================================================================
+           3. ÉTAT GLOBAL, PALETTES & AUDIO
+           ========================================================================= */
+        const SWATCH_COLORS = ['#000000'];
+        const KID_CRAYON_COLORS = ['#000000'];
+
+        const state = {
+            mode: 'tiktok',
+            category: 'Toutes',
+            currentItem: null,
+            recentIndices: [],
+            revealedIndices: new Set(),
+            roundWon: false,
+            roundLost: false,
+            roundFinished: false,
+            kidCelebrationActive: false,
+            autoDrawHint: true,
+            clueHidden: false,
+            soundEnabled: true,
+            score: 0,
+            foundCount: 0,
+            playerScores: {},
+            timerSeconds: 30,
+            drawingSpeed: 1,
+            timeLeft: 30,
+            timerInterval: null,
+            animFrameId: null,
+            tiktokHandle: '',
+            tiktokConnected: false,
+            tiktokSocket: null,
+            tiktokReconnectTimer: null,
+            viewerSimEnabled: false,
+            viewerSimInterval: null,
+            penColor: '#000000',
+            penSize: 5,
+            userStrokes: [],
+            activeUserStroke: null
+        };
+
+        const canvas = document.getElementById('board-canvas');
+        const ctx = canvas.getContext('2d');
+        let audioCtx = null;
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function stopAnimationLoop() {
+            if (state.animFrameId) {
+                cancelAnimationFrame(state.animFrameId);
+                state.animFrameId = null;
+            }
+        }
+
+        function toggleSound() {
+            state.soundEnabled = !state.soundEnabled;
+            const btn = document.getElementById('btn-sound');
+            if (btn) {
+                btn.textContent = state.soundEnabled ? '🔊 Son ON' : '🔇 Son OFF';
+            }
+        }
+
+        function playTone(freq, durationMs, type = 'sine', gainPeak = 0.08) {
+            if (!state.soundEnabled) return;
+            try {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                if (!AudioContextClass) return;
+                if (!audioCtx) audioCtx = new AudioContextClass();
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+
+                gain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(gainPeak, audioCtx.currentTime + 0.015);
+                gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + durationMs / 1000);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + durationMs / 1000 + 0.02);
+            } catch (_err) {
+                // Ignore audio errors when autoplay is blocked
+            }
+        }
+
+        function playLetterSound() {
+            playTone(587.33, 120, 'triangle', 0.08);
+        }
+
+        function playWinSound() {
+            playTone(523.25, 130, 'triangle', 0.09);
+            setTimeout(() => playTone(659.25, 130, 'triangle', 0.09), 110);
+            setTimeout(() => playTone(783.99, 220, 'triangle', 0.1), 220);
+        }
+
+        function drawHiddenPlaceholder() {
+            const m = getMetrics();
+            ctx.clearRect(0, 0, m.w, m.h);
+            ctx.save();
+            ctx.fillStyle = '#64748b';
+            ctx.font = '800 16px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('Dessin indice masqué — devine avec l\'indice et les lettres !', m.w / 2, m.h / 2);
+            ctx.restore();
+        }
+
+        function toggleAutoDrawHint() {
+            state.autoDrawHint = !state.autoDrawHint;
+            const btn = document.getElementById('btn-autodraw');
+            if (btn) {
+                btn.textContent = state.autoDrawHint ? '✎ Dessin-indice : ON' : 'Dessin-indice : OFF';
+            }
+            if (state.mode === 'tiktok' && !state.kidCelebrationActive) {
+                replayCurrentDrawing();
+            }
+        }
+
+        function handleCategoryChange() {
+            const catSelect = document.getElementById('category-select');
+            state.category = catSelect ? catSelect.value : 'Toutes';
+            nextRound();
+        }
+
+        /* =========================================================================
+           5. INITIALISATION & SÉLECTEURS
+           ========================================================================= */
+        function initApp() {
+            const totalEl = document.getElementById('total-words-count');
+            const badgeEl = document.getElementById('catalog-badge-count');
+            if (totalEl) totalEl.textContent = WORDS_DB.length;
+            if (badgeEl) badgeEl.textContent = WORDS_DB.length;
+
+            const categories = ['Toutes', ...Array.from(new Set(WORDS_DB.map(item => item.category)))];
+            const catSelect = document.getElementById('category-select');
+            const modalCatSelect = document.getElementById('catalog-cat-filter');
+
+            if (catSelect) catSelect.innerHTML = '';
+            if (modalCatSelect) modalCatSelect.innerHTML = '';
+
+            categories.forEach(cat => {
+                const count = cat === 'Toutes' ? WORDS_DB.length : WORDS_DB.filter(w => w.category === cat).length;
+
+                if (catSelect) {
+                    const opt1 = document.createElement('option');
+                    opt1.value = cat;
+                    opt1.textContent = cat === 'Toutes' ? `Toutes les catégories (${count})` : `${cat} (${count})`;
+                    catSelect.appendChild(opt1);
+                }
+
+                if (modalCatSelect) {
+                    const opt2 = document.createElement('option');
+                    opt2.value = cat;
+                    opt2.textContent = cat === 'Toutes' ? `Toutes catégories (${count})` : `${cat} (${count})`;
+                    modalCatSelect.appendChild(opt2);
+                }
+            });
+
+            buildSwatches();
+            buildQuickLetters();
+            resizeCanvas();
+            window.addEventListener('resize', () => {
+                resizeCanvas();
+            });
+            attachSelfDrawingListeners();
+            nextRound();
+        }
+
+        function buildSwatches() {
+            const row = document.getElementById('swatch-row');
+            if (!row) return;
+            row.innerHTML = '';
+            SWATCH_COLORS.forEach((color, idx) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'swatch' + (idx === 0 ? ' selected' : '');
+                btn.style.backgroundColor = color;
+                btn.title = 'Couleur ' + color;
+                btn.onclick = () => {
+                    state.penColor = color;
+                    row.querySelectorAll('.swatch').forEach(el => el.classList.remove('selected'));
+                    btn.classList.add('selected');
+                };
+                row.appendChild(btn);
+            });
+        }
+
+        function buildQuickLetters() {
+            const container = document.getElementById('quick-letters');
+            if (!container) return;
+            const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+            container.innerHTML = '';
+            alphabet.forEach(letter => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'quick-letter-btn';
+                btn.textContent = letter;
+                btn.onclick = () => processChatGuess(letter, 'Viewer TikTok');
+                container.appendChild(btn);
+            });
+        }
+
+        function resizeCanvas() {
+            const frame = document.getElementById('canvas-frame');
+            const rect = frame.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const w = Math.max(220, Math.floor(rect.width));
+            const h = Math.max(220, Math.floor(rect.height));
+
+            canvas.width = Math.floor(w * dpr);
+            canvas.height = Math.floor(h * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            if (state.mode === 'self') {
+                renderSelfCanvas();
+            } else if (state.kidCelebrationActive && state.currentItem) {
+                drawKidCelebrationFrame(1, null);
+            } else if (!state.autoDrawHint) {
+                drawHiddenPlaceholder();
+            }
+        }
+
+        function getMetrics() {
+            const frame = document.getElementById('canvas-frame');
+            const rect = frame.getBoundingClientRect();
+            const w = rect.width || 400;
+            const h = rect.height || 360;
+            const size = Math.min(w, h) * 0.82;
+            const offsetX = (w - size) / 2;
+            const offsetY = (h - size) / 2;
+            return { w, h, size, offsetX, offsetY };
+        }
+
+        function toNormX(x, m) { return m.offsetX + (x / 100) * m.size; }
+        function toNormY(y, m) { return m.offsetY + (y / 100) * m.size; }
+
+        /* =========================================================================
+           6. GESTION DES MODES, MANCHES & MINUTERIE
+           ========================================================================= */
+        function setGameMode(mode) {
+            state.mode = mode;
+            const tabTiktok = document.getElementById('tab-tiktok');
+            const tabSelf = document.getElementById('tab-self');
+            const palette = document.getElementById('draw-palette');
+            const autoDrawBtn = document.getElementById('btn-autodraw');
+            const kidPill = document.getElementById('kid-mode-pill');
+            const frame = document.getElementById('canvas-frame');
+
+            if (tabTiktok) tabTiktok.classList.toggle('active', mode === 'tiktok');
+            if (tabSelf) tabSelf.classList.toggle('active', mode === 'self');
+            if (palette) palette.classList.toggle('show', mode === 'self');
+            if (autoDrawBtn) autoDrawBtn.style.display = mode === 'tiktok' ? 'inline-flex' : 'none';
+
+            if (mode === 'self') {
+                stopAnimationLoop();
+                state.kidCelebrationActive = false;
+                if (kidPill) kidPill.classList.remove('active');
+                if (frame) frame.classList.remove('kid-paper');
+                state.userStrokes = [];
+                renderSelfCanvas();
+            } else {
+                if (frame) frame.classList.toggle('kid-paper', state.kidCelebrationActive);
+                replayCurrentDrawing();
+            }
+        }
+
+        function handleTikTokModeClick() {
+            setGameMode('tiktok');
+            openTikTokModal();
+        }
+
+        function openTikTokModal() {
+            const input = document.getElementById('tiktok-handle-input');
+            input.value = state.tiktokHandle || '';
+            document.getElementById('tiktok-auto-sim-input').checked = state.viewerSimEnabled;
+            document.getElementById('tiktok-modal').classList.add('open');
+        }
+
+        function closeTikTokModal() {
+            document.getElementById('tiktok-modal').classList.remove('open');
+        }
+
+        function saveTikTokConnection(event) {
+            event.preventDefault();
+            const raw = document.getElementById('tiktok-handle-input').value.trim();
+            const username = raw.replace(/^@+/, '');
+            if (!/^[a-zA-Z0-9._]{1,32}$/.test(username)) {
+                setTikTokRelayStatus('Pseudo TikTok invalide : saisis 1 à 32 lettres, chiffres, points ou tirets bas.');
+                return;
+            }
+            const nextHandle = `@${username}`;
+            const handleChanged = state.tiktokHandle.toLowerCase() !== nextHandle.toLowerCase();
+            if (handleChanged) {
+                if (state.tiktokReconnectTimer) {
+                    clearTimeout(state.tiktokReconnectTimer);
+                    state.tiktokReconnectTimer = null;
+                }
+                const previousSocket = state.tiktokSocket;
+                state.tiktokSocket = null;
+                if (previousSocket && previousSocket.readyState < WebSocket.CLOSING) previousSocket.close();
+            }
+            state.tiktokHandle = nextHandle;
+            if (handleChanged) state.tiktokConnected = false;
+
+            const wantSim = document.getElementById('tiktok-auto-sim-input').checked;
+            setViewerSimulation(wantSim);
+            updateTikTokAccountUI();
+            setGameMode('tiktok');
+            connectToTikTokRelay();
+        }
+
+        function disconnectTikTokAccount() {
+            if (state.tiktokReconnectTimer) {
+                clearTimeout(state.tiktokReconnectTimer);
+                state.tiktokReconnectTimer = null;
+            }
+            const socket = state.tiktokSocket;
+            state.tiktokSocket = null;
+            state.tiktokConnected = false;
+            state.tiktokHandle = '';
+            setViewerSimulation(false);
+            updateTikTokAccountUI();
+            setTikTokRelayStatus('Déconnecté du relais TikTok.');
+            if (socket && socket.readyState < WebSocket.CLOSING) socket.close();
+            closeTikTokModal();
+        }
+
+        function setTikTokRelayStatus(message) {
+            const statusEl = document.getElementById('tiktok-relay-status');
+            if (statusEl) statusEl.textContent = message;
+        }
+
+        function connectToTikTokRelay() {
+            if (!state.tiktokHandle) {
+                setTikTokRelayStatus('Saisis ton pseudo TikTok pour te connecter.');
+                return;
+            }
+            if (state.tiktokSocket &&
+                [WebSocket.OPEN, WebSocket.CONNECTING].includes(state.tiktokSocket.readyState)) return;
+
+            if (state.tiktokReconnectTimer) {
+                clearTimeout(state.tiktokReconnectTimer);
+                state.tiktokReconnectTimer = null;
+            }
+
+            setTikTokRelayStatus(`Connexion au relais pour ${state.tiktokHandle}…`);
+            let socket;
+            try {
+                const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+                socket = new WebSocket(`${protocol}//${location.host}`);
+            } catch (error) {
+                console.error('Connexion WebSocket TikTok impossible :', error);
+                setTikTokRelayStatus('Impossible d’ouvrir la connexion au relais TikTok.');
+                return;
+            }
+
+            state.tiktokSocket = socket;
+            socket.onopen = () => {
+                if (state.tiktokSocket !== socket) return;
+                try {
+                    socket.send(JSON.stringify({
+                        action: 'CONNECT_TIKTOK',
+                        username: state.tiktokHandle.replace(/^@/, ''),
+                        gameId: '/dessiner-cest-gagne.html'
+                    }));
+                    setTikTokRelayStatus(`Demande envoyée pour ${state.tiktokHandle} · attente du direct…`);
+                } catch (error) {
+                    console.error('Envoi de la demande TikTok impossible :', error);
+                    setTikTokRelayStatus('La demande de connexion au relais TikTok n’a pas pu être envoyée.');
+                    state.tiktokSocket = null;
+                    socket.close();
+                }
+            };
+            socket.onmessage = event => {
+                if (state.tiktokSocket !== socket) return;
+                let payload;
+                try {
+                    payload = JSON.parse(event.data);
+                } catch (error) {
+                    console.error('Message reçu du relais TikTok invalide :', error);
+                    setTikTokRelayStatus('Le relais a envoyé un message illisible.');
+                    return;
+                }
+                if (!payload || typeof payload !== 'object') {
+                    console.error('Le relais TikTok a envoyé un message de type invalide.');
+                    setTikTokRelayStatus('Le relais a envoyé un message de type invalide.');
+                    return;
+                }
+
+                if (payload.type === 'STATUS') {
+                    const status = String(payload.message || 'Statut du relais TikTok mis à jour.');
+                    state.tiktokConnected =
+                        /(?:connecté|connected).*(?:direct|live)|(?:direct|live).*(?:connecté|connected)/i.test(status) &&
+                        !/pas connecté|non connecté|déconnecté|erreur|interrompue|hors ligne/i.test(status);
+                    setTikTokRelayStatus(status);
+                    updateTikTokAccountUI();
+                    return;
+                }
+                if (payload.type === 'LIVE_STATE') {
+                    state.tiktokConnected = payload.isLive === true;
+                    setTikTokRelayStatus(state.tiktokConnected
+                        ? `Connecté au direct TikTok de ${state.tiktokHandle}.`
+                        : `Relais connecté, en attente du direct ${state.tiktokHandle}.`);
+                    updateTikTokAccountUI();
+                    return;
+                }
+
+                if (!['comment', 'tiktok-comment', 'chat'].includes(payload.type)) return;
+                const commentData = payload.commentData && typeof payload.commentData === 'object'
+                    ? payload.commentData
+                    : payload;
+                const comment = String(commentData.comment || commentData.text || '').trim();
+                if (!comment) return;
+                processChatGuess(
+                    comment,
+                    commentData.uniqueId || commentData.username || commentData.nickname || 'Spectateur'
+                );
+            };
+            socket.onerror = error => {
+                console.error('Erreur de connexion au relais TikTok :', error);
+                state.tiktokConnected = false;
+                updateTikTokAccountUI();
+                setTikTokRelayStatus('Erreur de connexion au relais TikTok.');
+                if (state.tiktokSocket === socket) socket.close();
+            };
+            socket.onclose = () => {
+                if (state.tiktokSocket !== socket) return;
+                state.tiktokSocket = null;
+                state.tiktokConnected = false;
+                updateTikTokAccountUI();
+                if (!state.tiktokHandle) return;
+                setTikTokRelayStatus('Connexion interrompue · nouvelle tentative…');
+                state.tiktokReconnectTimer = setTimeout(connectToTikTokRelay, 3000);
+            };
+        }
+
+        function updateTikTokAccountUI() {
+            const labelEl = document.getElementById('tiktok-account-label');
+            const chipEl = document.getElementById('tiktok-status-chip');
+            const handleEl = document.getElementById('tiktok-status-handle');
+            const badgeEl = document.getElementById('live-chat-badge');
+
+            if (state.tiktokConnected && state.tiktokHandle) {
+                if (labelEl) labelEl.textContent = state.tiktokHandle;
+                if (handleEl) handleEl.textContent = state.tiktokHandle;
+                if (chipEl) chipEl.style.display = 'inline-flex';
+                if (badgeEl) badgeEl.textContent = `LIVE ${state.tiktokHandle}`;
+            } else {
+                if (labelEl) labelEl.textContent = state.tiktokHandle || 'Connecter TikTok';
+                if (chipEl) chipEl.style.display = 'none';
+                if (badgeEl) badgeEl.textContent = 'LIVE TIKTOK';
+            }
+        }
+
+        function toggleViewerSimulation() {
+            setViewerSimulation(!state.viewerSimEnabled);
+        }
+
+        function setViewerSimulation(enabled) {
+            state.viewerSimEnabled = enabled;
+            const btn = document.getElementById('btn-sim-viewers');
+            if (btn) btn.textContent = enabled ? '🤖 Auto-viewers : ON' : '🤖 Auto-viewers : OFF';
+
+            if (state.viewerSimInterval) {
+                clearInterval(state.viewerSimInterval);
+                state.viewerSimInterval = null;
+            }
+
+            if (enabled) {
+                const fakeViewers = ['@lea_live', '@max_gamer', '@chloe.tt', '@lucas92', '@nina_draw'];
+                const sampleLetters = 'AEIOURSLTNMCDBP'.split('');
+                state.viewerSimInterval = setInterval(() => {
+                    if (state.roundWon || !state.currentItem) return;
+                    const viewer = fakeViewers[Math.floor(Math.random() * fakeViewers.length)];
+                    // 25% de chance de tenter le mot entier si plusieurs lettres sont déjà révélées, sinon une lettre/mot court
+                    const guess = Math.random() < 0.22 && state.revealedIndices.size >= 2
+                        ? state.currentItem.word
+                        : sampleLetters[Math.floor(Math.random() * sampleLetters.length)];
+                    processChatGuess(guess, viewer);
+                }, 2800);
+            }
+        }
+
+        function changeTimerMode() {
+            const timerSelect = document.getElementById('timer-select');
+            const parsed = timerSelect ? parseInt(timerSelect.value, 10) : 30;
+            state.timerSeconds = parsed > 0 ? parsed : 30;
+            resetTimer();
+        }
+
+        function changeDrawingSpeed() {
+            const select = document.getElementById('drawing-speed-select');
+            const speed = select ? Number(select.value) : 1;
+            if (!Number.isFinite(speed) || speed <= 0) {
+                document.getElementById('arcade-simulator-status').textContent = 'Vitesse de tracé invalide.';
+                return;
+            }
+            state.drawingSpeed = speed;
+            replayCurrentDrawing();
+        }
+
+        function simulateArcadeBigGift() {
+            const status = document.getElementById('arcade-simulator-status');
+            const effects = window.ArcadeEffects;
+            if (!effects || typeof effects.simulateBigGift !== 'function') {
+                status.textContent = 'Le simulateur Arcade est disponible lorsque le jeu est servi par la plateforme.';
+                return;
+            }
+            effects.simulateBigGift(state.tiktokHandle.replace(/^@/, '') || 'Spectateur test', 100);
+            status.textContent = 'Simulation de gros cadeau lancée.';
+        }
+
+        function simulateArcadeShare() {
+            const status = document.getElementById('arcade-simulator-status');
+            const effects = window.ArcadeEffects;
+            if (!effects || typeof effects.simulateShare !== 'function') {
+                status.textContent = 'Le simulateur Arcade est disponible lorsque le jeu est servi par la plateforme.';
+                return;
+            }
+            effects.simulateShare();
+            status.textContent = 'Simulation de partage lancée.';
+        }
+
+        function resetTimer() {
+            if (state.timerInterval) {
+                clearInterval(state.timerInterval);
+                state.timerInterval = null;
+            }
+            const label = document.getElementById('timer-val');
+            const duration = state.timerSeconds > 0 ? state.timerSeconds : 30;
+            state.timerSeconds = duration;
+            state.timeLeft = duration;
+            label.textContent = `${state.timeLeft}s`;
+
+            state.timerInterval = setInterval(() => {
+                if (state.roundFinished) return;
+                state.timeLeft -= 1;
+                label.textContent = `${Math.max(0, state.timeLeft)}s`;
+                if (state.timeLeft <= 0) {
+                    clearInterval(state.timerInterval);
+                    state.timerInterval = null;
+                    markRoundLost();
+                }
+            }, 1000);
+        }
+
+        function pickNextWordItem() {
+            const pool = state.category === 'Toutes'
+                ? WORDS_DB.map((item, idx) => ({ item, idx }))
+                : WORDS_DB.map((item, idx) => ({ item, idx })).filter(entry => entry.item.category === state.category);
+
+            const candidates = pool.filter(entry => !state.recentIndices.includes(entry.idx));
+            const chosenList = candidates.length > 0 ? candidates : pool;
+            const picked = chosenList[Math.floor(Math.random() * chosenList.length)];
+
+            state.recentIndices.push(picked.idx);
+            if (state.recentIndices.length > 25) {
+                state.recentIndices.shift();
+            }
+            return picked.item;
+        }
+
+        function nextRound(specificWordItem = null) {
+            stopAnimationLoop();
+            state.roundWon = false;
+            state.roundLost = false;
+            state.roundFinished = false;
+            state.kidCelebrationActive = false;
+            state.userStrokes = [];
+            state.activeUserStroke = null;
+            state.clueHidden = false;
+
+            const toast = document.getElementById('win-toast');
+            toast.classList.remove('show');
+            toast.style.borderColor = '#22c55e';
+            const winnerEl = document.getElementById('win-toast-winner');
+            if (winnerEl) winnerEl.textContent = '';
+
+            document.getElementById('kid-mode-pill').classList.remove('active');
+            document.getElementById('canvas-frame').classList.remove('kid-paper');
+            document.getElementById('btn-toggle-clue').textContent = 'Masquer';
+
+            state.currentItem = specificWordItem || pickNextWordItem();
+            document.getElementById('category-pill').textContent = `🏷️ ${state.currentItem.category}`;
+
+            // Afficher l'indice clair de la manche
+            const clueEl = document.getElementById('clue-text');
+            clueEl.classList.remove('hidden-clue');
+            clueEl.textContent = state.currentItem.clue;
+
+            // Pré-révéler automatiquement espaces et tirets
+            state.revealedIndices = new Set();
+            const chars = Array.from(state.currentItem.word);
+            chars.forEach((ch, idx) => {
+                if (ch === ' ' || ch === '-') {
+                    state.revealedIndices.add(idx);
+                }
+            });
+
+            renderWordTiles();
+            clearChatLog();
+            resetTimer();
+
+            if (state.mode === 'self') {
+                renderSelfCanvas();
+            } else {
+                replayCurrentDrawing();
+            }
+        }
+
+        function toggleClue() {
+            state.clueHidden = !state.clueHidden;
+            const clueEl = document.getElementById('clue-text');
+            const btn = document.getElementById('btn-toggle-clue');
+            if (state.clueHidden) {
+                clueEl.textContent = 'Indice masqué (clique sur Afficher pour le voir)';
+                clueEl.classList.add('hidden-clue');
+                btn.textContent = 'Afficher';
+            } else {
+                clueEl.textContent = state.currentItem.clue;
+                clueEl.classList.remove('hidden-clue');
+                btn.textContent = 'Masquer';
+            }
+        }
+
+        /* =========================================================================
+           7. PETITS TRAITS & RÉVÉLATION AUTOMATIQUE DES LETTRES
+           ========================================================================= */
+        function normalizeChar(ch) {
+            return ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+        }
+
+        function renderWordTiles(allRevealed = false) {
+            const container = document.getElementById('tiles-container');
+            container.innerHTML = '';
+
+            const chars = Array.from(state.currentItem.word);
+            let totalLetters = 0;
+            let revealedLetters = 0;
+
+            chars.forEach((ch, idx) => {
+                if (ch === ' ') {
+                    const sp = document.createElement('span');
+                    sp.className = 'slot-space';
+                    sp.setAttribute('aria-hidden', 'true');
+                    container.appendChild(sp);
+                    return;
+                }
+
+                if (ch === '-') {
+                    const hyphen = document.createElement('span');
+                    hyphen.className = 'slot-punct';
+                    hyphen.textContent = '-';
+                    container.appendChild(hyphen);
+                    return;
+                }
+
+                totalLetters += 1;
+                const isShown = allRevealed || state.revealedIndices.has(idx);
+                if (isShown) revealedLetters += 1;
+
+                const slot = document.createElement('div');
+                slot.className = 'letter-slot' + (isShown ? (allRevealed ? ' full-win' : ' revealed') : '');
+
+                const charSpan = document.createElement('span');
+                charSpan.className = 'char-val';
+                // N'affiche la lettre réelle que si elle a été devinée/révélée, sinon un espace réservé invisible
+                charSpan.textContent = isShown ? ch.toUpperCase() : '\u00A0';
+
+                const dotSpan = document.createElement('span');
+                dotSpan.className = 'dot-marker';
+                dotSpan.textContent = '•';
+                dotSpan.setAttribute('aria-hidden', 'true');
+
+                const dashSpan = document.createElement('span');
+                dashSpan.className = 'dash-bar';
+
+                slot.appendChild(charSpan);
+                slot.appendChild(dotSpan);
+                slot.appendChild(dashSpan);
+                container.appendChild(slot);
+            });
+
+            document.getElementById('letter-count-text').textContent = totalLetters;
+            document.getElementById('letters-found-badge').textContent =
+                `${revealedLetters} / ${totalLetters} lettre${revealedLetters > 1 ? 's' : ''} révélée${revealedLetters > 1 ? 's' : ''}`;
+        }
+
+        function clearChatLog() {
+            const log = document.getElementById('chat-log');
+            if (!log) return;
+            log.innerHTML = '<div class="chat-empty" id="chat-empty">Aucune proposition pour le moment. Les commentaires et lettres débloquées s\'afficheront ici.</div>';
+        }
+
+        function handleChatSubmit(event) {
+            event.preventDefault();
+            const input = document.getElementById('chat-input');
+            const text = input.value.trim();
+            if (!text) return;
+            processChatGuess(text, 'Commentaire Live');
+            input.value = '';
+            input.focus();
+        }
+
+        function processChatGuess(rawText, author = 'Spectateur') {
+            if (!state.currentItem || state.roundFinished) return;
+
+            const emptyEl = document.getElementById('chat-empty');
+            if (emptyEl) emptyEl.remove();
+
+            const targetWord = state.currentItem.word;
+            const normTarget = normalizeChar(targetWord);
+            const normGuess = normalizeChar(rawText);
+
+            // Vérifier si le commentaire correspond au mot entier (ou contient le mot exact)
+            const cleanedTarget = normTarget.replace(/[^A-Z0-9]/g, '');
+            const cleanedGuess = normGuess.replace(/[^A-Z0-9]/g, '');
+            const isFullWordMatch =
+                cleanedGuess.length > 0 &&
+                (cleanedGuess === cleanedTarget ||
+                 new RegExp(`\\b${cleanedTarget}\\b`).test(normGuess.replace(/[^A-Z0-9\s]/g, ' ')));
+
+            // Révéler automatiquement toutes les lettres présentes dans le commentaire
+            const guessLetters = new Set(normGuess.match(/[A-Z0-9]/g) || []);
+            const newlyRevealedChars = [];
+
+            Array.from(targetWord).forEach((ch, idx) => {
+                if (ch === ' ' || ch === '-') return;
+                const normCh = normalizeChar(ch);
+                if (guessLetters.has(normCh) && !state.revealedIndices.has(idx)) {
+                    state.revealedIndices.add(idx);
+                    newlyRevealedChars.push(ch.toUpperCase());
+                }
+            });
+
+            const uniqueNewlyRevealed = Array.from(new Set(newlyRevealedChars));
+
+            // Vérifier si toutes les lettres sont maintenant révélées
+            const allIndicesRevealed = Array.from(targetWord).every((ch, idx) => {
+                if (ch === ' ' || ch === '-') return true;
+                return state.revealedIndices.has(idx);
+            });
+
+            if (isFullWordMatch || allIndicesRevealed) {
+                const pointsEarned = 100 + Math.max(0, state.timeLeft) * 2;
+                appendChatEntry({
+                    author,
+                    guess: rawText,
+                    feedback: `🎉 Gagné ! +${pointsEarned} pts pour ${author} (« ${targetWord} »)`,
+                    type: 'win'
+                });
+                onWordDiscovered(true, author, pointsEarned);
+                return;
+            }
+
+            if (uniqueNewlyRevealed.length > 0) {
+                playLetterSound();
+                renderWordTiles(false);
+                appendChatEntry({
+                    author,
+                    guess: rawText,
+                    feedback: `✨ Lettre(s) révélée(s) : ${uniqueNewlyRevealed.join(', ')}`,
+                    type: 'hit'
+                });
+            } else {
+                appendChatEntry({
+                    author,
+                    guess: rawText,
+                    feedback: 'Aucune nouvelle lettre révélée',
+                    type: 'normal'
+                });
+            }
+        }
+
+        function appendChatEntry({ author, guess, feedback, type }) {
+            const log = document.getElementById('chat-log');
+            if (!log) return;
+            const item = document.createElement('div');
+            item.className = 'msg-item ' + (type === 'win' ? 'win' : type === 'hit' ? 'hit' : '');
+            item.innerHTML = `
+                <div class="msg-top">
+                    <span class="msg-author">${escapeHtml(author)}</span>
+                    <span class="msg-guess">${escapeHtml(guess)}</span>
+                </div>
+                <div class="msg-feedback ${type === 'normal' ? 'miss' : ''}">${escapeHtml(feedback)}</div>
+            `;
+            log.prepend(item);
+        }
+
+        // Génère un contour ovale cabossé à main levée (forme de patate / dessin d'enfant)
+        function buildPotatoPoints(cx, cy, rx, ry, m, seedOffset = 0) {
+            const pts = [];
+            const steps = 22;
+            for (let i = 0; i <= steps; i++) {
+                const t = (i / steps) * Math.PI * 2;
+                const bump = 1
+                    + 0.16 * Math.sin(t * 2 + seedOffset)
+                    + 0.11 * Math.cos(t * 3 - seedOffset * 0.7)
+                    + 0.05 * Math.sin(t * 5 + seedOffset * 1.3);
+                const x = toNormX(cx + Math.cos(t) * rx * bump, m);
+                const y = toNormY(cy + Math.sin(t) * ry * bump, m);
+                pts.push({ x, y });
+            }
+            return pts;
+        }
+
+        // Convertit une suite de points en courbes quadratiques souples à main levée (arrondit les coins rigides)
+        function traceHandDrawnPath(rawPts, progress, m, strokeIdx = 0, close = false) {
+            if (!rawPts || rawPts.length < 2) return;
+
+            const normPts = rawPts.map((pt, idx) => {
+                const jitterX = Math.sin(strokeIdx * 19.3 + idx * 7.1) * 1.35;
+                const jitterY = Math.cos(strokeIdx * 13.7 + idx * 9.4) * 1.35;
+                return {
+                    x: toNormX(pt[0], m) + jitterX,
+                    y: toNormY(pt[1], m) + jitterY
+                };
+            });
+
+            const list = close && normPts.length > 2
+                ? [...normPts, {
+                    x: normPts[0].x + Math.sin(strokeIdx * 23.1) * 1.8,
+                    y: normPts[0].y + Math.cos(strokeIdx * 17.9) * 1.8
+                }]
+                : normPts;
+
+            const totalSegs = list.length - 1;
+            const exact = progress * totalSegs;
+            const full = Math.floor(exact);
+            const frac = exact - full;
+
+            ctx.beginPath();
+            ctx.moveTo(list[0].x, list[0].y);
+
+            for (let i = 0; i < full && i < totalSegs; i++) {
+                const curr = list[i];
+                const next = list[i + 1];
+                if (i < totalSegs - 1) {
+                    const midX = (curr.x + next.x) / 2;
+                    const midY = (curr.y + next.y) / 2;
+                    ctx.quadraticCurveTo(curr.x, curr.y, midX, midY);
+                } else {
+                    ctx.lineTo(next.x, next.y);
+                }
+            }
+
+            if (full < totalSegs) {
+                const a = list[full];
+                const b = list[full + 1];
+                const ix = a.x + (b.x - a.x) * frac;
+                const iy = a.y + (b.y - a.y) * frac;
+                if (full > 0) {
+                    const prev = list[full - 1];
+                    const midX = (prev.x + a.x) / 2;
+                    const midY = (prev.y + a.y) / 2;
+                    ctx.quadraticCurveTo(midX, midY, ix, iy);
+                } else {
+                    ctx.lineTo(ix, iy);
+                }
+            }
+
+            ctx.stroke();
+        }
+
+        // Trace un trait organique et enfantin (courbes douces, patates cabossées, sans angles rigides)
+        function drawSimpleStroke(stroke, progress, m, strokeIdx = 0) {
+            ctx.save();
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = (stroke.width || 3.8) + 0.5;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            if (stroke.type === 'potato') {
+                const pts = buildPotatoPoints(stroke.cx, stroke.cy, stroke.rx, stroke.ry, m, strokeIdx * 1.7);
+                const total = pts.length - 1;
+                const exact = progress * total;
+                const full = Math.floor(exact);
+                const frac = exact - full;
+                ctx.beginPath();
+                ctx.moveTo(pts[0].x, pts[0].y);
+                for (let i = 0; i < full && i < total; i++) {
+                    const midX = (pts[i].x + pts[i + 1].x) / 2;
+                    const midY = (pts[i].y + pts[i + 1].y) / 2;
+                    ctx.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
+                }
+                if (full < total) {
+                    ctx.lineTo(
+                        pts[full].x + (pts[full + 1].x - pts[full].x) * frac,
+                        pts[full].y + (pts[full + 1].y - pts[full].y) * frac
+                    );
+                }
+                ctx.stroke();
+            } else if (stroke.type === 'path') {
+                traceHandDrawnPath(stroke.pts, progress, m, strokeIdx, stroke.close);
+            } else if (stroke.type === 'circle') {
+                const pts = buildPotatoPoints(stroke.cx, stroke.cy, stroke.r, stroke.r, m, strokeIdx * 2.1 + 0.5);
+                const total = pts.length - 1;
+                const exact = progress * total;
+                const full = Math.floor(exact);
+                const frac = exact - full;
+                ctx.beginPath();
+                ctx.moveTo(pts[0].x, pts[0].y);
+                for (let i = 0; i < full && i < total; i++) {
+                    ctx.lineTo(pts[i + 1].x, pts[i + 1].y);
+                }
+                if (full < total) {
+                    ctx.lineTo(
+                        pts[full].x + (pts[full + 1].x - pts[full].x) * frac,
+                        pts[full].y + (pts[full + 1].y - pts[full].y) * frac
+                    );
+                }
+                ctx.stroke();
+            } else if (stroke.type === 'ellipse') {
+                const pts = buildPotatoPoints(stroke.cx, stroke.cy, stroke.rx, stroke.ry, m, strokeIdx * 2.5 + 1.1);
+                const total = pts.length - 1;
+                const exact = progress * total;
+                const full = Math.floor(exact);
+                const frac = exact - full;
+                ctx.beginPath();
+                ctx.moveTo(pts[0].x, pts[0].y);
+                for (let i = 0; i < full && i < total; i++) {
+                    ctx.lineTo(pts[i + 1].x, pts[i + 1].y);
+                }
+                if (full < total) {
+                    ctx.lineTo(
+                        pts[full].x + (pts[full + 1].x - pts[full].x) * frac,
+                        pts[full].y + (pts[full + 1].y - pts[full].y) * frac
+                    );
+                }
+                ctx.stroke();
+            } else if (stroke.type === 'arc') {
+                const span = stroke.end - stroke.start;
+                const steps = 14;
+                const cx = toNormX(stroke.cx, m);
+                const cy = toNormY(stroke.cy, m);
+                const r = (stroke.r / 100) * m.size;
+                ctx.beginPath();
+                for (let i = 0; i <= steps; i++) {
+                    const t = i / steps;
+                    if (t > progress) break;
+                    const ang = stroke.start + span * t;
+                    const wobble = 1 + 0.05 * Math.sin(t * Math.PI * 3 + strokeIdx);
+                    const px = cx + Math.cos(ang) * r * wobble;
+                    const py = cy + Math.sin(ang) * r * wobble;
+                    if (i === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                }
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
+
+        function replayCurrentDrawing() {
+            stopAnimationLoop();
+            state.kidCelebrationActive = false;
+            document.getElementById('kid-mode-pill').classList.remove('active');
+            document.getElementById('canvas-frame').classList.remove('kid-paper');
+
+            if (!state.autoDrawHint) {
+                drawHiddenPlaceholder();
+                return;
+            }
+
+            const strokes = state.currentItem.strokes || [];
+            const durationPerStroke = 220 / state.drawingSpeed;
+            const totalDuration = Math.max(400, strokes.length * durationPerStroke);
+            const startTime = performance.now();
+
+            function step(now) {
+                const elapsed = now - startTime;
+                const m = getMetrics();
+                ctx.clearRect(0, 0, m.w, m.h);
+
+                for (let i = 0; i < strokes.length; i++) {
+                    const sStart = i * durationPerStroke;
+                    const sProgress = Math.max(0, Math.min(1, (elapsed - sStart) / durationPerStroke));
+                    if (sProgress > 0) {
+                        drawSimpleStroke(strokes[i], sProgress, m, i);
+                    }
+                }
+
+                if (elapsed < totalDuration) {
+                    state.animFrameId = requestAnimationFrame(step);
+                } else {
+                    ctx.clearRect(0, 0, m.w, m.h);
+                    strokes.forEach((st, idx) => drawSimpleStroke(st, 1, m, idx));
+                }
+            }
+
+            state.animFrameId = requestAnimationFrame(step);
+        }
+
+        /* -------------------- EFFET « DESSIN D'ENFANT » AUTOMATIQUE -------------------- */
+        function onWordDiscovered(awardPoints = true, winnerName = 'Gagnant', customPoints = 100) {
+            if (state.roundFinished) return;
+            state.roundWon = true;
+            state.roundFinished = true;
+
+            if (state.timerInterval) {
+                clearInterval(state.timerInterval);
+                state.timerInterval = null;
+            }
+
+            const cleanWinner = String(winnerName || 'Gagnant').trim() || 'Gagnant';
+            let winnerTotal = state.playerScores[cleanWinner] || 0;
+
+            if (awardPoints) {
+                const pts = Number.isFinite(customPoints) ? customPoints : 100;
+                winnerTotal += pts;
+                state.playerScores[cleanWinner] = winnerTotal;
+                state.score += pts;
+                state.foundCount += 1;
+                document.getElementById('score-val').textContent = state.score;
+                document.getElementById('found-val').textContent = state.foundCount;
+                playWinSound();
+            }
+
+            const winnerEl = document.getElementById('win-toast-winner');
+            if (winnerEl) {
+                winnerEl.textContent = `🏆 Gagnant : ${cleanWinner} (+${awardPoints ? customPoints : 0} pts • Total : ${winnerTotal} pts)`;
+            }
+
+            renderWordTiles(true);
+            launchKidCelebration('🎉 Gagné !');
+        }
+
+        function markRoundLost() {
+            if (!state.currentItem || state.roundFinished) return;
+            state.roundLost = true;
+            state.roundFinished = true;
+
+            if (state.timerInterval) {
+                clearInterval(state.timerInterval);
+                state.timerInterval = null;
+            }
+
+            const toast = document.getElementById('win-toast');
+            toast.style.borderColor = '#ef4444';
+            const titleEl = document.getElementById('win-toast-title');
+            titleEl.style.color = '#b91c1c';
+            titleEl.textContent = '❌ Perdu !';
+
+            const winnerEl = document.getElementById('win-toast-winner');
+            if (winnerEl) {
+                winnerEl.textContent = 'Temps écoulé (30s) — mot non trouvé.';
+            }
+
+            appendChatEntry({
+                author: 'Système',
+                guess: '30s écoulées',
+                feedback: `❌ Perdu ! Le mot était « ${state.currentItem.word} ».`,
+                type: 'normal'
+            });
+
+            renderWordTiles(true);
+            launchKidCelebration('❌ Perdu !');
+            titleEl.style.color = '#b91c1c';
+        }
+
+        function revealWordKidStyle(fromTimeout = false) {
+            if (!state.currentItem || state.roundFinished) return;
+            if (fromTimeout) {
+                markRoundLost();
+                return;
+            }
+            state.roundFinished = true;
+            if (state.timerInterval) {
+                clearInterval(state.timerInterval);
+                state.timerInterval = null;
+            }
+            const winnerEl = document.getElementById('win-toast-winner');
+            if (winnerEl) winnerEl.textContent = 'Mot révélé manuellement.';
+            renderWordTiles(true);
+            launchKidCelebration('👀 Mot révélé !');
+        }
+
+        function launchKidCelebration(titleText) {
+            stopAnimationLoop();
+            state.kidCelebrationActive = false;
+            document.getElementById('kid-mode-pill').classList.remove('active');
+            document.getElementById('canvas-frame').classList.remove('kid-paper');
+
+            const toast = document.getElementById('win-toast');
+            const titleEl = document.getElementById('win-toast-title');
+            titleEl.style.color = state.roundLost ? '#b91c1c' : '#15803d';
+            titleEl.textContent = titleText;
+            document.getElementById('win-toast-word').textContent = state.currentItem.word;
+            toast.classList.add('show');
+            replayCurrentDrawing();
+        }
+
+        // Trace le dessin en style enfantin naïf : léger tremblement à main levée + petites étoiles/cœurs simples
+        function drawKidCelebrationFrame(overallProgress, elapsedMs, crayonColor, customMetrics = null) {
+            const m = customMetrics || getMetrics();
+            ctx.clearRect(0, 0, m.w, m.h);
+
+            const strokes = state.currentItem.strokes || [];
+            const count = strokes.length;
+            let lastPen = null;
+
+            for (let i = 0; i < count; i++) {
+                const sStart = i / count;
+                const sEnd = (i + 1) / count;
+                if (overallProgress <= sStart) break;
+
+                const localP = Math.min(1, (overallProgress - sStart) / Math.max(0.0001, sEnd - sStart));
+                const color = KID_CRAYON_COLORS[i % KID_CRAYON_COLORS.length];
+                const jitterSeed = i * 31 + Math.floor((elapsedMs || 0) / 90);
+
+                const res = drawSingleKidStroke(strokes[i], localP, color, jitterSeed, m);
+                if (res) lastPen = res;
+            }
+
+            return lastPen;
+        }
+
+        function wobbleOffset(seed) {
+            const a = Math.sin(seed * 12.9898) * 43758.5453;
+            const frac = a - Math.floor(a);
+            return (frac - 0.5) * 4.6; // Tremblement enfantin bien vivant et naturel
+        }
+
+        function drawSingleKidStroke(stroke, progress, color, seed, m) {
+            ctx.save();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = (stroke.width || 3.6) + 1.6;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            let pen = null;
+
+            if (stroke.type === 'path') {
+                const pts = stroke.pts;
+                if (!pts || pts.length < 2) { ctx.restore(); return null; }
+                const totalSegs = pts.length - 1;
+                const exact = progress * totalSegs;
+                const full = Math.floor(exact);
+                const frac = exact - full;
+
+                ctx.beginPath();
+                const x0 = toNormX(pts[0][0], m) + wobbleOffset(seed + 1);
+                const y0 = toNormY(pts[0][1], m) + wobbleOffset(seed + 2);
+                ctx.moveTo(x0, y0);
+                pen = { x: x0, y: y0 };
+
+                for (let i = 0; i < full && i < totalSegs; i++) {
+                    const nx = toNormX(pts[i + 1][0], m) + wobbleOffset(seed + i * 3 + 3);
+                    const ny = toNormY(pts[i + 1][1], m) + wobbleOffset(seed + i * 3 + 4);
+                    ctx.quadraticCurveTo(
+                        toNormX(pts[i][0], m) + wobbleOffset(seed + i * 3 + 1),
+                        toNormY(pts[i][1], m) + wobbleOffset(seed + i * 3 + 2),
+                        (x0 + nx) * 0 + (nx + toNormX(pts[i][0], m)) / 2,
+                        (ny + toNormY(pts[i][1], m)) / 2
+                    );
+                    ctx.lineTo(nx, ny);
+                    pen = { x: nx, y: ny };
+                }
+
+                if (full < totalSegs) {
+                    const ax = toNormX(pts[full][0], m);
+                    const ay = toNormY(pts[full][1], m);
+                    const bx = toNormX(pts[full + 1][0], m);
+                    const by = toNormY(pts[full + 1][1], m);
+                    const ix = ax + (bx - ax) * frac + wobbleOffset(seed + 9);
+                    const iy = ay + (by - ay) * frac + wobbleOffset(seed + 10);
+                    ctx.lineTo(ix, iy);
+                    pen = { x: ix, y: iy };
+                }
+                ctx.stroke();
+            } else if (stroke.type === 'circle' || stroke.type === 'potato') {
+                const cx = toNormX(stroke.cx, m) + wobbleOffset(seed + 1);
+                const cy = toNormY(stroke.cy, m) + wobbleOffset(seed + 2);
+                const r = (stroke.r / 100) * m.size;
+                const steps = 18;
+                const maxStep = Math.floor(steps * progress);
+                ctx.beginPath();
+                for (let i = 0; i <= maxStep; i++) {
+                    const t = (i / steps) * Math.PI * 2;
+                    const bump = 1 + 0.14 * Math.sin(t * 2 + seed) + 0.08 * Math.cos(t * 3 - seed);
+                    const px = cx + Math.cos(t) * r * bump + wobbleOffset(seed + i);
+                    const py = cy + Math.sin(t) * r * bump + wobbleOffset(seed + i + 7);
+                    if (i === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                    pen = { x: px, y: py };
+                }
+                ctx.stroke();
+            } else if (stroke.type === 'ellipse') {
+                const cx = toNormX(stroke.cx, m) + wobbleOffset(seed + 1);
+                const cy = toNormY(stroke.cy, m) + wobbleOffset(seed + 2);
+                const rx = (stroke.rx / 100) * m.size;
+                const ry = (stroke.ry / 100) * m.size;
+                const steps = 18;
+                const maxStep = Math.floor(steps * progress);
+                ctx.beginPath();
+                for (let i = 0; i <= maxStep; i++) {
+                    const t = (i / steps) * Math.PI * 2;
+                    const bump = 1 + 0.13 * Math.sin(t * 2 + seed) + 0.08 * Math.cos(t * 3 - seed);
+                    const px = cx + Math.cos(t) * rx * bump + wobbleOffset(seed + i);
+                    const py = cy + Math.sin(t) * ry * bump + wobbleOffset(seed + i + 7);
+                    if (i === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                    pen = { x: px, y: py };
+                }
+                ctx.stroke();
+            } else if (stroke.type === 'arc') {
+                const cx = toNormX(stroke.cx, m) + wobbleOffset(seed + 1);
+                const cy = toNormY(stroke.cy, m) + wobbleOffset(seed + 2);
+                const r = (stroke.r / 100) * m.size;
+                const span = stroke.end - stroke.start;
+                const steps = 14;
+                const maxStep = Math.floor(steps * progress);
+                ctx.beginPath();
+                for (let i = 0; i <= maxStep; i++) {
+                    const t = i / steps;
+                    const ang = stroke.start + span * t;
+                    const bump = 1 + 0.06 * Math.sin(t * Math.PI * 2 + seed);
+                    const px = cx + Math.cos(ang) * r * bump + wobbleOffset(seed + i);
+                    const py = cy + Math.sin(ang) * r * bump + wobbleOffset(seed + i + 5);
+                    if (i === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                    pen = { x: px, y: py };
+                }
+                ctx.stroke();
+            }
+
+            ctx.restore();
+            return pen;
+        }
+
+        function drawBigKidCrayon(x, y, color) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(-Math.PI / 4);
+
+            // Corps du gros crayon de couleur
+            ctx.fillStyle = color;
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.roundRect(-6, -34, 12, 26, 4);
+            ctx.fill();
+            ctx.stroke();
+
+            // Pointe du crayon
+            ctx.beginPath();
+            ctx.moveTo(-6, -8);
+            ctx.lineTo(0, 2);
+            ctx.lineTo(6, -8);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        function drawSimpleKidDoodles(m, alpha) {
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.lineWidth = 2.5;
+            ctx.lineCap = 'round';
+
+            // Petite croix étoile en haut à gauche
+            ctx.strokeStyle = '#f59e0b';
+            const x1 = m.offsetX * 0.55 + 14;
+            const y1 = m.offsetY + 22;
+            ctx.beginPath();
+            ctx.moveTo(x1 - 7, y1); ctx.lineTo(x1 + 7, y1);
+            ctx.moveTo(x1, y1 - 7); ctx.lineTo(x1, y1 + 7);
+            ctx.stroke();
+
+            // Petit cœur simple en haut à droite
+            ctx.strokeStyle = '#ec4899';
+            const x2 = m.w - Math.max(24, m.offsetX * 0.55 + 14);
+            const y2 = m.offsetY + 24;
+            ctx.beginPath();
+            ctx.moveTo(x2, y2 + 5);
+            ctx.lineTo(x2 - 7, y2 - 2);
+            ctx.arc(x2 - 3.5, y2 - 4, 3.5, Math.PI, 0);
+            ctx.arc(x2 + 3.5, y2 - 4, 3.5, Math.PI, 0);
+            ctx.lineTo(x2, y2 + 5);
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        /* =========================================================================
+           9. MODE « DESSINER SOI-MÊME »
+           ========================================================================= */
+        function attachSelfDrawingListeners() {
+            const getPos = (e) => {
+                const rect = canvas.getBoundingClientRect();
+                const clientX = e.touches && e.touches[0] ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches && e.touches[0] ? e.touches[0].clientY : e.clientY;
+                return { x: clientX - rect.left, y: clientY - rect.top };
+            };
+
+            const startDraw = (e) => {
+                if (state.mode !== 'self') return;
+                e.preventDefault();
+                const pt = getPos(e);
+                state.activeUserStroke = {
+                    color: state.penColor,
+                    size: state.penSize,
+                    points: [pt]
+                };
+            };
+
+            const moveDraw = (e) => {
+                if (state.mode !== 'self' || !state.activeUserStroke) return;
+                e.preventDefault();
+                const pt = getPos(e);
+                state.activeUserStroke.points.push(pt);
+                renderSelfCanvas();
+            };
+
+            const endDraw = () => {
+                if (state.mode !== 'self' || !state.activeUserStroke) return;
+                if (state.activeUserStroke.points.length > 1) {
+                    state.userStrokes.push(state.activeUserStroke);
+                }
+                state.activeUserStroke = null;
+                renderSelfCanvas();
+            };
+
+            canvas.addEventListener('mousedown', startDraw);
+            window.addEventListener('mousemove', moveDraw);
+            window.addEventListener('mouseup', endDraw);
+
+            canvas.addEventListener('touchstart', startDraw, { passive: false });
+            canvas.addEventListener('touchmove', moveDraw, { passive: false });
+            window.addEventListener('touchend', endDraw);
+        }
+
+        function renderSelfCanvas() {
+            const m = getMetrics();
+            ctx.clearRect(0, 0, m.w, m.h);
+
+            const all = state.activeUserStroke
+                ? [...state.userStrokes, state.activeUserStroke]
+                : state.userStrokes;
+
+            all.forEach(st => {
+                if (!st.points || st.points.length < 2) return;
+                ctx.save();
+                ctx.strokeStyle = st.color;
+                ctx.lineWidth = st.size;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.beginPath();
+                ctx.moveTo(st.points[0].x, st.points[0].y);
+                for (let i = 1; i < st.points.length; i++) {
+                    ctx.lineTo(st.points[i].x, st.points[i].y);
+                }
+                ctx.stroke();
+                ctx.restore();
+            });
+        }
+
+        function undoUserStroke() {
+            state.userStrokes.pop();
+            renderSelfCanvas();
+        }
+
+        function clearUserCanvas() {
+            state.userStrokes = [];
+            renderSelfCanvas();
+        }
+
+        function validateSelfDrawing() {
+            if (!state.currentItem || state.roundFinished) return;
+            const pts = 100 + Math.max(0, state.timeLeft) * 2;
+            onWordDiscovered(true, 'Dessinateur', pts);
+        }
+
+        /* =========================================================================
+           10. CATALOGUE DES 116 MOTS
+           ========================================================================= */
+        function openCatalog() {
+            document.getElementById('catalog-modal').classList.add('open');
+            renderCatalogList();
+        }
+
+        function closeCatalog() {
+            document.getElementById('catalog-modal').classList.remove('open');
+        }
+
+        function renderCatalogList() {
+            const query = (document.getElementById('catalog-search').value || '').trim().toLowerCase();
+            const cat = document.getElementById('catalog-cat-filter').value;
+            const grid = document.getElementById('catalog-grid');
+            grid.innerHTML = '';
+
+            const filtered = WORDS_DB.filter(item => {
+                const matchCat = cat === 'Toutes' || item.category === cat;
+                const matchText = !query || item.word.toLowerCase().includes(query) || item.category.toLowerCase().includes(query);
+                return matchCat && matchText;
+            });
+
+            filtered.forEach(item => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'word-card-btn';
+                btn.innerHTML = `
+                    <span class="word-card-name">${escapeHtml(item.word)}</span>
+                    <span class="word-card-cat">${escapeHtml(item.category)}</span>
+                `;
+                btn.onclick = () => {
+                    closeCatalog();
+                    nextRound(item);
+                };
+                grid.appendChild(btn);
+            });
+
+            if (filtered.length === 0) {
+                grid.innerHTML = '<div style="grid-column:1/-1; text-align:center; color:#64748b; padding:20px;">Aucun mot trouvé.</div>';
+            }
+        }
+
+        // Démarrage
+        window.addEventListener('DOMContentLoaded', () => {
+            initApp();
+            updateTikTokAccountUI();
+        });
+    </script>
+</body>
+</html>
