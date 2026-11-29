@@ -77,6 +77,23 @@ function resolveCreatorTikTokUsername(owner, fallback = '') {
         .find(username => /^[a-zA-Z0-9._]{1,32}$/.test(username)) || '';
 }
 
+function resolveCreatorOverlayTikTokUsername(owner, fallback = '') {
+    const key = String(owner || '').trim().toLocaleLowerCase();
+    const settingsUsername = store.getCreatorSettings(key).tiktokUsername;
+    const candidates = [settingsUsername, fallback, creatorTikTokDefaults[key]];
+    return candidates
+        .map(username => String(username || '').trim().replace(/^@/, ''))
+        .find(username => /^[a-zA-Z0-9._]{1,32}$/.test(username)) || '';
+}
+
+function getTreasureOverlayTikTokUsername(owner) {
+    const settings = store.getCreatorSettings(owner);
+    return resolveCreatorOverlayTikTokUsername(
+        owner,
+        store.getAccountLiveTts(owner)?.username || settings.arcadeTreasureTikTokUsername
+    );
+}
+
 const liveAlertTikTokUsername = resolveCreatorTikTokUsername(
     'griffon',
     process.env.LIVE_ALERT_TIKTOK_USERNAME || process.env.TIKTOK_USERNAME || 'cityhunter698'
@@ -633,8 +650,13 @@ function canUseCreatorTts(username) {
     return access.canUseCreatorService(username, 'tts');
 }
 
+function canUseCreatorOverlay(username) {
+    return Boolean(username && canUseCreatorTts(username) &&
+        !store.isAccountTtsLinkRevoked(username));
+}
+
 function hasTreasureOverlayAccess(username) {
-    return Boolean(username && canUseCreatorTts(username));
+    return canUseCreatorOverlay(username);
 }
 
 function getProgressOverlaySettings(owner) {
@@ -857,7 +879,7 @@ function getLiveTtsSource(token) {
         const storedHash = Buffer.from(source.tokenHash, 'hex');
         if (storedHash.length === providedHash.length &&
             crypto.timingSafeEqual(storedHash, providedHash)) {
-            if (!source.accountUsername || !canUseCreatorTts(source.accountUsername)) return null;
+            if (!source.accountUsername || !canUseCreatorOverlay(source.accountUsername)) return null;
             return {
                 ...source,
                 username: resolveCreatorTikTokUsername(source.accountUsername, source.username)
@@ -1310,7 +1332,7 @@ async function saveAdminGame(body) {
 function canManageMedia(req) {
     if (!access.isAuthenticated(req)) return false;
     const username = access.usernameForRequest(req);
-    return Boolean(username) && access.canUseCreatorService(username, 'tts');
+    return canUseCreatorOverlay(username);
 }
 
 function validPushEndpoint(value) {
@@ -1436,13 +1458,14 @@ const handleMedia = createMediaAdmin({
     getUser: req => access.usernameForRequest(req),
     canManage: canManageMedia,
     canManageCarousel: req => access.isAuthenticated(req),
-    canManageUser: username => access.canUseCarousel(username),
+    canManageUser: username => canUseCreatorOverlay(username),
+    onOverlayRevoke: username => closeCreatorMediaOverlaySockets(username),
     getTikTokUsername: getOverlayTiktokUsername,
     readJsonBody: (...args) => readJsonBody(...args)
 });
 
 function getOverlayTiktokUsername(owner) {
-    return resolveCreatorTikTokUsername(owner, store.getAccountLiveTts(owner)?.username);
+    return resolveCreatorOverlayTikTokUsername(owner, store.getAccountLiveTts(owner)?.username);
 }
 
 function getFaceAvatarOverlayModelPath(owner, modelId, modelFormat) {
@@ -1856,7 +1879,7 @@ const server = http.createServer((req, res) => {
         const owner = token
             ? store.getCreatorAvatarOverlayOwner(token)
             : getFaceAvatarOverlayUser(req);
-        if (!owner || !canUseCreatorTts(owner)) {
+        if (!owner || !canUseCreatorOverlay(owner)) {
             res.writeHead(404, { 'Cache-Control': 'no-store' });
             res.end('Avatar introuvable.');
             return;
@@ -1917,7 +1940,7 @@ const server = http.createServer((req, res) => {
     }
     if (pathname === '/api/progress-overlay-settings' && req.method === 'GET') {
         const owner = handleMedia.findOverlayOwner(requestUrl.searchParams.get('token'));
-        if (!owner || !canUseCreatorTts(owner)) {
+        if (!owner || !canUseCreatorOverlay(owner)) {
             res.writeHead(403, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ message: 'Lien overlay invalide ou accès révoqué.' }));
             return;
@@ -1929,7 +1952,7 @@ const server = http.createServer((req, res) => {
     if (pathname === '/api/progress-overlay-settings' && req.method === 'POST') {
         readJsonBody(req, res, body => {
             const owner = handleMedia.findOverlayOwner(body.token);
-            if (!owner || !canUseCreatorTts(owner)) {
+            if (!owner || !canUseCreatorOverlay(owner)) {
                 res.writeHead(403, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
                 res.end(JSON.stringify({ message: 'Lien overlay invalide ou accès révoqué.' }));
                 return;
@@ -1958,7 +1981,7 @@ const server = http.createServer((req, res) => {
     }
     if (pathname === '/progress-overlay.html' && req.method === 'GET') {
         const owner = handleMedia.findOverlayOwner(requestUrl.searchParams.get('token'));
-        if (!owner || !canUseCreatorTts(owner)) {
+        if (!owner || !canUseCreatorOverlay(owner)) {
             res.writeHead(404, { 'Cache-Control': 'no-store' });
             res.end('Lien overlay invalide ou accès révoqué.');
             return;
@@ -2532,7 +2555,7 @@ const server = http.createServer((req, res) => {
         res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({
             owner,
-            username: settings.arcadeTreasureTikTokUsername || settings.tiktokUsername || '',
+            username: getTreasureOverlayTikTokUsername(owner),
             enabled: settings.arcadeTreasureChestEnabled === true,
             resetAt: Number.isSafeInteger(settings.arcadeTreasureGiftResetAt)
                 ? settings.arcadeTreasureGiftResetAt
@@ -2608,13 +2631,16 @@ const server = http.createServer((req, res) => {
             return;
         }
         readJsonBody(req, res, body => {
-            const tiktokUsername = String(body.tiktokUsername || '').trim().replace(/^@/, '');
+            const owner = access.usernameForRequest(req);
+            const tiktokUsername = resolveCreatorOverlayTikTokUsername(
+                owner,
+                store.getAccountLiveTts(owner)?.username || body.tiktokUsername
+            );
             if (!/^[a-zA-Z0-9._]{1,32}$/.test(tiktokUsername)) {
                 res.writeHead(400, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
                 res.end(JSON.stringify({ message: 'Saisis un pseudo TikTok valide (1 à 32 caractères).' }));
                 return;
             }
-            const owner = access.usernameForRequest(req);
             const currentSettings = store.getCreatorSettings(owner);
             const token = currentSettings.arcadeTreasureOverlayToken || crypto.randomBytes(32).toString('hex');
             const usernameChanged = currentSettings.arcadeTreasureTikTokUsername !== tiktokUsername;
@@ -2664,7 +2690,7 @@ const server = http.createServer((req, res) => {
                 ? creatorSettings.arcadeTreasureLayoutEditing === true
                 : false,
             arcadeTreasureTikTokUsername: username
-                ? creatorSettings.arcadeTreasureTikTokUsername || creatorSettings.tiktokUsername || ''
+                ? getTreasureOverlayTikTokUsername(username)
                 : '',
             arcadeTreasureOverlayToken: username
                 ? creatorSettings.arcadeTreasureOverlayToken || ''
@@ -2881,7 +2907,8 @@ const server = http.createServer((req, res) => {
             res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({
                 active: Boolean(source),
-                revoked: store.isAccountTtsLinkRevoked(username) &&
+                revoked: !access.isAdminUser(username) &&
+                    store.isAccountTtsLinkRevoked(username) &&
                     !access.hasActiveSubscription(store.getAccount(username)),
                 username: tiktokUsername,
                 locked: creatorSettings.locked === true,
@@ -2915,15 +2942,21 @@ const server = http.createServer((req, res) => {
                     error.statusCode = 409;
                     throw error;
                 }
-                if (store.isAccountTtsLinkRevoked(username) &&
+                if (!access.isAdminUser(username) &&
+                    store.isAccountTtsLinkRevoked(username) &&
                     !access.hasActiveSubscription(store.getAccount(username))) {
                     const error = new Error('Le lien TTS a été révoqué par l’administrateur. Contacte-le pour rétablir ton accès.');
                     error.statusCode = 403;
                     throw error;
                 }
+                const previousTikTokUsername =
+                    store.getCreatorSettings(username).tiktokUsername || existing?.username || '';
                 const result = createAccountLiveTts(username, body.username);
                 store.setCreatorTiktokUsername(username, result.username);
                 store.setAccountTtsLinkRevoked(username, false);
+                if (previousTikTokUsername.toLocaleLowerCase() !== result.username.toLocaleLowerCase()) {
+                    closeCreatorTikTokOverlaySockets(username);
+                }
                 if (existing) {
                     closeAccountLiveTtsSockets(username);
                     closeTtsControlSockets(username);
@@ -2990,14 +3023,14 @@ const server = http.createServer((req, res) => {
             const hostUsername = access.usernameForRequest(req);
             const hostRoomNumber = getCreatorRoomNumber(hostUsername) || 1;
             const activeTtsSources = store.listAccountLiveTtsSources()
-                .filter(([accountUsername]) => canUseCreatorTts(accountUsername))
+                .filter(([accountUsername]) => canUseCreatorOverlay(accountUsername))
                 .map(([accountUsername, source]) => ({
                     accountUsername,
                     username: source.username,
                     legacy: false
                 }));
             const legacySource = store.getLiveTtsSource();
-            if (legacySource?.accountUsername && canUseCreatorTts(legacySource.accountUsername)) {
+            if (legacySource?.accountUsername && canUseCreatorOverlay(legacySource.accountUsername)) {
                 activeTtsSources.unshift({
                     accountUsername: legacySource.accountUsername,
                     username: legacySource.username,
@@ -3116,9 +3149,15 @@ const server = http.createServer((req, res) => {
                             body.gameIds.length === 0) {
                             throw invalidAdminInput('Un abonné actif doit conserver l’accès à au moins un jeu.');
                         }
+                        const previousTikTokUsername =
+                            store.getCreatorSettings(username).tiktokUsername ||
+                            store.getAccountLiveTts(username)?.username || '';
                         store.setCreatorGameAccess(username, body.gameIds);
                         store.setCreatorRoom(username, roomNumber);
                         store.setCreatorTiktokUsername(username, tiktokUsername || null);
+                        if (previousTikTokUsername.toLocaleLowerCase() !== tiktokUsername.toLocaleLowerCase()) {
+                            closeCreatorTikTokOverlaySockets(username);
+                        }
                     }
                     store.setCreatorSettingsLocked(username, body.locked);
                 } else if (store.getCreatorSettings(username).locked === true) {
@@ -3179,6 +3218,7 @@ const server = http.createServer((req, res) => {
                         if (session.username.toLowerCase() === username) applicationPresence.delete(clientId);
                     }
                     closeAuthenticatedSockets(username);
+                    closeCreatorTikTokOverlaySockets(username);
                     if (removedSources.ttsSource) closeLiveTtsSockets(removedSources.ttsSource.username);
                     if (removedSources.legacyTtsSource) closeLiveTtsSockets(removedSources.legacyTtsSource.username);
                 } else if (body.action === 'room-open') {
@@ -3199,6 +3239,7 @@ const server = http.createServer((req, res) => {
                             if (session.username.toLowerCase() === username) applicationPresence.delete(clientId);
                         }
                         closeAuthenticatedSockets(username);
+                        closeCreatorTikTokOverlaySockets(username);
                     }
                 } else if (body.action === 'room') {
                     const roomNumber = body.roomNumber;
@@ -3253,6 +3294,7 @@ const server = http.createServer((req, res) => {
                             store.saveAccountLiveTts(username, null);
                             closeLiveTtsSockets(existing.username);
                         }
+                        closeCreatorTikTokOverlaySockets(username);
                         closeTtsControlSockets(username);
                     }
                     if (service === 'games' && !body.enabled) {
@@ -3297,9 +3339,14 @@ const server = http.createServer((req, res) => {
                         closeLiveTtsSockets(existing.username);
                         closeTtsControlSockets(username);
                     }
+                    const previousTikTokUsername =
+                        store.getCreatorSettings(username).tiktokUsername || existing?.username || '';
                     const result = createAccountLiveTts(username, body.username);
                     store.setCreatorTiktokUsername(username, result.username);
                     store.setAccountTtsLinkRevoked(username, false);
+                    if (previousTikTokUsername.toLocaleLowerCase() !== result.username.toLocaleLowerCase()) {
+                        closeCreatorTikTokOverlaySockets(username);
+                    }
                     res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
                     res.end(JSON.stringify({ success: true, ...result }));
                     return;
@@ -3315,6 +3362,7 @@ const server = http.createServer((req, res) => {
                     }
                     store.saveAccountLiveTts(username, null);
                     store.setAccountTtsLinkRevoked(username, true);
+                    closeCreatorTikTokOverlaySockets(username);
                     closeLiveTtsSockets(existing.username);
                     closeTtsControlSockets(username);
                 } else if (body.action === 'legacy-tts-revoke') {
@@ -3435,7 +3483,7 @@ const server = http.createServer((req, res) => {
         }
         const source = store.getLiveTtsSource();
         res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-        const active = Boolean(source?.accountUsername && canUseCreatorTts(source.accountUsername));
+        const active = Boolean(source?.accountUsername && canUseCreatorOverlay(source.accountUsername));
         res.end(JSON.stringify({ active, username: active ? source.username : null }));
         return;
     }
@@ -3446,11 +3494,11 @@ const server = http.createServer((req, res) => {
             return;
         }
         const source = store.getLiveTtsSource();
-        const activeSource = source?.accountUsername && canUseCreatorTts(source.accountUsername)
+        const activeSource = source?.accountUsername && canUseCreatorOverlay(source.accountUsername)
             ? source
             : null;
         const accountSources = store.listAccountLiveTtsSources()
-            .filter(([accountUsername]) => canUseCreatorTts(accountUsername))
+            .filter(([accountUsername]) => canUseCreatorOverlay(accountUsername))
             .map(([, item]) => item);
         const protectedSubscriberTtsNames = new Set([
             ...(activeSource &&
@@ -4735,6 +4783,31 @@ function closeTreasureOverlaySockets(username) {
     }
 }
 
+function closeCreatorMediaOverlaySockets(username) {
+    const normalizedUsername = username.toLowerCase();
+    for (const [socket, owner] of overlaySockets) {
+        if (owner.toLowerCase() === normalizedUsername) socket.terminate();
+    }
+    for (const [socket, connection] of voiceMaskSockets) {
+        if (connection.owner.toLowerCase() === normalizedUsername) socket.terminate();
+    }
+}
+
+function closeCreatorOverlaySockets(username) {
+    const normalizedUsername = username.toLowerCase();
+    closeCreatorMediaOverlaySockets(normalizedUsername);
+    closeTreasureOverlaySockets(normalizedUsername);
+    for (const [socket, connection] of faceAvatarSockets) {
+        if (connection.owner.toLowerCase() === normalizedUsername) socket.terminate();
+    }
+}
+
+function closeCreatorTikTokOverlaySockets(username) {
+    const normalizedUsername = username.toLowerCase();
+    closeAccountLiveTtsSockets(normalizedUsername);
+    closeCreatorOverlaySockets(normalizedUsername);
+}
+
 function sendTreasureLiveState(session, socket) {
     if (!session || socket.readyState !== WebSocket.OPEN) return;
     const treasureSource = treasureOverlaySocketTikTokUsernames.get(socket);
@@ -4805,7 +4878,7 @@ server.on('upgrade', (req, socket, head) => {
     const voiceMaskOwner = voiceMaskOverlay?.owner?.toLowerCase() || null;
     const canUseVoiceMask = Boolean(
         voiceMaskOwner &&
-        canUseCreatorTts(voiceMaskOwner) &&
+        canUseCreatorOverlay(voiceMaskOwner) &&
         (voiceMaskRole === 'control' || voiceMaskRole === 'overlay')
     );
     const isFaceAvatarRequest = requestUrl.pathname === '/face-avatar-relay';
@@ -4819,7 +4892,7 @@ server.on('upgrade', (req, socket, head) => {
         : null;
     const canUseFaceAvatar = Boolean(
         faceAvatarOwner &&
-        canUseCreatorTts(faceAvatarOwner) &&
+        canUseCreatorOverlay(faceAvatarOwner) &&
         faceAvatarSettings?.enabled === true &&
         faceAvatarSettings.token === faceAvatarToken &&
         faceAvatarSettings.modelId &&
@@ -4837,7 +4910,7 @@ server.on('upgrade', (req, socket, head) => {
     const canUseTreasureOverlay = Boolean(treasureSettings &&
         hasTreasureOverlayAccess(treasureOverlayOwner) &&
         treasureSettings.arcadeTreasureChestEnabled === true &&
-        treasureSettings.arcadeTreasureTikTokUsername);
+        getTreasureOverlayTikTokUsername(treasureOverlayOwner));
     const isTtsControlRequest = requestUrl.pathname === '/live-tts-control';
     const overlay = requestUrl.pathname === '/media-overlay-relay'
         ? handleMedia.findOverlay(requestUrl.searchParams.get('token'))
@@ -4926,7 +4999,7 @@ server.on('upgrade', (req, socket, head) => {
             treasureOverlaySocketOwners.set(webSocket, treasureOverlayOwner);
             treasureOverlaySocketTikTokUsernames.set(
                 webSocket,
-                String(treasureSettings.arcadeTreasureTikTokUsername || '').toLocaleLowerCase()
+                getTreasureOverlayTikTokUsername(treasureOverlayOwner).toLocaleLowerCase()
             );
         }
         wss.emit('connection', webSocket, req);
@@ -4935,22 +5008,23 @@ server.on('upgrade', (req, socket, head) => {
 
 setInterval(() => {
     for (const [socket, owner] of overlaySockets) {
-        if (!canUseCreatorTts(owner)) socket.terminate();
+        if (!canUseCreatorOverlay(owner)) socket.terminate();
     }
     for (const [socket, connection] of voiceMaskSockets) {
         const activeOverlay = handleMedia.findOverlay(connection.token);
-        if (!canUseCreatorTts(connection.owner) ||
+        if (!canUseCreatorOverlay(connection.owner) ||
             activeOverlay?.owner?.toLowerCase() !== connection.owner) socket.terminate();
     }
     for (const [socket, owner] of treasureOverlaySocketOwners) {
         const settings = store.getCreatorSettings(owner);
         if (settings.arcadeTreasureChestEnabled !== true ||
-            !settings.arcadeTreasureTikTokUsername ||
+            !getTreasureOverlayTikTokUsername(owner) ||
             !hasTreasureOverlayAccess(owner)) socket.terminate();
     }
     for (const [username, account] of store.listAccounts()) {
         if (!account.subscriptionId || access.hasActiveSubscription(account)) continue;
         closeAuthenticatedSockets(username);
+        closeCreatorTikTokOverlaySockets(username);
         closeTtsControlSockets(username);
         const source = store.getAccountLiveTts(username);
         if (source) closeLiveTtsSockets(source.username);
@@ -5564,7 +5638,7 @@ wss.on('connection', (socket, req) => {
             ? store.getCreatorSettings(treasureOverlayOwner)
             : null;
         const requestedUsername = treasureOverlayOwner
-            ? treasureSettings?.arcadeTreasureTikTokUsername || ''
+            ? getTreasureOverlayTikTokUsername(treasureOverlayOwner)
             : String(request.username || '').trim().replace(/^@/, '');
         if (treasureOverlayOwner &&
             (treasureSettings?.arcadeTreasureChestEnabled !== true || !requestedUsername)) {

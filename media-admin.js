@@ -294,6 +294,7 @@ function createMediaAdmin({
     canManage,
     canManageCarousel = canManage,
     canManageUser,
+    onOverlayRevoke,
     getTikTokUsername = () => '',
     readJsonBody
 }) {
@@ -324,8 +325,8 @@ function createMediaAdmin({
 
     function overlayUsername(owner) {
         const entry = readTokens()[owner];
-        return normalizeTikTokUsername(entry?.username) ||
-            normalizeTikTokUsername(getTikTokUsername(owner));
+        return normalizeTikTokUsername(getTikTokUsername(owner)) ||
+            normalizeTikTokUsername(entry?.username);
     }
 
     function setOverlayUsername(owner, username) {
@@ -668,6 +669,7 @@ function createMediaAdmin({
         }
         if (body.action === 'import-url') return importFromUrl(owner, body.url);
         if (body.action === 'overlay-create' || body.action === 'overlay-regenerate') {
+            if (!canManageUser(owner)) throw fail('L’accès TikTok est révoqué pour ce compte.');
             const username = normalizeTikTokUsername(body.username || overlayUsername(owner));
             if (!username && !carouselOnly) {
                 throw fail('Saisis ton pseudo TikTok pour connecter les overlays à ton direct.');
@@ -678,9 +680,14 @@ function createMediaAdmin({
         }
         if (body.action === 'overlay-set-username') {
             if (carouselOnly) throw fail('Cette action n’est pas disponible depuis la page Carrousel.');
+            if (!canManageUser(owner)) throw fail('L’accès TikTok est révoqué pour ce compte.');
             return { success: true, overlayUsername: setOverlayUsername(owner, body.username) };
         }
-        if (body.action === 'overlay-revoke') { revokeOverlay(owner); return { success: true, overlayPath: null }; }
+        if (body.action === 'overlay-revoke') {
+            revokeOverlay(owner);
+            onOverlayRevoke(owner);
+            return { success: true, overlayPath: null };
+        }
         if (body.action === 'cache-tiktok-gift-catalog') {
             if (!Array.isArray(body.gifts) || !body.gifts.length || body.gifts.length > MAX_TIKTOK_GIFTS) {
                 throw fail('Le catalogue des cadeaux TikTok est invalide.');
@@ -869,7 +876,7 @@ function createMediaAdmin({
 
     function serveFile(req, res, owner, id) {
         const type = OWNER_PATTERN.test(owner) && FILE_PATTERN.test(id) && MEDIA_TYPES[path.extname(id).slice(1)];
-        if (!type) { res.writeHead(404); res.end('Média introuvable.'); return; }
+        if (!type || !canManageUser(owner)) { res.writeHead(404); res.end('Média introuvable.'); return; }
         const filePath = path.join(ownerDir(owner), id);
         fs.stat(filePath, (error, stat) => {
             if (error) { res.writeHead(404); res.end('Média introuvable.'); return; }
@@ -918,6 +925,10 @@ function createMediaAdmin({
         if (pathname === '/api/media-alerts' && req.method === 'GET') {
             const owner = String(searchParams?.get('user') || '').trim().toLowerCase();
             if (!OWNER_PATTERN.test(owner)) { send(res, 400, { message: 'Compte invalide.' }); return true; }
+            if (!canManageUser(owner)) {
+                send(res, 403, { message: 'L’accès média de ce compte est révoqué.' });
+                return true;
+            }
             const alerts = {};
             try {
                 for (const [event, alert] of Object.entries(readIndex(owner).alerts)) {
