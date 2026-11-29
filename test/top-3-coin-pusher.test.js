@@ -155,6 +155,8 @@ test('les cadeaux normalisés du relais ajoutent toutes leurs pièces et la phot
     assert.equal(vm.runInContext('pusherState.dropQueue.length', context), 12);
     assert.equal(vm.runInContext('pusherState.queue[0].turns', context), 12);
     assert.equal(vm.runInContext("pusherState.playerAvatars['@liveuser']", context), 'data:image/png;base64,aGVsbG8=');
+    vm.runInContext('stepPusherPhysics()', context);
+    assert.ok(vm.runInContext("pusherState.items.some(item => item.owner === '@liveuser' && item.isReal)", context));
 });
 
 test('les scripts embarqués sont syntaxiquement valides', () => {
@@ -261,6 +263,22 @@ test('RUN débite le nombre reçu et ajoute les mêmes jetons au jeu', () => {
     assert.equal(vm.runInContext('pusherState.queue[0].turns', context), 4);
     assert.equal(vm.runInContext('pusherState.queue[0].isReal', context), true);
     assert.equal(elements.walletUsername.textContent, '@joueur');
+    vm.runInContext('stepPusherPhysics()', context);
+    assert.ok(vm.runInContext("pusherState.items.some(item => item.owner === '@joueur' && item.isReal)", context));
+});
+
+test('signale les lancers en attente jusqu’au vidage de la table si la réserve est vide', () => {
+    const elements = { hudStreamStatus: { textContent: '' } };
+    const { context } = createGameContext({ elements });
+
+    vm.runInContext(`
+        pusherState.remainingJetons = 0;
+        pusherState.items = [{ kind: 'coin' }];
+        pusherState.dropQueue = [{ x: 120, sender: '@joueur', isReal: true }];
+        updatePusherHUD();
+    `, context);
+
+    assert.match(elements.hudStreamStatus.textContent, /en attente.*vidage du plateau/);
 });
 
 test('la file reprend au cycle suivant sans créer de jeton hors réserve', () => {
