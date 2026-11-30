@@ -19,7 +19,7 @@ const adapterScript = Array.from(gameHtml.matchAll(/<script\b[^>]*>([\s\S]*?)<\/
     .at(-1);
 assert(adapterScript, 'the TikTok gift adapter is present');
 
-function createGiftHarness() {
+function createGiftHarness(spawnMode = 'gifts') {
     const listeners = new Map();
     const timers = [];
     let active = 0;
@@ -27,7 +27,7 @@ function createGiftHarness() {
     let nextId = 1;
     const activity = { textContent: '' };
     const game = {
-        spawnMode: 'gifts',
+        spawnMode,
         state: 'playing',
         runIndex: 1,
         director: { phase: 'gifts' },
@@ -39,7 +39,8 @@ function createGiftHarness() {
         events: { on(name, listener) { listeners.set(name, listener); } },
         zombies: {
             spawn() {
-                if (active >= giftPoolSize) return null;
+                const maxAlive = game.spawnMode === 'gifts' ? giftPoolSize : 32;
+                if (active >= maxAlive) return null;
                 active += 1;
                 spawned += 1;
                 return nextId++;
@@ -88,4 +89,18 @@ test('a 1,000-coin gift spawns up to the gift-only safety limit and drains the f
 
     assert.equal(harness.active, giftPoolSize);
     assert.equal(harness.spawned, 1000);
+});
+
+test('gifts spawn zombies in wave mode and drain the queue at the normal engine limit', () => {
+    const harness = createGiftHarness('waves');
+
+    assert.equal(harness.game.receiveTikTokGift({ coinCount: 33 }), 33);
+    assert.equal(harness.game.spawnMode, 'waves');
+    assert.equal(harness.active, 32);
+    assert.equal(harness.spawned, 32);
+
+    harness.removeOne();
+
+    assert.equal(harness.active, 32);
+    assert.equal(harness.spawned, 33);
 });
