@@ -25,6 +25,7 @@ const FREE_GAME_IDS = Object.freeze([
     '/lunar-interstellar.html',
     '/monopoly-royal-tiktok-live.html',
     '/aegis-city-meteorites.html',
+    '/roue-de-la-fortune-tiktok.html',
     '/dessiner-cest-gagne.html'
 ]);
 

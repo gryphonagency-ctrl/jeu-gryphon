@@ -276,6 +276,7 @@ const protectedRoutes = new Set([
     '/peche-aux-canards.html',
     '/tir-aux-canards-fou.html',
     '/roue-du-cirque.html',
+    '/roue-de-la-fortune-tiktok.html',
     '/multirou.html',
     '/araignee.html',
     '/rallye-neon.html',
@@ -327,6 +328,7 @@ const freeTrialRoutes = new Set([
     '/pachinko-live.html',
     '/live-photo-printer-studio.html',
     '/aegis-city-meteorites.html',
+    '/roue-de-la-fortune-tiktok.html',
     '/bouteilles-colorees.html',
     '/coin-pusher-tiktok.html',
     '/griffon-gauche.jpg'
@@ -388,6 +390,7 @@ store.grantGameAccessToExistingCreators('/billes-tour.html');
 store.grantGameAccessToExistingCreators('/peche-aux-canards.html');
 store.grantGameAccessToExistingCreators('/tir-aux-canards-fou.html');
 store.grantGameAccessToExistingCreators('/roue-du-cirque.html');
+store.grantGameAccessToExistingCreators('/roue-de-la-fortune-tiktok.html');
 store.grantGameAccessToExistingCreators('/multirou.html');
 store.grantGameAccessToExistingCreators('/squid-storm.html');
 store.grantGameAccessToExistingCreators('/tower-up.html');
@@ -440,6 +443,7 @@ const staticGameTitles = {
     '/live-photo-printer-studio-realiste.html': 'Live Photo Printer Studio réaliste',
     '/gryphon-zombie.html': 'GRYPHON ZOMBIE',
     '/aegis-city-meteorites.html': 'Aegis City — Pluie de Météorites',
+    '/roue-de-la-fortune-tiktok.html': 'La Roue de la Fortune',
     '/le-rat-mutant.html': 'Le Rat Mutant',
     '/aquarium-tiktok-live.html': 'Aquarium Live',
     '/quartier-des-veilleurs.html': 'Le Quartier des Veilleurs',
@@ -534,6 +538,7 @@ const gameRouteIds = new Map([
     ['/live-photo-printer-studio-realiste.html', '/live-photo-printer-studio-realiste.html'],
     ['/gryphon-zombie.html', '/gryphon-zombie.html'],
     ['/aegis-city-meteorites.html', '/aegis-city-meteorites.html'],
+    ['/roue-de-la-fortune-tiktok.html', '/roue-de-la-fortune-tiktok.html'],
     ['/le-rat-mutant.html', '/le-rat-mutant.html'],
     ['/aquarium-tiktok-live.html', '/aquarium-tiktok-live.html'],
     ['/quartier-des-veilleurs.html', '/quartier-des-veilleurs.html'],
@@ -4061,6 +4066,7 @@ const server = http.createServer((req, res) => {
         ['/live-photo-printer-studio-realiste.html', [path.join(__dirname, 'live-photo-printer-studio-realiste.html'), 'text/html; charset=utf-8']],
         ['/gryphon-zombie.html', [path.join(__dirname, 'gryphon-zombie.html'), 'text/html; charset=utf-8']],
         ['/aegis-city-meteorites.html', [path.join(__dirname, 'aegis-city-meteorites.html'), 'text/html; charset=utf-8']],
+        ['/roue-de-la-fortune-tiktok.html', [path.join(__dirname, 'roue-de-la-fortune-tiktok.html'), 'text/html; charset=utf-8']],
         ['/le-rat-mutant.html', [path.join(__dirname, 'le-rat-mutant.html'), 'text/html; charset=utf-8']],
         ['/images-vitrine/le-rat-mutant.png', [path.join(__dirname, 'images-vitrine', 'le-rat-mutant.png'), 'image/png']],
         ['/gryphon-zombie-assets/laser-pistol-80/scene.gltf', [path.join(__dirname, 'gryphon-zombie-assets', 'laser-pistol-80', 'scene.gltf'), 'model/gltf+json; charset=utf-8']],
@@ -4137,6 +4143,7 @@ const server = http.createServer((req, res) => {
         ['/images-vitrine/peche-aux-canards-apercu.png', [path.join(__dirname, 'images-vitrine', 'peche-aux-canards-apercu.png'), 'image/png']],
         ['/images-vitrine/tir-aux-canards-fou.png', [path.join(__dirname, 'images-vitrine', 'tir-aux-canards-fou.png'), 'image/png']],
         ['/images-vitrine/roue-du-cirque-apercu.png', [path.join(__dirname, 'images-vitrine', 'roue-du-cirque-apercu.png'), 'image/png']],
+        ['/images-vitrine/roue-de-la-fortune-tiktok.png', [path.join(__dirname, 'images-vitrine', 'roue-de-la-fortune-tiktok.png'), 'image/png']],
         ['/images-vitrine/araignee.png', [path.join(__dirname, 'images-vitrine', 'araignee.png'), 'image/png']],
         ['/images-vitrine/rallye-neon.png', [path.join(__dirname, 'images-vitrine', 'rallye-neon.png'), 'image/png']],
         ['/images-vitrine/squid-storm.png', [path.join(__dirname, 'images-vitrine', 'squid-storm.png'), 'image/png']],

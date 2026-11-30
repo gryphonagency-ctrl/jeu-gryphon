@@ -7,7 +7,7 @@ const test = require('node:test');
 const freeGames = require('../tiktok-free-games');
 
 test('only the games listed as free on the homepage are time-limited', () => {
-    assert.equal(freeGames.FREE_GAME_IDS.length, 25);
+    assert.equal(freeGames.FREE_GAME_IDS.length, 26);
     const homepage = fs.readFileSync(path.join(__dirname, '..', 'accueil.html'), 'utf8');
     const trialList = homepage.match(/const FREE_TRIAL_GAMES = new Set\((\[[^\]]+\])\);/);
     assert(trialList, 'the homepage free-game catalog is present');
@@ -23,7 +23,7 @@ test('only the games listed as free on the homepage are time-limited', () => {
     assert(drawingCard, 'Dessiner, c\u2019est gagn\u00e9 has a homepage card');
     assert.match(drawingCard[0], /href="\/dessiner-cest-gagne\.html"/);
     assert.match(drawingCard[0], /<h3>Dessiner, c\u2019est gagn\u00e9 !<\/h3>/);
-    assert.match(homepage, /25 jeux à essayer gratuitement[\s\S]*?Aegis City — Pluie de Météorites/);
+    assert.match(homepage, /26 jeux à essayer gratuitement[\s\S]*?Aegis City — Pluie de Météorites/);
     const fixedImageIds = homepage.match(/const fixedGameImageIds = new Set\(\[([\s\S]*?)\]\);/);
     assert(fixedImageIds, 'the fixed game-cover catalog is present');
     assert.match(fixedImageIds[1], /'\/monopoly-royal-tiktok-live\.html'/);
@@ -45,6 +45,7 @@ test('only the games listed as free on the homepage are time-limited', () => {
     assert.equal(freeGames.isFreeGamePath('/lunar-interstellar.html'), true);
     assert.equal(freeGames.isFreeGamePath('/monopoly-royal-tiktok-live.html'), true);
     assert.equal(freeGames.isFreeGamePath('/aegis-city-meteorites.html'), true);
+    assert.equal(freeGames.isFreeGamePath('/roue-de-la-fortune-tiktok.html'), true);
     assert.equal(freeGames.isFreeGamePath('/dessiner-cest-gagne.html'), true);
     assert.equal(freeGames.isFreeGamePath('/live-photo-printer-studio-realiste.html'), false);
 });
