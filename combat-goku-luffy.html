@@ -7,6 +7,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bangers&display=swap" rel="stylesheet">
 <script src="/arcade-effects.js"></script>
+<script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
+      "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.4.2/lib/three-vrm.module.min.js"
+    }
+  }
+</script>
 <style>
   html, body { margin: 0; height: 100%; background: #0b0720; color: #fff; font-family: Arial, sans-serif; overflow: hidden; }
   #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
@@ -18,6 +27,8 @@
   #panel button { margin: 2px 2px 2px 0; padding: 6px 9px; border: 0; border-radius: 6px; background: #3b2a80; color: #fff; cursor: pointer; }
   #panel input[type=text] { width: 100%; box-sizing: border-box; padding: 5px; margin-bottom: 4px; }
   #live { color: #9fe; margin-top: 4px; }
+  #vrmStatus { color: #cfc4ff; margin: 6px 0; line-height: 1.4; }
+  #vrmStatus.error { color: #ff9a9a; }
   #title { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: radial-gradient(circle at 50% 40%, rgba(60,20,110,.92), rgba(8,4,24,.97)); text-align: center; }
   #title h1 { margin: 0; font-size: 44px; letter-spacing: 2px; color: #ffd21a; text-shadow: 0 0 18px #ff7a00; }
   #title p { margin: 0; color: #cfc4ff; font-size: 18px; }
@@ -51,6 +62,7 @@
   <input id="user" type="text" placeholder="@pseudo TikTok">
   <button id="connect" type="button">Connecter</button>
   <div id="live">Hors ligne</div>
+  <div id="vrmStatus" role="status" aria-live="polite">Chargement des modèles 3D…</div>
   <h3>Simulateur</h3>
   <button data-sim="1:luffy" type="button">👊 Luffy</button>
   <button data-sim="1:goku" type="button">👊 Goku</button>
@@ -83,6 +95,7 @@
   </div>
   <p>Le détail des cadeaux (1, 2, 5, 10, 15, 20, 25, 30, 50, 100 étoiles) est peint sur le sol de l'arène</p>
   <p style="font-size:14px;color:#9a8fd0">Clavier : J = poing · K = coup de pied · L = attaque spéciale · 1 / 2 = changer de champion</p>
+  <p style="font-size:12px;color:#9a8fd0">Modèles : Goku — GOKUTELAMETE · Luffy — de</p>
 </div>
 <div id="board"><h4>🏆 Meilleurs dégâts</h4><span id="boardRows"></span></div>
 
@@ -147,7 +160,7 @@ const RIG = {
 };
 
 const mkFighter = (key, name, x, dir, color) => ({
-  key, name, home: x, x, sx: x, vx: 0, jy: 0, jv: 0, dir, color, hp: 100, hpShown: 100,
+  key, name, home: x, x, sx: x, vx: 0, jy: 0, jv: 0, jumpPrep: 0, jumpPower: 0, jumpLand: 0, dir, color, hp: 100, hpShown: 100,
   pose: { lean: 0, torso: 0, head: 0, leg: 0, crouch: 0, dash: 0, Fs: 0, Fe: 0, Bs: 0, Be: 0 },
   anim: null, todo: [], push: 0, pushV: 0, pushTarget: null, hurt: 0, flash: 0, ssj: 0, rage: 0,
   fistF: { x, y: 400 }, fistB: { x, y: 400 }, shF: { x, y: 400 }
@@ -231,7 +244,7 @@ function endMatch(winner) {
   save();
 }
 function newMatch() {
-  for (const k in fighters) { const f = fighters[k]; f.hp = f.hpShown = 100; f.ssj = f.rage = 0; f.anim = null; f.todo = []; f.push = f.pushV = 0; f.frozen = 0; f.pushTarget = null; f.hurt = 0; f.sx = f.x = f.home; f.vx = f.jy = f.jv = 0; }
+  for (const k in fighters) { const f = fighters[k]; f.hp = f.hpShown = 100; f.ssj = f.rage = 0; f.anim = null; f.todo = []; f.push = f.pushV = 0; f.frozen = 0; f.pushTarget = null; f.hurt = 0; f.sx = f.x = f.home; f.vx = f.jy = f.jv = 0; f.jumpPrep = f.jumpPower = f.jumpLand = 0; }
   over = null; dmg = {}; scorches = []; meteors = []; save(); renderBoard();
 }
 
@@ -828,13 +841,96 @@ function drawSeq(f, time) {
   return true;
 }
 
+function fighterSil(img, tint) {
+  const key = tint ? '_silT' + tint : '_sil';
+  if (img[key]) return img[key];
+  const sc = .25, w = Math.max(1, Math.round(img.naturalWidth * sc)), h = Math.max(1, Math.round(img.naturalHeight * sc));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0, w, h);
+  g.globalCompositeOperation = 'source-in'; g.fillStyle = tint || '#000'; g.fillRect(0, 0, w, h);
+  img[key] = c;
+  return c;
+}
+
 function drawFighter(f, time) {
   if (drawSeq(f, time)) return;
   const S = SPR[f.key], R = RIG[f.key];
   const pistolOut = f.key === 'luffy' && f.anim && f.anim.kind === 'pistol' && f.anim.t >= 10 && ready(S.armImg);
   const img = f.key === 'goku' && f.ssj > 0 && ready(S.imgSsj) ? S.imgSsj : pistolOut ? S.armImg : S.img;
   if (!ready(img)) return;
-  const name = pickFrame(f, time), p = POSES[name] || {};
+  const name = pickFrame(f, time), tp = POSES[name] || {};
+  if (!f.dp) f.dp = { rot: 0, dx: 0, sx: 1, sy: 1 };
+  if (!ghostMode && time !== f._pt) {
+    const fr = Math.min(3, Math.max(0, (time - (f._pt === undefined ? time : f._pt)) / 16.67));
+    const fast = name === 'punchA' || name === 'punchB' || name === 'knee' || name === 'headbutt' || name === 'windup' || name === 'fire' || name === 'hurt' || name === 'hurt2';
+    const k = 1 - Math.pow(1 - (fast ? .55 : .2), fr);
+    f.dp.rot += ((tp.rot || 0) - f.dp.rot) * k; f.dp.dx += ((tp.dx || 0) - f.dp.dx) * k;
+    f.dp.sx += ((tp.sx || 1) - f.dp.sx) * k; f.dp.sy += ((tp.sy || 1) - f.dp.sy) * k;
+    f._pt = time;
+  }
+  const hr = Math.max(0, Math.min(1, f.hurt || 0)), sway = name === 'idle' || name === 'guard';
+  const gph = f.key === 'goku' ? 1.7 : 0;
+  const p = {
+    rot: f.dp.rot - .1 * hr + (sway ? .012 * Math.sin(time / 900 + gph) : 0),
+    dx: f.dp.dx - 16 * hr + Math.sin(time * .09) * 3 * hr + (sway ? 1.2 * Math.sin(time / 1300 + gph) : 0),
+    sx: f.dp.sx, sy: f.dp.sy
+  };
+  const dh = S.h, dw = dh * img.naturalWidth / img.naturalHeight;
+  const running = Math.abs(f.vx) > 1.5 && f.jy <= 3 && name === 'run';
+  const hop = running ? Math.abs(Math.sin(time / 95)) * 9 : name === 'walk' && f.jy <= 3 ? Math.abs(Math.sin(time / 175)) * 3 : 0;
+  const breath = name === 'idle' || name === 'guard' ? 1 + .012 * Math.sin(time / 330 + (f.key === 'goku' ? 1.7 : 0)) : 1;
+  const base = ctx.getTransform(), inv = base.inverse();
+  const shR = Math.max(0, 1 - f.jy / 280);
+  const fxTr = ctx.getTransform();
+  try {
+
+  } catch (e) { /* les effets d'ambiance ne doivent jamais masquer le personnage */ }
+  ctx.setTransform(fxTr); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  ctx.save();
+  if (f.flash > .02) ctx.filter = 'brightness(' + (1 + f.flash * 1.5).toFixed(2) + ') saturate(.85)';
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.translate(f.x, GROUND - f.jy); ctx.scale(f.dir, 1);
+  ctx.drawImage(im, -dw / 2, -dh, dw, dh);
+  ctx.restore();
+  return true;
+}
+
+function fighterSil(img, tint) {
+  const key = tint ? '_silT' + tint : '_sil';
+  if (img[key]) return img[key];
+  const sc = .25, w = Math.max(1, Math.round(img.naturalWidth * sc)), h = Math.max(1, Math.round(img.naturalHeight * sc));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0, w, h);
+  g.globalCompositeOperation = 'source-in'; g.fillStyle = tint || '#000'; g.fillRect(0, 0, w, h);
+  img[key] = c;
+  return c;
+}
+
+function drawFighter(f, time) {
+  if (drawSeq(f, time)) return;
+  const S = SPR[f.key], R = RIG[f.key];
+  const pistolOut = f.key === 'luffy' && f.anim && f.anim.kind === 'pistol' && f.anim.t >= 10 && ready(S.armImg);
+  const img = f.key === 'goku' && f.ssj > 0 && ready(S.imgSsj) ? S.imgSsj : pistolOut ? S.armImg : S.img;
+  if (!ready(img)) return;
+  const name = pickFrame(f, time), tp = POSES[name] || {};
+  if (!f.dp) f.dp = { rot: 0, dx: 0, sx: 1, sy: 1 };
+  if (!ghostMode && time !== f._pt) {
+    const fr = Math.min(3, Math.max(0, (time - (f._pt === undefined ? time : f._pt)) / 16.67));
+    const fast = name === 'punchA' || name === 'punchB' || name === 'knee' || name === 'headbutt' || name === 'windup' || name === 'fire' || name === 'hurt' || name === 'hurt2';
+    const k = 1 - Math.pow(1 - (fast ? .55 : .2), fr);
+    f.dp.rot += ((tp.rot || 0) - f.dp.rot) * k; f.dp.dx += ((tp.dx || 0) - f.dp.dx) * k;
+    f.dp.sx += ((tp.sx || 1) - f.dp.sx) * k; f.dp.sy += ((tp.sy || 1) - f.dp.sy) * k;
+    f._pt = time;
+  }
+  const hr = Math.max(0, Math.min(1, f.hurt || 0)), sway = name === 'idle' || name === 'guard';
+  const gph = f.key === 'goku' ? 1.7 : 0;
+  const p = {
+    rot: f.dp.rot - .1 * hr + (sway ? .012 * Math.sin(time / 900 + gph) : 0),
+    dx: f.dp.dx - 16 * hr + Math.sin(time * .09) * 3 * hr + (sway ? 1.2 * Math.sin(time / 1300 + gph) : 0),
+    sx: f.dp.sx, sy: f.dp.sy
+  };
   const dh = S.h, dw = dh * img.naturalWidth / img.naturalHeight;
   const running = Math.abs(f.vx) > 1.5 && f.jy <= 3 && name === 'run';
   const hop = running ? Math.abs(Math.sin(time / 95)) * 9 : name === 'walk' && f.jy <= 3 ? Math.abs(Math.sin(time / 175)) * 3 : 0;
@@ -842,10 +938,22 @@ function drawFighter(f, time) {
   const base = ctx.getTransform(), inv = base.inverse();
   const shR = Math.max(0, 1 - f.jy / 280);
   if (!ghostMode && shR > .01) {
-    ctx.save(); ctx.fillStyle = 'rgba(0,0,0,' + (100 / 255 * shR).toFixed(3) + ')';
-    ctx.beginPath(); ctx.ellipse(f.x, GROUND + 2, dw * .42 * (.25 + .75 * shR), 12 * (.25 + .75 * shR), 0, 0, 6.283); ctx.fill(); ctx.restore();
+    const sw = dw * .42 * (.25 + .75 * shR), sh = 12 * (.25 + .75 * shR);
+    ctx.save(); ctx.translate(f.x, GROUND + 2); ctx.scale(1, sh / sw);
+    const sg = ctx.createRadialGradient(0, 0, 0, 0, 0, sw);
+    sg.addColorStop(0, 'rgba(0,0,0,' + (.6 * shR).toFixed(3) + ')'); sg.addColorStop(.6, 'rgba(0,0,0,' + (.3 * shR).toFixed(3) + ')'); sg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(0, 0, sw, 0, 6.283); ctx.fill(); ctx.restore();
+    const sil = fighterSil(img), fx = f.dir * S.native;
+    ctx.save(); ctx.globalAlpha = .34 * shR; ctx.translate(f.x, GROUND + 3); ctx.scale(fx, 1); ctx.transform(1, 0, .45 * fx, -.2, 0, 0);
+    ctx.drawImage(sil, -dw / 2, -dh, dw, dh); ctx.restore();
   }
   if (!ghostMode) { ctx.save(); ctx.translate(0, -f.jy); drawAura(f, time); ctx.restore(); }
+  if (!ghostMode) {
+    const hs = fighterSil(img, '#a8c8ff'), g2 = 1.03;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .3;
+    ctx.translate(f.x + f.dir * -3, GROUND - f.jy - hop - 2); ctx.scale(f.dir * S.native, 1);
+    ctx.drawImage(hs, -dw * g2 / 2, -dh * g2, dw * g2, dh * g2); ctx.restore();
+  }
   ctx.save();
   if (f.flash > .02) ctx.filter = 'brightness(' + (1 + f.flash * 1.5).toFixed(2) + ') saturate(.85)';
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
@@ -1004,6 +1112,7 @@ function fistShape(x, y, r, dirx) {
   for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(x + dirx * r * .15, y + i * r * .42); ctx.lineTo(x + dirx * r * .75, y + i * r * .42); ctx.stroke(); }
 }
 function drawPistol(f, foe) {
+  if (window.DuelVrm && window.DuelVrm.has('luffy')) return;
   if (seqLen(f.key, 'pistol')) return;
   const a = f.anim;
   if (!a || a.kind !== 'pistol' || a.t < 10) return;
@@ -1067,6 +1176,7 @@ function drawPistol(f, foe) {
 }
 
 function drawWhip(f, foe) {
+  if (window.DuelVrm && window.DuelVrm.has('luffy')) return;
   const a = f.anim, S = SPR.luffy, img = S.img;
   if (!a || a.kind !== 'whip' || a.t < 4 || !f.legA || !ready(img)) return;
   const sd = f.dir, t = a.t, A = f.legA, k = f.armK;
@@ -1201,6 +1311,15 @@ function drawBG(dt) {
 function updateAll(dt, time) {
   for (const k in fighters) {
     const f = fighters[k], foe = fighters[other(k)];
+    f.jumpLand = Math.max(0, f.jumpLand - dt);
+    if (f.jumpPrep > 0) {
+      if (f.anim || f.todo.length || f.frozen > 0 || over) {
+        f.jumpPrep = f.jumpPower = 0;
+      } else {
+        f.jumpPrep = Math.max(0, f.jumpPrep - dt);
+        if (f.jumpPrep === 0) { f.jv = f.jumpPower; f.jumpPower = 0; }
+      }
+    }
     f.hurt = Math.max(0, f.hurt - .035 * dt); f.flash = Math.max(0, f.flash - .09 * dt);
     if (!over) {
       if (f.frozen > 0) { f.frozen -= dt; f.wander = 0; f.vx *= .8; if (Math.random() < .3 * dt) smoke(f.x + rnd(-50, 50), GROUND - rnd(0, 30), 1, '190,230,255'); }
@@ -1215,7 +1334,10 @@ function updateAll(dt, time) {
       f.wanderT = (f.wanderT ?? rnd(40, 120)) - dt;
       if (f.wanderT <= 0) {
         f.wanderT = rnd(70, 170); f.wander = Math.random() < .3 ? 0 : rnd(-70, 70);
-        if (f.jy <= 0 && Math.random() < .22) f.jv = rnd(9, 12);
+        if (f.jy <= 0 && f.jv <= 0 && f.jumpPrep <= 0 && Math.random() < .22) {
+          f.jumpPrep = 6;
+          f.jumpPower = rnd(9, 12);
+        }
       }
       target.dash += f.wander || 0;
     } else f.wander = 0;
@@ -1228,6 +1350,10 @@ function updateAll(dt, time) {
         for (let i = 0; i < 2; i++) particles.push({ x: f.x + rnd(-hb * 1.3, hb * 1.3), y: GROUND - f.jy - rnd(10, hh * .9), vx: rnd(-.6, .6) - Math.sign(f.vx) * 1.5, vy: -rnd(2, 5), alpha: .8, color: pal[Math.floor(Math.random() * 3)], size: rnd(4, 9), decay: .035, add: true, g: -.04, w: rnd(0, 6) });
       }
     }
+    const airNow = f.jy > 3;
+    if (f._air && !airNow && !over && !ghostMode) { smoke(f.x - 18, GROUND - 2, 2, '190,170,140'); smoke(f.x + 18, GROUND - 2, 2, '190,170,140'); shake = Math.max(shake, 3); }
+    f._air = airNow;
+    if (!over && !ghostMode && !airNow && Math.abs(f.vx) > 3.5 && Math.random() < .3 * dt) smoke(f.x - Math.sign(f.vx) * 24, GROUND - 2, 1, '190,170,140');
     f.state = stateOf(f);
     for (const p in target) f.pose[p] += (target[p] - f.pose[p]) * kk;
     if (f.pushTarget !== null) f.push += (f.pushTarget - f.push) * .12 * dt;
@@ -1239,6 +1365,7 @@ function updateAll(dt, time) {
     if (over === k && f.jy <= 0 && overT > 20) f.jv = 12;
     f.jv -= (Math.abs(f.jv) < 3 ? .22 : f.jv > 0 ? .85 : 1.3) * dt; f.jy += f.jv * dt;
     if (f.jy <= 0) {
+      if (wasAir) f.jumpLand = 7;
       if (wasAir && f.jv < -4) { smoke(f.x, GROUND - 4, 4, '120,90,60'); shake = Math.max(shake, Math.min(8, -f.jv * .5)); }
       f.jy = 0; f.jv = 0;
     }
@@ -1352,6 +1479,27 @@ function drawSpeedLines(time) {
   }
 }
 
+function drawVrmFighters(time, dt) {
+  const runtime = window.DuelVrm;
+  if (!runtime) return {};
+  const visible = runtime.render(fighters, time, dt);
+  if (!visible.luffy && !visible.goku) return visible;
+  for (const k of ['luffy', 'goku']) {
+    if (!visible[k]) continue;
+    const f = fighters[k], air = Math.max(0, 1 - f.jy / 280);
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,' + (.28 * air).toFixed(3) + ')';
+    ctx.beginPath();
+    ctx.ellipse(f.x, GROUND + 3, 54 * (.35 + .65 * air), 10 * (.35 + .65 * air), 0, 0, 6.283);
+    ctx.fill();
+    ctx.translate(0, -f.jy);
+    drawAura(f, time);
+    ctx.restore();
+  }
+  ctx.drawImage(runtime.canvas, 0, 0, W, H);
+  return visible;
+}
+
 let last = 0, frozenT = 0;
 function frame(rawTime) {
   let dt = Math.min(3, (rawTime - (last || rawTime)) / 16.67) * (started ? speed : 0); last = rawTime;
@@ -1377,9 +1525,11 @@ function frame(rawTime) {
   baseInv = ctx.getTransform().inverse();
   drawBG(dt);
   drawGroundBanner(time);
+  const vrmRendered = drawVrmFighters(time, dt);
   const order = ['luffy', 'goku'];
   order.forEach(k => {
     const f = fighters[k];
+    if (vrmRendered[k]) return;
     if (f.ghosts && f.ghosts.length) {
       const x0 = f.x, y0 = f.jy;
       ghostMode = true;
@@ -1387,7 +1537,7 @@ function frame(rawTime) {
       ghostMode = false; ctx.globalAlpha = 1; f.x = x0; f.jy = y0;
     }
   });
-  order.forEach(k => drawFighter(fighters[k], time));
+  order.forEach(k => { if (!vrmRendered[k]) drawFighter(fighters[k], time); });
   order.forEach(k => drawIce(fighters[k], time));
   ctx.save(); ctx.translate(camX, 0); drawSpeedLines(time); ctx.restore();
   drawSmoke();
@@ -1510,6 +1660,474 @@ document.getElementById('simShare').onclick = () => ArcadeEffects.simulateShare(
 window.DuelAPI = { act, onGift, newMatch, fighters, worldFx, pickChampion, giftStats };
 renderBoard();
 requestAnimationFrame(frame);
+</script>
+<script type="module">
+const status = document.getElementById('vrmStatus');
+function setStatus(message, failed) {
+  status.textContent = message;
+  status.classList.toggle('error', Boolean(failed));
+}
+
+(async function () {
+  try {
+    const THREE = await import('three');
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+    const { VRMLoaderPlugin, VRMUtils } = await import('@pixiv/three-vrm');
+    const W = 960, H = 720, PIXELS_PER_UNIT = 220;
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight(0xfff3df, 0x26314f, 2.2));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 3);
+    keyLight.position.set(-3, 5, 7);
+    scene.add(keyLight);
+    const fillLight = new THREE.DirectionalLight(0xa9c9ff, 1.4);
+    fillLight.position.set(4, 2, -4);
+    scene.add(fillLight);
+
+    const camera = new THREE.OrthographicCamera(
+      -W / (2 * PIXELS_PER_UNIT), W / (2 * PIXELS_PER_UNIT),
+      H / (2 * PIXELS_PER_UNIT), -H / (2 * PIXELS_PER_UNIT), 0.1, 100
+    );
+    camera.position.set(0, 0, 20);
+    camera.lookAt(0, 0, 0);
+
+    const renderer = new THREE.WebGLRenderer({
+      alpha: true,
+      antialias: true,
+      preserveDrawingBuffer: true,
+      powerPreference: 'high-performance'
+    });
+    renderer.setPixelRatio(1);
+    renderer.setSize(W, H, false);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.setClearColor(0x000000, 0);
+
+    const modelFiles = {
+      luffy: { file: './combat-goku-luffy-assets/luffy.vrm', label: 'Luffy' },
+      goku: { file: './combat-goku-luffy-assets/goku.vrm', label: 'Goku' }
+    };
+    const models = {};
+    const errors = [];
+    const loader = new GLTFLoader();
+    loader.register(parser => new VRMLoaderPlugin(parser));
+
+    function positionInRoot(root, bone) {
+      return root.worldToLocal(bone.getWorldPosition(new THREE.Vector3()));
+    }
+
+    await Promise.all(Object.entries(modelFiles).map(async ([key, spec]) => {
+      try {
+        const gltf = await loader.loadAsync(new URL(spec.file, import.meta.url).href);
+        const vrm = gltf.userData.vrm;
+        if (!vrm) throw new Error('Le fichier ne contient pas de modèle VRM valide.');
+        if (vrm.meta.metaVersion === '0') VRMUtils.rotateVRM0(vrm);
+
+        const bounds = new THREE.Box3().setFromObject(vrm.scene);
+        const size = bounds.getSize(new THREE.Vector3());
+        if (!Number.isFinite(size.y) || size.y <= 0) {
+          throw new Error('Le modèle ne contient pas de géométrie visible.');
+        }
+        const root = new THREE.Group();
+        root.add(vrm.scene);
+        const scale = 1.72 / size.y;
+        vrm.scene.scale.setScalar(scale);
+        vrm.scene.position.y = -bounds.min.y * scale;
+        scene.add(root);
+
+        const boneNames = [
+          'hips', 'spine', 'chest', 'upperChest', 'neck', 'head',
+          'leftShoulder', 'rightShoulder',
+          'leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm',
+          'leftHand', 'rightHand',
+          'leftUpperLeg', 'rightUpperLeg', 'leftLowerLeg', 'rightLowerLeg',
+          'leftFoot', 'rightFoot'
+        ];
+        const bones = {};
+        const rawBones = {};
+        const restRotations = {};
+        const restScales = {};
+        const rawRestScales = {};
+        for (const name of boneNames) {
+          const bone = vrm.humanoid.getNormalizedBoneNode(name);
+          if (!bone) continue;
+          bones[name] = bone;
+          restRotations[name] = bone.quaternion.clone();
+          restScales[name] = bone.scale.clone();
+          const rawBone = vrm.humanoid.getRawBoneNode(name);
+          if (rawBone) {
+            rawBones[name] = rawBone;
+            rawRestScales[name] = rawBone.scale.clone();
+          }
+        }
+        scene.updateMatrixWorld(true);
+        const restPositions = {};
+        for (const [name, bone] of Object.entries(bones)) {
+          restPositions[name] = positionInRoot(root, bone);
+        }
+        const limbLengths = {};
+        for (const side of ['left', 'right']) {
+          const armStart = restPositions[side + 'UpperArm'];
+          const armElbow = restPositions[side + 'LowerArm'];
+          const armHand = restPositions[side + 'Hand'];
+          const legStart = restPositions[side + 'UpperLeg'];
+          const legKnee = restPositions[side + 'LowerLeg'];
+          const legFoot = restPositions[side + 'Foot'];
+          if (armStart && armElbow && armHand) {
+            limbLengths[side + 'Arm'] = armStart.distanceTo(armElbow) + armElbow.distanceTo(armHand);
+          }
+          if (legStart && legKnee && legFoot) {
+            limbLengths[side + 'Leg'] = legStart.distanceTo(legKnee) + legKnee.distanceTo(legFoot);
+          }
+        }
+        models[key] = { key, vrm, root, bones, rawBones, restRotations, restScales, rawRestScales, restPositions, limbLengths };
+      } catch (error) {
+        errors.push(spec.label + ' : ' + error.message);
+        console.error('Échec du chargement du modèle ' + spec.label, error);
+      }
+    }));
+
+    const euler = new THREE.Euler(0, 0, 0, 'XYZ');
+    const rotation = new THREE.Quaternion();
+    const handPosition = new THREE.Vector3();
+    const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+    const finiteVector = vector => Number.isFinite(vector.x) && Number.isFinite(vector.y) && Number.isFinite(vector.z);
+    const finiteQuaternion = quaternion => Number.isFinite(quaternion.x) && Number.isFinite(quaternion.y)
+      && Number.isFinite(quaternion.z) && Number.isFinite(quaternion.w);
+    const smooth = value => {
+      const t = clamp(value, 0, 1);
+      return t * t * (3 - 2 * t);
+    };
+
+    function warnInvalidMotion(model, segment) {
+      if (model.warnedInvalidMotion) return;
+      model.warnedInvalidMotion = true;
+      console.error('Mouvement VRM ignoré pour ' + model.key + ' (' + segment + ') : données de pose invalides.');
+    }
+
+    function setBoneRotation(model, name, x, y, z) {
+      const bone = model.bones[name];
+      const rest = model.restRotations[name];
+      if (!bone || !rest) return;
+      euler.set(x, y, z);
+      rotation.setFromEuler(euler);
+      bone.quaternion.copy(rest).multiply(rotation);
+    }
+
+    function aimBone(model, boneName, childName, directionInRoot) {
+      const bone = model.bones[boneName], child = model.bones[childName];
+      const base = model.restRotations[boneName];
+      if (!bone || !child || !base || !bone.parent) return false;
+      if (!finiteVector(directionInRoot) || directionInRoot.lengthSq() < 1e-10 || !finiteQuaternion(base)) {
+        warnInvalidMotion(model, boneName);
+        return false;
+      }
+
+      const rootRotation = model.root.getWorldQuaternion(new THREE.Quaternion());
+      const parentRotation = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+      const parentInverse = parentRotation.clone().invert();
+      const targetBeforeNormalize = directionInRoot.clone()
+        .applyQuaternion(rootRotation)
+        .applyQuaternion(parentInverse);
+      const restBeforeNormalize = child.position.clone().applyQuaternion(base);
+      if (!finiteQuaternion(rootRotation) || !finiteQuaternion(parentRotation)
+        || !finiteVector(targetBeforeNormalize) || !finiteVector(restBeforeNormalize)
+        || restBeforeNormalize.lengthSq() < 1e-10) {
+        warnInvalidMotion(model, boneName);
+        return false;
+      }
+      const targetDirection = targetBeforeNormalize.clone().normalize();
+      const restDirection = restBeforeNormalize.clone().normalize();
+      const correction = new THREE.Quaternion().setFromUnitVectors(restDirection, targetDirection);
+      const result = correction.multiply(base.clone());
+      if (!finiteQuaternion(result)) {
+        warnInvalidMotion(model, boneName);
+        return false;
+      }
+      bone.quaternion.copy(result);
+      return true;
+    }
+
+    function solveTwoBone(model, side, limb, target, bendDirection, maxLowerStretch = 1) {
+      const upperName = side + (limb === 'Arm' ? 'UpperArm' : 'UpperLeg');
+      const lowerName = side + (limb === 'Arm' ? 'LowerArm' : 'LowerLeg');
+      const endName = side + (limb === 'Arm' ? 'Hand' : 'Foot');
+      const upper = model.bones[upperName], lower = model.bones[lowerName];
+      const end = model.bones[endName];
+      if (!upper || !lower || !end) return false;
+
+      scene.updateMatrixWorld(true);
+      let start = positionInRoot(model.root, upper);
+      let joint = positionInRoot(model.root, lower);
+      let endpoint = positionInRoot(model.root, end);
+      let upperLength = start.distanceTo(joint);
+      let lowerLength = joint.distanceTo(endpoint);
+      if (!finiteVector(target) || !finiteVector(start) || !finiteVector(joint) || !finiteVector(endpoint)
+        || !Number.isFinite(upperLength) || !Number.isFinite(lowerLength)
+        || upperLength < 1e-5 || lowerLength < 1e-5) {
+        warnInvalidMotion(model, upperName);
+        return false;
+      }
+      const requestedReach = target.distanceTo(start);
+      const naturalReach = upperLength + lowerLength;
+      if (maxLowerStretch > 1 && requestedReach > naturalReach * 0.98) {
+        const stretch = Math.min(maxLowerStretch, Math.max(1,
+          (requestedReach - upperLength * 0.98) / (lowerLength * 0.98)));
+        upper.scale.copy(model.restScales[upperName]);
+        lower.scale.x = model.restScales[lowerName].x * stretch;
+        const rawUpper = model.rawBones[upperName], rawLower = model.rawBones[lowerName];
+        if (rawUpper) rawUpper.scale.copy(model.rawRestScales[upperName]);
+        if (rawLower) rawLower.scale.x = model.rawRestScales[lowerName].x * stretch;
+        scene.updateMatrixWorld(true);
+        start = positionInRoot(model.root, upper);
+        joint = positionInRoot(model.root, lower);
+        endpoint = positionInRoot(model.root, end);
+        upperLength = start.distanceTo(joint);
+        lowerLength = joint.distanceTo(endpoint);
+      }
+      let offset = target.clone().sub(start);
+      let distance = offset.length();
+      if (!Number.isFinite(distance)) {
+        warnInvalidMotion(model, upperName);
+        return false;
+      }
+      if (distance < 1e-5) {
+        offset.set(0, -1, 0);
+        distance = 1;
+      }
+      const direction = offset.normalize();
+      const minReach = Math.max(0.001, Math.abs(upperLength - lowerLength) + 0.001);
+      distance = clamp(distance, minReach, upperLength + lowerLength - 0.001);
+      const endTarget = start.clone().addScaledVector(direction, distance);
+      const bend = bendDirection.clone().addScaledVector(direction, -bendDirection.dot(direction));
+      if (bend.lengthSq() < 1e-5) {
+        const fallback = Math.abs(direction.x) < 0.9
+          ? new THREE.Vector3(1, 0, 0)
+          : new THREE.Vector3(0, 0, 1);
+        bend.copy(fallback).addScaledVector(direction, -fallback.dot(direction));
+      }
+      bend.normalize();
+
+      const along = (upperLength * upperLength - lowerLength * lowerLength + distance * distance) / (2 * distance);
+      const height = Math.sqrt(Math.max(0, upperLength * upperLength - along * along));
+      const jointTarget = start.clone()
+        .addScaledVector(direction, along)
+        .addScaledVector(bend, height);
+      if (!finiteVector(jointTarget) || !finiteVector(endTarget)) {
+        warnInvalidMotion(model, upperName);
+        return false;
+      }
+      if (!aimBone(model, upperName, lowerName, jointTarget.sub(start))) return false;
+
+      scene.updateMatrixWorld(true);
+      const actualJoint = positionInRoot(model.root, lower);
+      aimBone(model, lowerName, endName, endTarget.sub(actualJoint));
+      scene.updateMatrixWorld(true);
+      return true;
+    }
+
+    function poseModel(model, fighter, foe, time, dt) {
+      const { key, vrm, root } = model;
+      const t = time / 1000;
+      const phase = t * 7 + (key === 'goku' ? 1.2 : 0);
+      const motion = clamp(Math.abs(fighter.vx) / 4, 0, 1);
+      const movementDirection = Math.sign(fighter.vx * fighter.dir) || 1;
+      const action = fighter.anim;
+      const kind = action ? action.kind : '';
+      const at = action ? action.t : 0;
+      const punch = kind === 'pistol' || kind === 'punch';
+      const punchWindup = punch ? smooth((at - 1) / 4) * (1 - smooth((at - 5) / 5)) : 0;
+      const punchReach = kind === 'pistol'
+        ? smooth((at - 4) / 8) * (1 - smooth((at - 30) / 12))
+        : kind === 'punch'
+          ? smooth((at - 2) / 5) * (1 - smooth((at - 13) / 9))
+          : 0;
+      const kick = kind === 'whip' || kind === 'knee'
+        ? smooth((at - 3) / 9) * (1 - smooth((at - 23) / 12))
+        : 0;
+      const jumpPrep = clamp((fighter.jumpPrep || 0) / 6, 0, 1);
+      const jumpLand = clamp((fighter.jumpLand || 0) / 7, 0, 1);
+      const jumpHeight = clamp(fighter.jy / 75, 0, 1);
+      const takeoff = fighter.jv > 0 ? 1 - smooth(jumpHeight / 0.24) : 0;
+      const landing = fighter.jv < 0 && fighter.jy > 0
+        ? 1 - smooth(jumpHeight / 0.28)
+        : jumpLand;
+      const tuck = fighter.jy > 3
+        ? smooth(jumpHeight / 0.42) * (fighter.jv < 0 ? smooth(jumpHeight / 0.3) : 1)
+        : 0;
+      const jumping = fighter.jy > 3 || fighter.jv > 0 || jumpPrep > 0 || jumpLand > 0;
+      const lead = fighter.dir > 0 ? 'right' : 'left';
+      const rear = lead === 'right' ? 'left' : 'right';
+      const hurt = clamp(fighter.hurt || 0, 0, 1);
+      const breath = Math.sin(t * 2.1 + (key === 'goku' ? 0.8 : 0)) * 0.018;
+      const bodyLean = clamp(-fighter.vx * 0.007 - hurt * 0.1, -0.12, 0.12)
+        - (fighter.state === 'KO' ? 0.32 : 0);
+
+      for (const name of Object.keys(model.bones)) {
+        model.bones[name].quaternion.copy(model.restRotations[name]);
+        model.bones[name].scale.copy(model.restScales[name]);
+        if (model.rawBones[name]) model.rawBones[name].scale.copy(model.rawRestScales[name]);
+      }
+
+      root.position.set(
+        (fighter.x - 480) / PIXELS_PER_UNIT,
+        (360 - 650 + fighter.jy - 10 * jumpPrep + Math.max(0, Math.sin(phase)) * motion * 2) / PIXELS_PER_UNIT,
+        key === 'luffy' ? 0.04 : -0.04
+      );
+      root.rotation.set(0, fighter.dir > 0 ? Math.PI / 2 : -Math.PI / 2,
+        bodyLean + 0.09 * jumpPrep - 0.025 * takeoff + 0.04 * landing, 'YXZ');
+
+      setBoneRotation(model, 'hips', 0, -movementDirection * motion * 0.025, 0);
+      setBoneRotation(model, 'spine', breath - 0.04 * motion + 0.02 * tuck, 0, 0);
+      setBoneRotation(model, 'chest', -breath * 0.45, 0, 0);
+      setBoneRotation(model, 'upperChest', 0, 0, 0);
+      setBoneRotation(model, 'neck', 0, 0, -0.12 * hurt);
+      setBoneRotation(model, 'head', 0, 0, -0.1 * hurt);
+      scene.updateMatrixWorld(true);
+
+      for (const side of ['left', 'right']) {
+        const shoulder = positionInRoot(model.root, model.bones[side + 'UpperArm']);
+        const armLength = model.limbLengths[side + 'Arm'] || 0.6;
+        const sidePhase = phase + (side === 'left' ? Math.PI : 0);
+        let target = new THREE.Vector3(
+          shoulder.x * 1.12,
+          shoulder.y - armLength * 0.9,
+          shoulder.z - 0.025 + Math.sin(sidePhase) * motion * 0.11 * movementDirection
+        );
+        target.y += Math.max(0, Math.cos(sidePhase)) * motion * 0.025;
+
+        if (motion > 0.05) {
+          setBoneRotation(model, side + 'UpperArm', Math.sin(sidePhase) * motion * 0.08, 0, 0);
+        }
+        if (hurt > 0.05) {
+          target.y += hurt * 0.08;
+          target.z -= hurt * 0.08;
+        }
+
+        if (punch && side === lead) {
+          const gap = Math.max(0.35, Math.abs(foe.x - fighter.x) / PIXELS_PER_UNIT - 0.22);
+          const elastic = key === 'luffy' && kind === 'pistol';
+          const reach = Math.min(gap, armLength * (elastic ? 4.8 : 0.94));
+          const strikeTarget = shoulder.clone().add(new THREE.Vector3(-shoulder.x * 0.86, -0.04, reach));
+          const windupTarget = shoulder.clone().add(new THREE.Vector3(-shoulder.x * 0.25, -armLength * 0.14, -0.12));
+          target.lerp(strikeTarget, punchReach);
+          target.lerp(windupTarget, punchWindup);
+          setBoneRotation(model, 'spine', breath - 0.08 * punchReach + 0.04 * punchWindup, 0, -0.12 * punchReach);
+          setBoneRotation(model, 'chest', 0, -0.13 * punchReach * (side === 'right' ? 1 : -1), 0);
+          setBoneRotation(model, 'hips', 0, 0.05 * punchReach * (side === 'right' ? 1 : -1), 0);
+        } else if (punch && side === rear) {
+          const guardTarget = shoulder.clone().add(new THREE.Vector3(-shoulder.x * 0.72, -armLength * 0.52, 0.16));
+          target.lerp(guardTarget, punchReach * 0.65);
+        }
+
+        if (kind === 'kame') {
+          const charge = 1 - smooth((at - 72) / 12);
+          const beamTarget = shoulder.clone().add(new THREE.Vector3(-shoulder.x * 0.78, -0.12, 0.22 + 0.18 * (1 - charge)));
+          target.lerp(beamTarget, 0.92);
+          setBoneRotation(model, 'spine', breath - 0.1 * charge, 0, 0);
+        } else if (kind === 'transform') {
+          const brace = smooth(at / 12) * (1 - smooth((at - 54) / 16));
+          const braceTarget = shoulder.clone().add(new THREE.Vector3(-shoulder.x * 0.25, -armLength * 0.55, 0.06));
+          target.lerp(braceTarget, brace * 0.6);
+          setBoneRotation(model, 'spine', breath - 0.05 * brace, 0, 0);
+        } else if (jumping) {
+          target.y += 0.08 + 0.04 * tuck + 0.02 * jumpPrep;
+          target.z -= 0.05 * tuck + 0.025 * takeoff + 0.02 * jumpPrep;
+        } else if (fighter.state === 'WIN' && side === lead) {
+          const raised = shoulder.clone().add(new THREE.Vector3(-shoulder.x * 0.5, armLength * 0.48, 0.08));
+          target.lerp(raised, 0.9);
+        }
+
+        const elasticStretch = key === 'luffy' && kind === 'pistol' && side === lead ? 9.5 : 1;
+        solveTwoBone(model, side, 'Arm', target, new THREE.Vector3(0, 0, side === 'left' ? 1 : -1), elasticStretch);
+      }
+
+      if (kind === 'headbutt') {
+        const thrust = smooth((at - 2) / 5) * (1 - smooth((at - 10) / 8));
+        setBoneRotation(model, 'spine', breath - 0.18 * thrust, 0, -0.06 * thrust);
+        setBoneRotation(model, 'neck', 0.16 * thrust, 0, 0);
+        setBoneRotation(model, 'head', 0.28 * thrust, 0, 0);
+      }
+
+      if (jumping) {
+        for (const side of ['left', 'right']) {
+          const foot = model.restPositions[side + 'Foot'];
+          if (!foot) continue;
+          const stagger = side === lead ? 1 : -1;
+          const fold = tuck * (stagger > 0 ? 0.92 : 1.08);
+          const target = foot.clone().add(new THREE.Vector3(
+            0,
+            0.12 * jumpPrep - 0.035 * takeoff + 0.18 * fold + 0.13 * landing,
+            0.1 * jumpPrep + 0.025 * takeoff - 0.2 * fold + stagger * 0.04 * fold + 0.08 * landing
+          ));
+          solveTwoBone(model, side, 'Leg', target, new THREE.Vector3(0, 0, 1));
+        }
+      } else if (kick > 0) {
+        const foot = model.restPositions[lead + 'Foot'];
+        if (foot) {
+          const legLength = model.limbLengths[lead + 'Leg'] || 0.9;
+          const gap = Math.max(0.35, Math.abs(foe.x - fighter.x) / PIXELS_PER_UNIT - 0.28);
+          const extension = Math.min(gap, legLength * 0.88);
+          const target = foot.clone().add(new THREE.Vector3(0, 0.24 * kick, extension * kick));
+          solveTwoBone(model, lead, 'Leg', target, new THREE.Vector3(0, 0, -1));
+          setBoneRotation(model, 'spine', breath - 0.07 * kick, 0, 0.1 * kick);
+        }
+      } else if (motion > 0.05 && !action) {
+        for (const side of ['left', 'right']) {
+          const foot = model.restPositions[side + 'Foot'];
+          if (!foot) continue;
+          const stridePhase = phase + (side === 'left' ? 0 : Math.PI);
+          const step = Math.sin(stridePhase) * 0.13 * motion * movementDirection;
+          const lift = Math.max(0, Math.cos(stridePhase)) * 0.09 * motion;
+          const target = foot.clone().add(new THREE.Vector3(0, lift, step));
+          solveTwoBone(model, side, 'Leg', target, new THREE.Vector3(0, 0, -1));
+        }
+      }
+
+      vrm.update(Math.max(0, dt) / 60);
+    }
+
+    window.DuelVrm = {
+      canvas: renderer.domElement,
+      has: key => Boolean(models[key]),
+      render(fighters, time, dt) {
+        const visible = { luffy: Boolean(models.luffy), goku: Boolean(models.goku) };
+        for (const key of ['luffy', 'goku']) {
+          const model = models[key];
+          if (model) poseModel(model, fighters[key], fighters[key === 'luffy' ? 'goku' : 'luffy'], time, dt);
+        }
+        if (visible.luffy || visible.goku) {
+          scene.updateMatrixWorld(true);
+          for (const key of ['luffy', 'goku']) {
+            const model = models[key], fighter = fighters[key];
+            if (!model) continue;
+            const left = model.rawBones.leftHand || model.bones.leftHand;
+            const right = model.rawBones.rightHand || model.bones.rightHand;
+            if (left) {
+              left.getWorldPosition(handPosition);
+              fighter.fistB = { x: 480 + handPosition.x * PIXELS_PER_UNIT, y: 360 - handPosition.y * PIXELS_PER_UNIT };
+            }
+            if (right) {
+              right.getWorldPosition(handPosition);
+              fighter.fistF = { x: 480 + handPosition.x * PIXELS_PER_UNIT, y: 360 - handPosition.y * PIXELS_PER_UNIT };
+            }
+          }
+          renderer.render(scene, camera);
+        }
+        return visible;
+      }
+    };
+
+    const loaded = Object.keys(models).map(key => modelFiles[key].label);
+    if (errors.length) {
+      setStatus('Modèles 3D chargés : ' + (loaded.join(', ') || 'aucun') + '. ' + errors.join(' · '), true);
+    } else {
+      setStatus('Goku et Luffy chargés. Mouvements procéduraux pilotés par le squelette VRM et la physique (aucun clip d’animation dans les fichiers).');
+    }
+  } catch (error) {
+    setStatus('Chargement 3D impossible : ' + error.message + '. Ouvre le jeu via HTTP/HTTPS, pas directement en file://.', true);
+    console.error('Initialisation 3D impossible', error);
+  }
+})();
 </script>
 </body>
 </html>

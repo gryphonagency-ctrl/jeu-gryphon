@@ -197,6 +197,8 @@ const arenaAssets = {
 };
 const protectedRoutes = new Set([
     '/combat-goku-luffy.html',
+    '/combat-goku-luffy-assets/luffy.vrm',
+    '/combat-goku-luffy-assets/goku.vrm',
     '/showdown-tiktok.html',
     '/super-mario-live.html',
     '/bingo-gryphon.html',
@@ -513,6 +515,8 @@ const staticGameTitles = {
 };
 const gameRouteIds = new Map([
     ['/combat-goku-luffy.html', '/combat-goku-luffy.html'],
+    ['/combat-goku-luffy-assets/luffy.vrm', '/combat-goku-luffy.html'],
+    ['/combat-goku-luffy-assets/goku.vrm', '/combat-goku-luffy.html'],
     ['/showdown-tiktok.html', '/showdown-tiktok.html'],
     ['/super-mario-live.html', '/super-mario-live.html'],
     ['/bingo-gryphon.html', '/bingo-gryphon.html'],
@@ -3889,6 +3893,8 @@ const server = http.createServer((req, res) => {
         ['/arcade-stars.js', [arcadeStarsFile, 'text/javascript; charset=utf-8']],
         ['/arene-combattants.html', [arenaGameFile, 'text/html; charset=utf-8']],
         ['/combat-goku-luffy.html', [path.join(__dirname, 'combat-goku-luffy.html'), 'text/html; charset=utf-8']],
+        ['/combat-goku-luffy-assets/luffy.vrm', [path.join(__dirname, 'combat-goku-luffy-assets', 'luffy.vrm'), 'model/gltf-binary']],
+        ['/combat-goku-luffy-assets/goku.vrm', [path.join(__dirname, 'combat-goku-luffy-assets', 'goku.vrm'), 'model/gltf-binary']],
         ['/showdown-tiktok.html', [path.join(__dirname, 'showdown-tiktok.html'), 'text/html; charset=utf-8']],
         ['/images-vitrine/showdown-tiktok.svg', [path.join(__dirname, 'images-vitrine', 'showdown-tiktok.svg'), 'image/svg+xml']],
         ['/images-vitrine/combat-goku-luffy.png', [path.join(__dirname, 'images-vitrine', 'combat-goku-luffy.png'), 'image/png']],
