@@ -1250,9 +1250,7 @@ function setupLighting() {
 
     flashLight = new THREE.SpotLight(0xfff1d6, 3.8, 46, Math.PI / 5.2, 0.42, 1.15);
     flashLight.position.set(0.22, -0.18, -0.5);
-    flashLight.castShadow = true;
-    flashLight.shadow.mapSize.set(1024, 1024);
-    flashLight.shadow.bias = -0.0005;
+    flashLight.castShadow = false;
     flashLight.shadow.normalBias = 0.02;
 
     flashLightTarget = new THREE.Object3D();
@@ -1861,7 +1859,7 @@ function buildStreet(group, i, M, facades, segmentLength, cz, houses = true, doo
 // =========================================================================
 // MONDE CONTINU : rue -> usine (salles fermées) -> station-service & hôtel
 // =========================================================================
-const WORLD = { chunks: [], anchors: [], lights: [], spawns: [], extraNodes: [] };
+const WORLD = { chunks: [], anchors: [], lights: [], lightCandidates: [], spawns: [], extraNodes: [] };
 const OZ = -203; // position de la station dans le monde
 let worldHemi = null, worldMoon = null;
 
@@ -2630,14 +2628,29 @@ function wallDistance(o, d) {
     let best = Infinity;
     for (const w of ST.walls) {
         let t0 = 0, t1 = 80;
-        for (const [p, v, lo, hi] of [[o.x, d.x, w.x0, w.x1], [o.y, d.y, w.y0, w.y1], [o.z, d.z, w.z0, w.z1]]) {
-            if (Math.abs(v) < 1e-6) {
-                if (p < lo || p > hi) { t0 = Infinity; break; }
-            } else {
-                const a = (lo - p) / v, c = (hi - p) / v;
-                t0 = Math.max(t0, Math.min(a, c));
-                t1 = Math.min(t1, Math.max(a, c));
-            }
+        let p = o.x, v = d.x, lo = w.x0, hi = w.x1;
+        if (Math.abs(v) < 1e-6) {
+            if (p < lo || p > hi) continue;
+        } else {
+            let a = (lo - p) / v, c = (hi - p) / v;
+            t0 = Math.max(t0, Math.min(a, c));
+            t1 = Math.min(t1, Math.max(a, c));
+        }
+        p = o.y; v = d.y; lo = w.y0; hi = w.y1;
+        if (Math.abs(v) < 1e-6) {
+            if (p < lo || p > hi) continue;
+        } else {
+            const a = (lo - p) / v, c = (hi - p) / v;
+            t0 = Math.max(t0, Math.min(a, c));
+            t1 = Math.min(t1, Math.max(a, c));
+        }
+        p = o.z; v = d.z; lo = w.z0; hi = w.z1;
+        if (Math.abs(v) < 1e-6) {
+            if (p < lo || p > hi) continue;
+        } else {
+            const a = (lo - p) / v, c = (hi - p) / v;
+            t0 = Math.max(t0, Math.min(a, c));
+            t1 = Math.min(t1, Math.max(a, c));
         }
         if (t0 <= t1 && t0 < best) best = t0;
     }
@@ -2703,11 +2716,18 @@ function stationBuildPaths() {
     }));
 }
 
+const stationPathDistances = new Map();
+const stationPathFirst = new Map();
+const stationPathVisited = new Set();
+
 // Plus court chemin (Dijkstra) : renvoie le prochain point à viser
 function stationNextPoint(from, target) {
     const span = Math.hypot(target.x - from.x, target.z - from.z);
     if (span < 30 && stationCanWalk(from, target)) return target;
-    const dist = new Map(), first = new Map(), done = new Set();
+    const dist = stationPathDistances, first = stationPathFirst, done = stationPathVisited;
+    dist.clear();
+    first.clear();
+    done.clear();
     ST.nodes.forEach(n => {
         const d = Math.hypot(n.x - from.x, n.z - from.z);
         if (d > 0.5 && d < 26 && stationCanWalk(from, n)) { dist.set(n, d); first.set(n, n); }
@@ -3279,17 +3299,29 @@ function updateWorld(dt, time) {
     skyDome.position.set(cx, 0, cz);
     ambientParticles.position.set(cx, 0, cz + 28);
 
-    WORLD.chunks.forEach(ch => {
+    for (let i = 0; i < WORLD.chunks.length; i++) {
+        const ch = WORLD.chunks[i];
         ch.group.visible = cz > ch.z0 - 70 && cz < ch.z1 + 70;
-    });
+    }
     stationGroup.visible = cz < -120;
 
     // Les 7 lumières suivent les sources les plus proches
-    const near = WORLD.anchors
-        .map(a => ({ a, d: Math.hypot(a.x - cx, a.z - cz) }))
-        .sort((p, q) => p.d - q.d);
-    WORLD.lights.forEach((l, i) => {
-        const { a, d } = near[i];
+    if (WORLD.lightCandidates.length !== WORLD.anchors.length) {
+        WORLD.lightCandidates.length = 0;
+        for (let i = 0; i < WORLD.anchors.length; i++) {
+            WORLD.lightCandidates.push({ a: WORLD.anchors[i], d: 0 });
+        }
+    }
+    for (let i = 0; i < WORLD.lightCandidates.length; i++) {
+        const candidate = WORLD.lightCandidates[i];
+        candidate.d = Math.hypot(candidate.a.x - cx, candidate.a.z - cz);
+    }
+    WORLD.lightCandidates.sort((a, b) => a.d - b.d);
+    for (let i = 0; i < WORLD.lights.length; i++) {
+        const l = WORLD.lights[i];
+        const candidate = WORLD.lightCandidates[i];
+        if (!candidate) continue;
+        const a = candidate.a, d = candidate.d;
         const fade = Math.max(0, Math.min(1, (34 - d) / 12));
         let m = 1;
         const t = time + a.phase;
@@ -3299,12 +3331,13 @@ function updateWorld(dt, time) {
         l.color.setHex(a.color);
         l.distance = a.range;
         l.intensity = a.power * m * fade;
-    });
+    }
 
-    fireSprites.forEach(s => {
+    for (let i = 0; i < fireSprites.length; i++) {
+        const s = fireSprites[i];
         const w = 1 + Math.sin(time * 13 + s.userData.phase) * 0.14 + Math.sin(time * 29 + s.userData.phase) * 0.08;
         s.scale.set(s.userData.w * (2 - w), s.userData.h * w, 1);
-    });
+    }
     if (WORLD.neon) WORLD.neon.visible = !(Math.sin(time * 3.1) > 0.9 && Math.sin(time * 37) > 0);
 
     sound.updateAmbience(zone > 2 ? 0 : zone, dt);
@@ -3324,9 +3357,13 @@ function updateFootsteps(isMoving) {
 // Marche automatique : suit un itinéraire à travers tout le monde, puis revient
 const AUTO_ROUTE = [[0, 120], [0, 106], [22, 106], [22, 66], [0, 66], [0, 92], [-16.6, 91.8], [-26, 92], [-26, 46], [-16.6, 45.8], [0, 46], [0, 20], [0, -15], [0, -50], [0, -101], [0, -108], [0, -123], [0, -132], [5.5, -142], [5.5, -148], [0, -155], [-5.5, -159.5], [-5.5, -165], [-6, -174], [0, -181], [0, -188], [9, -195], [7, -209], [-7, -209], [-7, -196], [0, -194]];
 const auto = { i: 0, dir: 1, timer: 0, goal: null };
+const autoPositionScratch = { x: 0, z: 0, h: 0 };
 
 function autoWalkDirection(dt, out) {
-    const here = { x: camera.position.x, z: camera.position.z, h: stationFeet };
+    const here = autoPositionScratch;
+    here.x = camera.position.x;
+    here.z = camera.position.z;
+    here.h = stationFeet;
     let target = AUTO_ROUTE[auto.i];
     if (Math.hypot(target[0] - here.x, target[1] - here.z) < 1.2) {
         if (auto.i + auto.dir < 0 || auto.i + auto.dir >= AUTO_ROUTE.length) auto.dir *= -1;
@@ -3356,16 +3393,48 @@ function autoStartIndex() {
 }
 
 function clearActors() {
-    zombies.forEach(z => scene.remove(z));
+    zombies.forEach(z => {
+        disposeZombieResources(z);
+        scene.remove(z);
+    });
     zombies = [];
-    particles.forEach(p => scene.remove(p));
+    particles.forEach(p => {
+        scene.remove(p);
+        disposeParticleBatch(p);
+    });
     particles = [];
-    casings.forEach(c => scene.remove(c));
+    casings.forEach(c => {
+        scene.remove(c);
+        disposeObjectResources(c);
+    });
     casings = [];
-    rayProjectiles.forEach(rp => scene.remove(rp.mesh));
+    rayProjectiles.forEach(rp => {
+        scene.remove(rp.mesh);
+        disposeObjectResources(rp.mesh);
+    });
     rayProjectiles = [];
-    bloodPools.forEach(p => scene.remove(p));
+    bloodPools.forEach(p => {
+        scene.remove(p);
+        p.material.dispose();
+    });
     bloodPools = [];
+    beams.forEach(b => {
+        scene.remove(b);
+        if (b.userData.isRayGroundWave) b.children.forEach(ring => ring.material.dispose());
+        else disposeObjectResources(b);
+    });
+    beams = [];
+    thrownDevices.forEach(device => {
+        scene.remove(device.mesh);
+        disposeObjectResources(device.mesh);
+    });
+    thrownDevices = [];
+    firePatches.forEach(patch => {
+        scene.remove(patch.group);
+        disposeObjectResources(patch.group);
+    });
+    firePatches = [];
+    activeMonkeyBomb = null;
 }
 
 function placeStationZombie(z) {
@@ -3379,12 +3448,32 @@ function placeStationZombie(z) {
 }
 
 function moveStationZombie(z, data, speed, dt, targetPosition = null) {
-    const from = { x: z.position.x, z: z.position.z, h: data.floorY || 0 };
-    const target = targetPosition || { x: camera.position.x, z: camera.position.z, h: stationFeet };
+    if (!data.pathPositionScratch) data.pathPositionScratch = { x: 0, z: 0, h: 0 };
+    const from = data.pathPositionScratch;
+    from.x = z.position.x;
+    from.z = z.position.z;
+    from.h = data.floorY || 0;
+    let target = targetPosition;
+    if (!target) {
+        if (!data.targetPositionScratch) data.targetPositionScratch = { x: 0, z: 0, h: 0 };
+        target = data.targetPositionScratch;
+        target.x = camera.position.x;
+        target.z = camera.position.z;
+        target.h = stationFeet;
+    }
     data.pathTimer = (data.pathTimer || 0) - dt;
     if (data.pathTimer <= 0 || !data.goal || Math.hypot(data.goal.x - from.x, data.goal.z - from.z) < 0.4) {
         data.pathTimer = 0.35 + Math.random() * 0.2;
-        data.goal = stationNextPoint(from, target);
+        const nextGoal = stationNextPoint(from, target);
+        if (nextGoal === target) {
+            if (!data.directGoalScratch) data.directGoalScratch = { x: 0, z: 0, h: 0 };
+            data.directGoalScratch.x = target.x;
+            data.directGoalScratch.z = target.z;
+            data.directGoalScratch.h = target.h;
+            data.goal = data.directGoalScratch;
+        } else {
+            data.goal = nextGoal;
+        }
     }
     const dx = data.goal.x - from.x, dz = data.goal.z - from.z;
     const d = Math.hypot(dx, dz) || 1;
@@ -4628,6 +4717,90 @@ function zSharedMaterials() {
     return zCache.mat;
 }
 
+let sharedZombieResources = null;
+const zombieMaterialTextureKeys = ['alphaMap', 'aoMap', 'bumpMap', 'displacementMap', 'emissiveMap', 'envMap', 'lightMap', 'map', 'metalnessMap', 'normalMap', 'roughnessMap'];
+
+function collectZombieResources(value, resources, seen) {
+    if (!value || typeof value !== 'object' || seen.has(value)) return;
+    seen.add(value);
+    if (value.isBufferGeometry) { resources.geometries.add(value); return; }
+    if (value.isMaterial) { resources.materials.add(value); return; }
+    if (value.isTexture) { resources.textures.add(value); return; }
+    const values = Array.isArray(value) ? value : Object.values(value);
+    for (let i = 0; i < values.length; i++) collectZombieResources(values[i], resources, seen);
+}
+
+function getSharedZombieResources() {
+    if (!sharedZombieResources) {
+        sharedZombieResources = { geometries: new Set(), materials: new Set(), textures: new Set() };
+        const seen = new Set();
+        collectZombieResources(zGeometries(), sharedZombieResources, seen);
+        collectZombieResources(zSharedMaterials(), sharedZombieResources, seen);
+        collectZombieResources(createZombieTextures(), sharedZombieResources, seen);
+    }
+    if (zCache.cloth) {
+        for (const key in zCache.cloth) sharedZombieResources.textures.add(zCache.cloth[key]);
+    }
+    if (zCache.blob) {
+        sharedZombieResources.materials.add(zCache.blob);
+        if (zCache.blob.map) sharedZombieResources.textures.add(zCache.blob.map);
+    }
+    return sharedZombieResources;
+}
+
+function captureZombieResources(zombie) {
+    const shared = getSharedZombieResources();
+    const owned = { geometries: new Set(), materials: new Set(), textures: new Set() };
+    zombie.traverse(child => {
+        if (child.geometry && !shared.geometries.has(child.geometry)) owned.geometries.add(child.geometry);
+        const materials = Array.isArray(child.material) ? child.material : (child.material ? [child.material] : []);
+        for (const material of materials) {
+            if (shared.materials.has(material)) continue;
+            owned.materials.add(material);
+            for (const key of zombieMaterialTextureKeys) {
+                const texture = material[key];
+                if (texture && !shared.textures.has(texture)) owned.textures.add(texture);
+            }
+        }
+    });
+    zombie.userData.ownedResources = {
+        geometries: Array.from(owned.geometries),
+        materials: Array.from(owned.materials),
+        textures: Array.from(owned.textures)
+    };
+}
+
+function disposeZombieResources(zombie) {
+    const owned = zombie.userData.ownedResources;
+    if (!owned) return;
+    owned.geometries.forEach(geometry => geometry.dispose());
+    owned.materials.forEach(material => material.dispose());
+    owned.textures.forEach(texture => texture.dispose());
+    zombie.userData.ownedResources = null;
+}
+
+function disposeObjectResources(object) {
+    const geometries = new Set(), materials = new Set();
+    object.traverse(child => {
+        if (child.geometry) geometries.add(child.geometry);
+        const childMaterials = Array.isArray(child.material) ? child.material : (child.material ? [child.material] : []);
+        childMaterials.forEach(material => materials.add(material));
+    });
+    geometries.forEach(geometry => geometry.dispose());
+    materials.forEach(material => material.dispose());
+}
+
+function disposeParticleBatch(particle) {
+    const batch = particle.userData.batch;
+    if (!batch || batch.disposed) return;
+    batch.remaining--;
+    if (batch.remaining <= 0) {
+        batch.geometry.dispose();
+        batch.material.dispose();
+        batch.disposed = true;
+    }
+}
+
 function zAdd(parent, geo, mat, zone, x = 0, y = 0, z = 0, shadow = false) {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, y, z);
@@ -5020,6 +5193,7 @@ function spawnZombie(isBoss = false, customName = null, spawnPoint = null, fromL
         }
     }
     if (fromLiveGift) zGroup.userData.fromLiveGift = true;
+    captureZombieResources(zGroup);
     scene.add(zGroup);
     zombies.push(zGroup);
 }
@@ -5257,6 +5431,11 @@ function addBulletHoleOnZombie(zGroup, hitObject, hitPoint, isLaser = false) {
     holeDisc.position.copy(localPt);
     holeDisc.position.z += 0.005;
     hitObject.add(holeDisc);
+    const resources = zGroup.userData.ownedResources;
+    if (resources) {
+        resources.geometries.push(holeDisc.geometry);
+        resources.materials.push(holeDisc.material);
+    }
     holes.push(holeDisc);
     zGroup.userData.bulletHoles = holes;
 }
@@ -5287,12 +5466,14 @@ function createNameSprite(text, isBoss) {
 function spawnImpactParticles(position, colorHex = 0x990a14, count = 12) {
     const geo = new THREE.BoxGeometry(0.045, 0.045, 0.045);
     const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+    const batch = { geometry: geo, material: mat, remaining: count, disposed: false };
     for (let i = 0; i < count; i++) {
         const p = new THREE.Mesh(geo, mat);
         p.position.copy(position);
         p.userData = {
             vel: new THREE.Vector3((Math.random() - 0.5) * 4.5, Math.random() * 3.5 + 0.5, (Math.random() - 0.5) * 4.5),
-            life: 0.45 + Math.random() * 0.25
+            life: 0.45 + Math.random() * 0.25,
+            batch
         };
         scene.add(p);
         particles.push(p);
@@ -5571,6 +5752,7 @@ function updateFirePatches(dt, time) {
         }
         if (patch.life <= 0) {
             scene.remove(patch.group);
+            disposeObjectResources(patch.group);
             firePatches.splice(i, 1);
         }
     }
@@ -5579,6 +5761,7 @@ function updateFirePatches(dt, time) {
 function detonateDevice(device) {
     const impact = device.mesh.position.clone();
     scene.remove(device.mesh);
+    disposeObjectResources(device.mesh);
     if (device.type === 'monkey' && activeMonkeyBomb === device) activeMonkeyBomb = null;
     if (device.type === 'molotov') {
         createFirePatch(impact);
@@ -6047,8 +6230,7 @@ function buildTurretQuest() {
 }
 
 function zMountProp(p) {
-    const proto = zWeaponProto(p.id);
-    const prop = proto.clone(true);
+    const prop = p.prop || zWeaponProto(p.id).clone(true);
     const pistol = ['glock9', 'python', 'm1911'].includes(p.id);
     if (p.mode === 'wall') { const sc = pistol ? 2.5 : 1.5; prop.scale.setScalar(sc); prop.position.set(-p.side * 0.12, 0, (pistol ? 0.05 : 0.22) * sc); }
     else {
@@ -6190,15 +6372,18 @@ function updateMysteryBoxes(dt, time) {
     mysteryPromptEl.style.display = 'block';
 }
 
+const machineDistancePositionScratch = new THREE.Vector3();
+const weaponPickupPositionScratch = new THREE.Vector3();
+
 function mastodonMachineDistance() {
     if (!mastodonMachine) return Infinity;
-    const position = mastodonMachine.group.getWorldPosition(new THREE.Vector3());
+    const position = mastodonMachine.group.getWorldPosition(machineDistancePositionScratch);
     return Math.hypot(position.x - camera.position.x, position.z - camera.position.z);
 }
 
 function weaponUpgradeMachineDistance() {
     if (!weaponUpgradeMachine) return Infinity;
-    const position = weaponUpgradeMachine.group.getWorldPosition(new THREE.Vector3());
+    const position = weaponUpgradeMachine.group.getWorldPosition(machineDistancePositionScratch);
     return Math.hypot(position.x - camera.position.x, position.z - camera.position.z);
 }
 
@@ -6363,6 +6548,12 @@ function useNearbyTurretAction() {
     return true;
 }
 
+const turretOriginScratch = new THREE.Vector3();
+const turretPointScratch = new THREE.Vector3();
+const turretDirectionScratch = new THREE.Vector3();
+const turretHitPointScratch = new THREE.Vector3();
+const turretMuzzlePositionScratch = new THREE.Vector3();
+
 function updateTurretSystem(dt, time) {
     for (const part of turretQuest.parts) {
         if (part.collected) continue;
@@ -6396,7 +6587,7 @@ function updateTurretSystem(dt, time) {
     turret.muzzleLight.intensity = Math.max(0, turret.muzzleLight.intensity - dt * 18);
     turretQuest.fireCooldown = Math.max(0, turretQuest.fireCooldown - dt);
 
-    const origin = new THREE.Vector3(turret.group.position.x, turret.floorY + 1.15, turret.group.position.z);
+    const origin = turretOriginScratch.set(turret.group.position.x, turret.floorY + 1.15, turret.group.position.z);
     let target = null;
     let targetDistance = 16;
     for (const zombie of zombies) {
@@ -6407,8 +6598,8 @@ function updateTurretSystem(dt, time) {
         const dz = zombie.position.z - turret.group.position.z;
         const distance = Math.hypot(dx, dz);
         if (distance > targetDistance || distance < 1.5) continue;
-        const point = new THREE.Vector3(zombie.position.x, floorY + 1.15, zombie.position.z);
-        const direction = point.clone().sub(origin).normalize();
+        const point = turretPointScratch.set(zombie.position.x, floorY + 1.15, zombie.position.z);
+        const direction = turretDirectionScratch.copy(point).sub(origin).normalize();
         if (wallDistance(origin, direction) < distance - 0.6) continue;
         target = zombie;
         targetDistance = distance;
@@ -6422,8 +6613,8 @@ function updateTurretSystem(dt, time) {
     turret.head.rotation.y += yawDifference * Math.min(1, dt * 8);
     if (turretQuest.fireCooldown > 0 || Math.abs(yawDifference) > 0.24) return;
 
-    const hitPoint = new THREE.Vector3(target.position.x, (target.userData.floorY || 0) + 1.15, target.position.z);
-    const muzzlePosition = turret.muzzle.getWorldPosition(new THREE.Vector3());
+    const hitPoint = turretHitPointScratch.set(target.position.x, (target.userData.floorY || 0) + 1.15, target.position.z);
+    const muzzlePosition = turret.muzzle.getWorldPosition(turretMuzzlePositionScratch);
     spawnImpactParticles(muzzlePosition, 0xffc857, 3);
     turret.muzzleLight.intensity = 2.8;
     turretQuest.fireCooldown = 0.52;
@@ -6497,14 +6688,18 @@ function updateWeaponPickups(dt, time) {
         pickupPromptEl.style.cssText = 'position:fixed;bottom:24%;left:50%;transform:translateX(-50%);padding:8px 16px;background:rgba(10,12,16,.85);border:1px solid #f59e0b;color:#fde68a;font:700 14px Inter,Arial,sans-serif;border-radius:10px;z-index:50;display:none;pointer-events:none;text-align:center';
         document.body.appendChild(pickupPromptEl);
     }
-    const wp = new THREE.Vector3(), ground = camera.position.y - 1.72;
+    const wp = weaponPickupPositionScratch, ground = camera.position.y - 1.72;
     let best = null, bd = 1e9;
     for (let i = 0; i < weaponPickups.length; i++) {
         const p = weaponPickups[i];
         if (p.taken) { if (p.prop) { p.anchor.remove(p.prop); p.prop = null; } if (p.haloMat) p.haloMat.opacity = 0; continue; }
         p.anchor.getWorldPosition(wp);
         const dx = wp.x - camera.position.x, dz = wp.z - camera.position.z, d2 = dx * dx + dz * dz;
-        if (d2 < 40 * 40) { if (!p.prop) zMountProp(p); } else if (p.prop) { p.anchor.remove(p.prop); p.prop = null; }
+        if (d2 < 40 * 40) {
+            if (!p.prop || !p.prop.parent) zMountProp(p);
+        } else if (p.prop && p.prop.parent === p.anchor) {
+            p.anchor.remove(p.prop);
+        }
         if (p.mode === 'drop' && p.prop) { p.prop.position.y = 0.14 + Math.sin(time * 2 + p.ph) * 0.04; p.prop.rotation.y += dt * 0.9; }
         if (p.haloMat && p.prop) { const k = 0.5 + 0.5 * Math.sin(time * 2.6 + p.ph); p.haloMat.opacity = 0.4 + 0.35 * k; p.neon.color.setRGB(1, 0.69, 0.125).multiplyScalar(0.7 + 0.3 * k); }
         const near = p.mode === 'wall' ? 4.0 : 2.3;
@@ -6626,7 +6821,7 @@ function spawnAmmoDrop() {
     // Fusée de détresse pendant la chute
     const flare = new THREE.PointLight(0xff5a2a, 2.5, 14); flare.position.set(0.6, 4.2, 0); g.add(flare);
     scene.add(g);
-    ammoDrops.push({ g, crate, canopy, ropes, beam, light, flare, groundY, state: 'fall', t: 0, vy: 0, phase: Math.random() * 6 });
+    ammoDrops.push({ g, crate, canopy, ropes, beam, light, flare, parachuteTexture: ptex, groundY, state: 'fall', t: 0, vy: 0, phase: Math.random() * 6 });
     showGiftBanner('RAVITAILLEMENT !', `${player.kills} éliminations • Munitions et grenades en approche`, 'amber');
     sound.playGiftChime();
 }
@@ -6666,7 +6861,10 @@ function updateAmmoDrops(dt, time) {
                 showGiftBanner('RAVITAILLEMENT MAX !', 'Munitions et stocks de projectiles réapprovisionnés', 'amber');
                 sound.playGiftChime();
                 updateHUD();
-                scene.remove(d.g); ammoDrops.splice(i, 1);
+                scene.remove(d.g);
+                disposeObjectResources(d.g);
+                d.parachuteTexture.dispose();
+                ammoDrops.splice(i, 1);
                 continue;
             }
         }
@@ -6718,6 +6916,14 @@ function processLiveGiftZombieQueue(dt) {
     liveGiftZombieSpawnTimer = LIVE_GIFT_SPAWN_INTERVAL;
 }
 
+const playerForwardScratch = new THREE.Vector3();
+const playerRightScratch = new THREE.Vector3();
+const playerMoveScratch = new THREE.Vector3();
+const playerPositionScratch = { x: 0, z: 0, h: 0 };
+const stationWalkFromScratch = { x: 0, z: 0, h: 0 };
+const stationWalkTargetScratch = { x: 0, z: 0, h: 0 };
+const stationZombieTargetScratch = { x: 0, z: 0, h: 0 };
+
 function updateGame(dt) {
     if (!isPlaying || isGameOver) return;
     const time = clock.getElapsedTime();
@@ -6768,9 +6974,9 @@ function updateGame(dt) {
 
     if (isMouseDown || gamepadFiring) fireWeapon();
 
-    const forwardVec = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
-    const rightVec = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
-    const moveDir = new THREE.Vector3();
+    const forwardVec = playerForwardScratch.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+    const rightVec = playerRightScratch.set(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+    const moveDir = playerMoveScratch.set(0, 0, 0);
     moveDir.addScaledVector(forwardVec, moveForward);
     moveDir.addScaledVector(rightVec, moveRight);
     if (autoChase && moveForward === 0 && moveRight === 0) autoWalkDirection(dt, moveDir);
@@ -6781,7 +6987,10 @@ function updateGame(dt) {
     const moveSpeed = (isAiming ? player.speed * 0.65 : player.speed) * stanceSpeed * (player.furyTimer > 0 ? 1.25 : 1.0) * (autoChase ? 0.55 : 0.8) * (sprinting ? 1.7 : 1.0);
     const forwardScroll = 0;
 
-    const here = { x: camera.position.x, z: camera.position.z, h: stationFeet };
+    const here = playerPositionScratch;
+    here.x = camera.position.x;
+    here.z = camera.position.z;
+    here.h = stationFeet;
     stationStep(here, moveDir.x * moveSpeed * dt, moveDir.z * moveSpeed * dt, 0.35);
     camera.position.x = here.x;
     camera.position.z = here.z;
@@ -6881,6 +7090,7 @@ function updateGame(dt) {
     // Les zombies hors champ disparaissent, sauf ceux des cadeaux du live.
     for (let i = zombies.length - 1; i >= 0; i--) {
         if (!activeMonkeyBomb && !zombies[i].userData.fromLiveGift && Math.abs(zombies[i].position.z - camera.position.z) > 48) {
+            disposeZombieResources(zombies[i]);
             scene.remove(zombies[i]);
             zombies.splice(i, 1);
         }
@@ -6904,6 +7114,7 @@ function updateGame(dt) {
         if (data.isDead) {
             animateZombieDeath(z, data, dt);
             if (data.deathTimer > 2.4) {
+                disposeZombieResources(z);
                 scene.remove(z);
                 zombies.splice(i, 1);
             }
@@ -6956,12 +7167,21 @@ function updateGame(dt) {
         }
 
         const targetFloor = lure ? (activeMonkeyBomb.mesh.position.y || stationFeet) : stationFeet;
+        stationWalkFromScratch.x = z.position.x;
+        stationWalkFromScratch.z = z.position.z;
+        stationWalkFromScratch.h = data.floorY || 0;
+        stationWalkTargetScratch.x = targetX;
+        stationWalkTargetScratch.z = targetZ;
+        stationWalkTargetScratch.h = targetFloor;
+        stationZombieTargetScratch.x = targetX;
+        stationZombieTargetScratch.z = targetZ;
+        stationZombieTargetScratch.h = targetFloor;
         const sameFloor = !inStation || (Math.abs((data.floorY || 0) - targetFloor) < 1.1 &&
-            (dist > 2.2 || stationCanWalk({ x: z.position.x, z: z.position.z, h: data.floorY || 0 }, { x: targetX, z: targetZ, h: targetFloor })));
+            (dist > 2.2 || stationCanWalk(stationWalkFromScratch, stationWalkTargetScratch)));
         if (inStation && data.riseTimer <= 0) z.position.y = data.floorY || 0;
         if (lure) {
             if (dist > 0.85 && sameFloor && effectiveSpeed > 0) {
-                if (inStation) moveStationZombie(z, data, effectiveSpeed, dt, { x: targetX, z: targetZ, h: targetFloor });
+                if (inStation) moveStationZombie(z, data, effectiveSpeed, dt, stationZombieTargetScratch);
                 else {
                     z.position.x += (dx / dist) * effectiveSpeed * dt;
                     z.position.z += (dz / dist) * effectiveSpeed * dt;
@@ -7013,6 +7233,7 @@ function updateGame(dt) {
         if (rp.traveled >= rp.maxDist) {
             triggerRayGunExplosion(rp.endPoint, rp.hitZombie, rp.isHeadshot, rp.hitObject, rp.dmg);
             scene.remove(rp.mesh);
+            disposeObjectResources(rp.mesh);
             rayProjectiles.splice(i, 1);
         }
     }
@@ -7025,6 +7246,7 @@ function updateGame(dt) {
         p.scale.setScalar(Math.max(0.01, p.userData.life * 2));
         if (p.userData.life <= 0) {
             scene.remove(p);
+            disposeParticleBatch(p);
             particles.splice(i, 1);
         }
     }
@@ -7036,6 +7258,7 @@ function updateGame(dt) {
         c.position.addScaledVector(c.userData.vel, dt);
         if (c.userData.life <= 0) {
             scene.remove(c);
+            disposeObjectResources(c);
             casings.splice(i, 1);
         }
     }
@@ -7061,6 +7284,7 @@ function updateGame(dt) {
         if (b.userData.life <= 0) {
             scene.remove(b);
             if (b.userData.isRayGroundWave) b.children.forEach(ring => ring.material.dispose());
+            else disposeObjectResources(b);
             beams.splice(i, 1);
         }
     }
@@ -7093,7 +7317,12 @@ function triggerGameOver() {
 function resetGame() {
     player.owned = [true, true, true, true, true, false, false, false, false, false, false, false, false, false, false, false, false, false];
     for (let i = weaponPickups.length - 1; i >= 0; i--) { const p = weaponPickups[i]; if (p.mode === 'drop') { scene.remove(p.anchor); weaponPickups.splice(i, 1); } else p.taken = false; }
-    ammoDrops.forEach(d => scene.remove(d.g)); ammoDrops.length = 0;
+    ammoDrops.forEach(d => {
+        scene.remove(d.g);
+        disposeObjectResources(d.g);
+        d.parachuteTexture.dispose();
+    });
+    ammoDrops.length = 0;
     clearActors();
     stationFeet = 0;
     auto.i = 0;
