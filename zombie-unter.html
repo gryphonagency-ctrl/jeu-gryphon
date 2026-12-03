@@ -5119,12 +5119,30 @@ function spawnRayGunProjectile(endPoint, hitZombie = null, isHeadshot = false, h
 }
 
 function triggerRayGunExplosion(impactPoint, directZombie, isHeadshot, hitObject, dmg) {
-    const shockwave = new THREE.Mesh(
-        new THREE.SphereGeometry(0.25, 16, 16),
-        new THREE.MeshBasicMaterial({ color: 0x22ff55, transparent: true, opacity: 0.85 })
-    );
-    shockwave.position.copy(impactPoint);
-    shockwave.userData = { life: 0.22, isRayExplosion: true };
+    const blastRadius = 6.5;
+    const floorY = inStation
+        ? (directZombie && directZombie.userData.floorY != null ? directZombie.userData.floorY : stationFeet)
+        : 0;
+    const shockwave = new THREE.Group();
+    shockwave.position.set(impactPoint.x, floorY + 0.08, impactPoint.z);
+    shockwave.scale.set(0.12, 0.12, 1);
+    shockwave.userData = { life: 0.52, duration: 0.52, maxRadius: blastRadius, isRayGroundWave: true };
+    const ringGeometries = zCache.rayWaveRingGeometries || (zCache.rayWaveRingGeometries = [
+        new THREE.TorusGeometry(1, 0.018, 8, 48),
+        new THREE.TorusGeometry(0.88, 0.07, 8, 48)
+    ]);
+    [
+        { color: 0xbaffc9, opacity: 0.95 },
+        { color: 0x22ff55, opacity: 0.32 }
+    ].forEach(({ color, opacity }, index) => {
+        const ring = new THREE.Mesh(
+            ringGeometries[index],
+            new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.userData.baseOpacity = opacity;
+        shockwave.add(ring);
+    });
     scene.add(shockwave);
     beams.push(shockwave);
 
@@ -5133,14 +5151,16 @@ function triggerRayGunExplosion(impactPoint, directZombie, isHeadshot, hitObject
 
     zombies.forEach(z => {
         if (z.userData.isDead) return;
-        const zCenter = z.position.clone().add(new THREE.Vector3(0, 1.1, 0));
-        const d = zCenter.distanceTo(impactPoint);
-        if (z === directZombie) {
-            damageZombie(z, dmg, impactPoint, isHeadshot, true, hitObject);
+        const sameFloor = !inStation || Math.abs((z.userData.floorY || 0) - floorY) < 1.1;
+        const distance = Math.hypot(z.position.x - impactPoint.x, z.position.z - impactPoint.z);
+        if (!sameFloor || (z !== directZombie && distance > blastRadius)) return;
+
+        const isDirectHit = z === directZombie;
+        const hitCenter = z.position.clone().add(new THREE.Vector3(0, 1.1, 0));
+        damageZombie(z, Math.max(dmg, z.userData.hp + 1), isDirectHit ? impactPoint : hitCenter, isDirectHit && isHeadshot, true, isDirectHit ? hitObject : null);
+        if (isDirectHit) {
             triggerCrosshairHit();
             sound.playHit(isHeadshot);
-        } else if (d < 2.6) {
-            damageZombie(z, dmg * 0.55 * (1 - d / 2.6), zCenter, false, true, null);
         }
     });
 }
@@ -6337,7 +6357,14 @@ function updateGame(dt) {
     for (let i = beams.length - 1; i >= 0; i--) {
         const b = beams[i];
         b.userData.life -= dt;
-        if (b.userData.isRayExplosion) {
+        if (b.userData.isRayGroundWave) {
+            const progress = 1 - b.userData.life / b.userData.duration;
+            const radius = 0.12 + progress * b.userData.maxRadius;
+            b.scale.set(radius, radius, 1);
+            b.children.forEach(ring => {
+                ring.material.opacity = ring.userData.baseOpacity * (1 - progress);
+            });
+        } else if (b.userData.isRayExplosion) {
             b.scale.setScalar(1 + (0.22 - b.userData.life) * 28);
             b.material.opacity = Math.max(0, b.userData.life / 0.22);
         } else if (b.userData.isDeviceExplosion) {
@@ -6347,6 +6374,7 @@ function updateGame(dt) {
         }
         if (b.userData.life <= 0) {
             scene.remove(b);
+            if (b.userData.isRayGroundWave) b.children.forEach(ring => ring.material.dispose());
             beams.splice(i, 1);
         }
     }
