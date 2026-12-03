@@ -1109,8 +1109,8 @@
         <button class="cfg-eye" id="live-tiktok-connect" type="button">Connecter</button>
     </div>
     <div class="cfg-msg" id="live-tiktok-status" role="status" aria-live="polite">Non connecté</div>
-    <div class="cfg-msg" id="live-drop-queue" aria-live="polite">File d’attente : 0 étoile</div>
-    <div class="cfg-msg">30 % de la valeur de chaque joueur est convertie en étoiles. Elles sont créditées à son portefeuille quand toutes les pièces du cadeau passent dans la fente noire; les fractions restent propres à chaque joueur.</div>
+    <div class="cfg-msg" id="live-drop-queue" aria-live="polite">File d’attente : 0 pièce</div>
+    <div class="cfg-msg">Toutes les pièces du cadeau tombent dans la machine. 30 % de sa valeur est convertie en étoiles et créditée après leur passage dans la fente noire; les fractions restent propres à chaque joueur.</div>
     <div class="cfg-msg">Les récompenses des boîtes mystère sont créditées immédiatement à leur ouverture; les cadeaux ordinaires restent crédités après la fente noire.</div>
 
     <div class="cfg-section">🎁 Essai du choix des boîtes</div>
@@ -1547,7 +1547,7 @@ window.isUnsupportedVideoPlayback = function (error, video) {
     const COIN_GRAVITY = 56;
     const GIFT_SIZE_MULTIPLIER = 1.5; // Taille finale des faces, sans modifier la profondeur d'extrusion
     const MAX_LIVE_GIFT_COIN_COUNT = 44000;
-    const LIVE_GIFT_DROP_PERCENT = 30;
+    const LIVE_GIFT_CREDIT_PERCENT = 30;
     const LIVE_COIN_PRIZE_THRESHOLD = 2000;
     const LIVE_COIN_PRIZE_AMOUNT = 100;
     const LIVE_COIN_PRIZE_STORAGE_KEY = 'gryphonLiveCoinPrizePoolV1';
@@ -3792,7 +3792,7 @@ window.isUnsupportedVideoPlayback = function (error, video) {
             recipient.awarded = true;
         }
 
-        const amount = isLiveGift ? recipient.expectedAmount : coin.value;
+        const amount = isLiveGift ? recipient.creditedAmount : coin.value;
         const starsLabel = `étoile${amount === 1 ? '' : 's'}`;
         if (!window.ArcadeStars || typeof window.ArcadeStars.award !== 'function') {
             const message = `Portefeuille indisponible : ${amount} ${starsLabel} non créditée${amount === 1 ? '' : 's'} à @${username}.`;
@@ -3910,25 +3910,25 @@ window.isUnsupportedVideoPlayback = function (error, video) {
         const queue = document.getElementById('live-drop-queue');
         if (!queue) return;
         const count = liveCoinQueue.toLocaleString('fr-FR');
-        queue.textContent = `En attente : ${count} étoile${liveCoinQueue === 1 ? '' : 's'} · une toutes les ${LIVE_DROP_INTERVAL_MS} ms · maximum ${MAX_ACTIVE_LIVE_COINS} actives`;
+        queue.textContent = `En attente : ${count} pièce${liveCoinQueue === 1 ? '' : 's'} · une toutes les ${LIVE_DROP_INTERVAL_MS} ms · maximum ${MAX_ACTIVE_LIVE_COINS} actives`;
     }
 
-    function enqueueLiveCoinDrops(dropCount, statusMessage, toastMessage, dropOptions = {}) {
-        if (!Number.isSafeInteger(dropCount) || dropCount <= 0) {
-            setLiveTikTokStatus('Chute ignorée : le nombre d’étoiles est invalide.', true);
+    function enqueueLiveCoinDrops(coinCount, statusMessage, toastMessage, dropOptions = {}) {
+        if (!Number.isSafeInteger(coinCount) || coinCount <= 0) {
+            setLiveTikTokStatus('Chute ignorée : le nombre de pièces est invalide.', true);
             return false;
         }
-        if (dropCount > MAX_LIVE_GIFT_COIN_COUNT) {
-            setLiveTikTokStatus(`Chute ignorée : ${dropCount.toLocaleString('fr-FR')} étoiles dépasse le maximum de 44 000.`, true);
+        if (coinCount > MAX_LIVE_GIFT_COIN_COUNT) {
+            setLiveTikTokStatus(`Chute ignorée : ${coinCount.toLocaleString('fr-FR')} pièces dépasse le maximum de 44 000.`, true);
             return false;
         }
-        if (liveCoinQueue > Number.MAX_SAFE_INTEGER - dropCount) {
-            setLiveTikTokStatus('File d’attente pleine : étoiles non ajoutées.', true);
+        if (liveCoinQueue > Number.MAX_SAFE_INTEGER - coinCount) {
+            setLiveTikTokStatus('File d’attente pleine : pièces non ajoutées.', true);
             return false;
         }
 
-        liveCoinBatches.push({ remaining: dropCount, options: dropOptions });
-        liveCoinQueue += dropCount;
+        liveCoinBatches.push({ remaining: coinCount, options: dropOptions });
+        liveCoinQueue += coinCount;
         updateLiveDropQueueStatus();
         setLiveTikTokStatus(statusMessage);
         showToast(toastMessage);
@@ -4539,11 +4539,11 @@ window.isUnsupportedVideoPlayback = function (error, video) {
         showNextBoxChoice();
     }
 
-    function calculateLiveGiftDrop(coinCount, remainderPercent) {
-        const scaledCount = coinCount * LIVE_GIFT_DROP_PERCENT + remainderPercent;
+    function calculateLiveGiftCredit(coinCount, remainderPercent) {
+        const scaledCredit = coinCount * LIVE_GIFT_CREDIT_PERCENT + remainderPercent;
         return {
-            dropCount: Math.floor(scaledCount / 100),
-            remainderPercent: scaledCount % 100
+            creditAmount: Math.floor(scaledCredit / 100),
+            remainderPercent: scaledCredit % 100
         };
     }
 
@@ -4598,36 +4598,32 @@ window.isUnsupportedVideoPlayback = function (error, video) {
         const username = senderUsername || 'Spectateur';
         const remainderKey = senderUsername.toLowerCase();
         const previousRemainder = senderUsername ? (liveGiftRemainders.get(remainderKey) || 0) : 0;
-        const { dropCount, remainderPercent } = calculateLiveGiftDrop(coinCount, previousRemainder);
+        const { creditAmount, remainderPercent } = calculateLiveGiftCredit(coinCount, previousRemainder);
         const giftName = String(gift.giftName || (typeof gift.gift === 'string' ? gift.gift : 'Cadeau TikTok'));
         const avatarSource = getLiveGiftAvatarSource(gift);
         const profileTexture = avatarSource ? getProfileCoinTexture(avatarSource, username) : null;
         const receivedAmount = coinCount.toLocaleString('fr-FR');
-        const amount = dropCount.toLocaleString('fr-FR');
-        if (dropCount === 0) {
-            if (senderUsername) liveGiftRemainders.set(remainderKey, remainderPercent);
-            const remainderMessage = senderUsername
-                ? 'aucune étoile cette fois-ci; la fraction est reportée pour ce joueur.'
-                : 'aucune étoile attribuable; pseudo expéditeur manquant.';
-            setLiveTikTokStatus(`@${username} · ${giftName} · ${receivedAmount} pièces · ${remainderMessage}`, !senderUsername);
-            showToast(`🎁 ${giftName} · fraction conservée pour les prochaines étoiles`);
-            return;
-        }
+        const creditMessage = senderUsername
+            ? creditAmount > 0
+                ? `${creditAmount.toLocaleString('fr-FR')} étoile${creditAmount === 1 ? '' : 's'} à créditer après le passage des pièces (${LIVE_GIFT_CREDIT_PERCENT} %).`
+                : `aucune étoile cette fois-ci; la fraction est reportée pour ce joueur.`
+            : 'crédit impossible : pseudo expéditeur absent.';
 
-        const recipient = senderUsername ? {
+        const recipient = senderUsername && creditAmount > 0 ? {
             kind: 'live-gift',
             username: senderUsername,
             giftName,
             avatarUrl: avatarSource,
             transactionId: `live-gift:${crypto.randomUUID()}`,
-            expectedAmount: dropCount,
+            expectedAmount: coinCount,
+            creditedAmount: creditAmount,
             collectedAmount: 0,
             awarded: false
         } : null;
         const queued = enqueueLiveCoinDrops(
-            dropCount,
-            `@${username} · ${giftName} · ${receivedAmount} pièces → ${amount} étoiles (${LIVE_GIFT_DROP_PERCENT} %).${profileTexture ? '' : ' Photo de profil indisponible.'}${senderUsername ? '' : ' Crédit impossible : pseudo expéditeur absent.'}`,
-            `🎁 ${giftName} · ${amount} étoiles dans la machine`,
+            coinCount,
+            `@${username} · ${giftName} · ${receivedAmount} pièces reçues → ${receivedAmount} pièces dans la machine. ${creditMessage}${profileTexture ? '' : ' Photo de profil indisponible.'}`,
+            `🎁 ${giftName} · ${receivedAmount} pièces dans la machine`,
             { forceCoin: true, profileTexture, recipient }
         );
         if (queued && senderUsername) liveGiftRemainders.set(remainderKey, remainderPercent);
