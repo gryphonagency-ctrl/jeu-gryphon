@@ -1733,6 +1733,9 @@ function dFiller(group, M, mat, z0, z1) {
 
 function buildStreet(group, i, M, facades, segmentLength, cz, houses = true, doorways = []) {
     const b = dBatch();
+    const nearDoorway = (side, z, margin = 1.5) => doorways.some(door =>
+        door.side === side && Math.abs(cz + z - door.z) <= door.width / 2 + margin
+    );
     [-1, 1].forEach(side => {
         // Trottoir et bordure
         b.box(M.sidewalk, 3.6, 0.12, segmentLength, side * 9.7, 0.06, 0);
@@ -1799,10 +1802,16 @@ function buildStreet(group, i, M, facades, segmentLength, cz, houses = true, doo
             const s = dRand(0.08, 0.45);
             b.box(M.rubble, s, s * 0.6, s * dRand(0.6, 1.6), side * dRand(8.3, 11), 0.12 + s * 0.2, dRand(-14, 14), dRand(-0.5, 0.5), dRand(0, 3), dRand(-0.5, 0.5));
         }
-        for (let k = 0; k < 5; k++) dBin(b, M, side * dRand(9.8, 10.9), dRand(-14, 14), Math.random() < 0.3);
-        dProps(b, M, side * dRand(9.6, 10.8), dRand(-12, 12));
-        if (houses && Math.random() < 0.75) addWeaponRack(group, side, side * 11.0, (Math.random() < 0.5 ? -1 : 1) * dRand(2, 12));
-        b.box(M.wood, 0.9, 0.9, 0.9, side * 9.4, 0.57, dRand(-12, 12), 0, dRand(0, 1.5));
+        for (let k = 0; k < 5; k++) {
+            const z = dRand(-14, 14);
+            if (!nearDoorway(side, z)) dBin(b, M, side * dRand(9.8, 10.9), z, Math.random() < 0.3);
+        }
+        const propZ = dRand(-12, 12);
+        if (!nearDoorway(side, propZ)) dProps(b, M, side * dRand(9.6, 10.8), propZ);
+        const rackZ = (Math.random() < 0.5 ? -1 : 1) * dRand(2, 12);
+        if (houses && !nearDoorway(side, rackZ) && Math.random() < 0.75) addWeaponRack(group, side, side * 11.0, rackZ);
+        const crateZ = dRand(-12, 12);
+        if (!nearDoorway(side, crateZ)) b.box(M.wood, 0.9, 0.9, 0.9, side * 9.4, 0.57, crateZ, 0, dRand(0, 1.5));
     });
     // Détritus sur la chaussée
     for (let k = 0; k < 34; k++) b.box(k % 3 ? M.rubble : M.paper, dRand(0.05, 0.24), k % 3 ? 0.06 : 0.008, dRand(0.05, 0.32), dRand(-7.5, 7.5), 0.03, dRand(-15, 15), 0, dRand(0, 3.14));
@@ -1821,16 +1830,19 @@ function buildStreet(group, i, M, facades, segmentLength, cz, houses = true, doo
     // Baril en feu
     if (i % 2 === 1) {
         const fx = i % 4 === 1 ? -9 : 9;
-        b.cyl(M.rust, 0.42, 0.4, 1.05, fx, 0.65, 5, 0, 0, 0, 16);
-        const flame = dGlowTexture('255,230,140', '255,80,10');
-        for (let k = 0; k < 3; k++) {
-            const s = dSprite(flame, 0.9 - k * 0.2, 1.3 - k * 0.25, fx + dRand(-0.12, 0.12), 1.55 + k * 0.28, 5 + dRand(-0.1, 0.1), 0.9);
-            s.userData = { w: s.scale.x, h: s.scale.y, phase: Math.random() * 10 };
-            group.add(s);
-            fireSprites.push(s);
+        const side = Math.sign(fx);
+        if (!nearDoorway(side, 5)) {
+            b.cyl(M.rust, 0.42, 0.4, 1.05, fx, 0.65, 5, 0, 0, 0, 16);
+            const flame = dGlowTexture('255,230,140', '255,80,10');
+            for (let k = 0; k < 3; k++) {
+                const s = dSprite(flame, 0.9 - k * 0.2, 1.3 - k * 0.25, fx + dRand(-0.12, 0.12), 1.55 + k * 0.28, 5 + dRand(-0.1, 0.1), 0.9);
+                s.userData = { w: s.scale.x, h: s.scale.y, phase: Math.random() * 10 };
+                group.add(s);
+                fireSprites.push(s);
+            }
+            addAnchor(fx * 0.92, 1.9, cz + 5, 0xff7a20, 1.4, 11, 'cut');
+            addWall(fx - 0.45, fx + 0.45, 0, 1.2, cz + 4.55, cz + 5.45);
         }
-        addAnchor(fx * 0.92, 1.9, cz + 5, 0xff7a20, 1.4, 11, 'cut');
-        addWall(fx - 0.45, fx + 0.45, 0, 1.2, cz + 4.55, cz + 5.45);
     }
     group.add(dSprite(dGlowTexture('255,200,130', '255,130,50'), 2.2, 2.2, px + dir * 1.6, 6.1, 0, 0.8));
     addAnchor(px + dir * 1.6, 5.9, cz, 0xff8c42, 1.5, 20, 'cut');
@@ -2228,7 +2240,7 @@ function buildDistrict(M, facades) {
         for (let i = 0; i < n; i++) {
             const lo = a + (z - a) * i / n, hi = a + (z - a) * (i + 1) / n, mid = (lo + hi) / 2;
             const height = 11 + rnd() * 12, c = chunkAt(mid);
-            const house = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, height, hi - lo - 0.08), facades[Math.floor(rnd() * 3)]);
+            const house = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, height, hi - lo), facades[Math.floor(rnd() * 3)]);
             house.position.set((x0 + x1) / 2, height / 2, mid);
             house.receiveShadow = true;
             c.group.add(house);
@@ -2237,6 +2249,30 @@ function buildDistrict(M, facades) {
             c.b.box(M.shutters[i % 3], 0.12, 2.7, Math.min(5.5, hi - lo - 2), face + out * 0.07, 1.4, mid - 1);
             c.b.box(M.awning, 1.2, 0.1, Math.min(6, hi - lo - 1), face + out * 0.6, 3.05, mid - 1, 0, 0, -out * 0.28);
             c.b.box(M.stone, 0.4, 0.28, hi - lo, face, 3.7, mid);
+            const pipeHeight = height - 0.8, pipeZ = lo + Math.min(0.7, (hi - lo) / 3);
+            c.b.cyl(M.rust, 0.065, 0.075, pipeHeight, face + out * 0.12, pipeHeight / 2 + 0.4, pipeZ, 0, 0, 0, 8);
+            for (let y = 2.5; y < height - 1; y += 3.2) {
+                c.b.box(M.metal, 0.18, 0.07, 0.08, face + out * 0.17, y, pipeZ);
+            }
+            const acY = Math.min(height - 1.2, 5.6 + (i % 2) * 3.1), acZ = mid + (i % 2 ? 2 : -2);
+            c.b.box(M.metal, 0.58, 0.42, 0.72, face + out * 0.26, acY, acZ);
+            c.b.box(M.rust, 0.06, 0.3, 0.5, face + out * 0.57, acY, acZ);
+            for (let bar = -1; bar <= 1; bar++) {
+                c.b.box(M.metal, 0.03, 0.26, 0.035, face + out * 0.61, acY, acZ + bar * 0.13);
+            }
+            if ((i + (streetSide < 0 ? 1 : 0)) % 3 === 0 && hi - lo >= 9) {
+                const balconyZ = mid + (i % 2 ? 1.8 : -1.8), balconyY = Math.min(height - 1.2, 5.2 + (i % 2) * 3.1);
+                c.b.box(M.metal, 0.88, 0.1, 2.4, face + out * 0.38, balconyY - 0.38, balconyZ);
+                c.b.box(M.rust, 0.06, 0.07, 2.4, face + out * 0.78, balconyY + 0.38, balconyZ);
+                for (let rail = -3; rail <= 3; rail++) {
+                    c.b.box(M.metal, 0.05, 0.58, 0.045, face + out * 0.78, balconyY, balconyZ + rail * 0.32);
+                }
+            }
+            if (rnd() < 0.7) {
+                const tankX = x0 + (x1 - x0) * (0.32 + rnd() * 0.36);
+                c.b.cyl(M.tank, 0.52, 0.58, 1.25, tankX, height + 0.63, mid, 0, 0, 0, 12);
+                c.b.cyl(M.rust, 0.6, 0.6, 0.08, tankX, height + 0.18, mid, 0, 0, 0, 12);
+            }
         }
     });
     blocks(-22, -11.2, [[18, 40], [52, 86], [98, 138]], -1);
@@ -2245,8 +2281,8 @@ function buildDistrict(M, facades) {
 
     // Fond de la ruelle parallèle (côté droit)
     alleyWallRanges.forEach(([a, z]) => addWall(24, 25, 0, 20, a, z));
-    addWall(20, 24, 0, 20, 18, 32);
-    addWall(20, 24, 0, 20, 118, 138);
+    addWall(20, 24, 0, 9, 31.75, 32.25);
+    addWall(20, 24, 0, 9, 117.75, 118.25);
     chunks.forEach(c => {
         alleyWallRanges.forEach(([a, z]) => {
             const lo = Math.max(a, c.z0), hi = Math.min(z, c.z1);
@@ -2271,12 +2307,12 @@ function buildDistrict(M, facades) {
         for (let k = 0; k < 4; k++) c.b.cyl(M.trash, 0.14, 0.22, 0.3, x + dRand(-w / 3, w / 3), 1.3, z + dRand(-d / 3, d / 3), dRand(-1, 1), dRand(0, 3), dRand(-1, 1), 7);
         addWall(x - w / 2, x + w / 2, 0, 1.4, z - d / 2, z + d / 2);
     };
-    dumpster(23.3, 96, true); dumpster(20.7, 84, true); dumpster(23.3, 74, true); dumpster(20.7, 52, true); dumpster(23.3, 44, true);
+    dumpster(23.3, 96, true); dumpster(20.7, 84, true); dumpster(23.3, 78, true); dumpster(20.7, 52, true); dumpster(23.3, 44, true);
     const alleys = [[-16.6, 92], [-16.6, 46], [22, 100], [22, 80], [22, 60], [22, 40], [15.5, 106], [15.5, 66], [15.5, 34]];
     alleys.forEach(([x, z], i) => {
         const c = chunkAt(z);
         for (let k = 0; k < 12; k++) c.b.box(k % 3 ? M.rubble : M.paper, dRand(0.08, 0.3), k % 3 ? 0.08 : 0.01, dRand(0.08, 0.3), x + dRand(-1.8, 1.8), 0.05, z + dRand(-1.8, 1.8), 0, dRand(0, 3));
-        const entrance = i < 2 || i >= 6;
+        const entrance = i < 3 || i >= 6;
         if (!entrance) {
             for (let k = 0; k < 3; k++) dBin(c.b, M, x + dRand(-1.5, 1.5), z + dRand(-1.5, 1.5), Math.random() < 0.35);
             dProps(c.b, M, x + dRand(-1, 1), z + dRand(-1.5, 1.5));
