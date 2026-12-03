@@ -2596,9 +2596,9 @@ function buildEnvironment() {
     buildDistrict(M, facades);
     buildFactoryWorld(M);
     buildStation();
-    buildWorldGrid();
-    stationBuildPaths();
+    buildTurretQuest();
     buildMysteryBoxes();
+    stationBuildPaths();
 
     // Réserve fixe de lumières, déplacées autour du joueur (aucune saccade)
     for (let i = 0; i < 7; i++) {
@@ -2656,6 +2656,9 @@ function stationTry(p, x, z, r) {
     for (const w of (ST.grid.get(Math.floor(z / 4)) || [])) {
         if (p.h + 0.3 < w.y1 && p.h + 1.7 > w.y0 && x > w.x0 - r && x < w.x1 + r && z > w.z0 - r && z < w.z1 + r) return false;
     }
+    const placedTurret = turretQuest.turret;
+    if (placedTurret && !turretQuest.carried && Math.abs(p.h - placedTurret.floorY) < 1.2 &&
+        Math.hypot(x - placedTurret.group.position.x, z - placedTurret.group.position.z) < r + 0.68) return false;
     let floor = 0;
     for (const f of ST.floors) {
         if (x >= f.x0 && x <= f.x1 && z >= f.z0 && z <= f.z1) {
@@ -5714,6 +5717,15 @@ function zCyl(parent, r1, r2, l, mat, x, y, z, seg = 14) {
 
 const weaponPickups = [];
 let wpCounter = 0, pickupPressed = false, contextualInteractPressed = false, pickupPromptEl = null;
+const turretQuest = {
+    parts: [],
+    collected: new Set(),
+    workbench: null,
+    workbenchLight: null,
+    turret: null,
+    carried: false,
+    fireCooldown: 0
+};
 const NEW_WEAPON_CYCLE = ['ak47', 'glock9', 'python', 'ak47', 'python', 'glock9'];
 
 // Construit le modèle détaillé de l'arme (le même que celui vu à la première personne), sans mains
@@ -5747,6 +5759,161 @@ function zLabelSprite(text) {
     x.fillStyle = '#fde68a'; x.font = 'bold 26px Arial, sans-serif'; x.textAlign = 'center'; x.fillText(text, 160, 43);
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true }));
     sp.scale.set(1.1, 0.22, 1); return sp;
+}
+
+function updateTurretQuestHUD() {
+    const status = document.getElementById('turret-parts-display');
+    if (!status) return;
+    const count = turretQuest.collected.size;
+    status.textContent = turretQuest.turret
+        ? (turretQuest.carried ? 'TOURELLE · TRANSPORTÉE' : 'TOURELLE · OPÉRATIONNELLE')
+        : `TOURELLE · PIÈCES ${count}/3`;
+    const color = turretQuest.turret ? 0x42ff9b : (count === 3 ? 0x42ff9b : 0xffb52e);
+    if (turretQuest.workbenchLight) turretQuest.workbenchLight.material.color.setHex(color);
+}
+
+function createTurretUnit() {
+    const group = new THREE.Group();
+    const baseMat = new THREE.MeshStandardMaterial({ color: 0x293640, roughness: 0.38, metalness: 0.82 });
+    const armorMat = new THREE.MeshStandardMaterial({ color: 0x4c5a60, roughness: 0.42, metalness: 0.74 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x101619, roughness: 0.34, metalness: 0.72 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xb78638, roughness: 0.32, metalness: 0.88 });
+    const glowMat = new THREE.MeshBasicMaterial({ color: 0x42ff9b });
+    const addMesh = (parent, geometry, material, x, y, z, rx = 0, ry = 0, rz = 0) => {
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.set(x, y, z);
+        mesh.rotation.set(rx, ry, rz);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        parent.add(mesh);
+        return mesh;
+    };
+
+    addMesh(group, new THREE.CylinderGeometry(0.58, 0.64, 0.22, 20), darkMat, 0, 0.13, 0);
+    const baseRing = addMesh(group, new THREE.TorusGeometry(0.49, 0.035, 8, 24), brassMat, 0, 0.27, 0, Math.PI / 2);
+    baseRing.scale.set(1, 1, 1);
+    addMesh(group, new THREE.BoxGeometry(0.78, 0.16, 0.7), baseMat, 0, 0.35, 0);
+    addMesh(group, new THREE.CylinderGeometry(0.22, 0.28, 0.42, 16), armorMat, 0, 0.63, 0);
+
+    const head = new THREE.Group();
+    head.position.y = 0.82;
+    group.add(head);
+    addMesh(head, new THREE.BoxGeometry(0.86, 0.42, 0.64), armorMat, 0, 0.12, 0);
+    addMesh(head, new THREE.BoxGeometry(0.62, 0.25, 0.12), darkMat, 0, 0.11, -0.36);
+    [-0.32, 0.32].forEach(x => {
+        addMesh(head, new THREE.BoxGeometry(0.12, 0.3, 0.43), baseMat, x, 0.12, -0.02);
+        const barrel = addMesh(head, new THREE.CylinderGeometry(0.055, 0.07, 0.78, 12), darkMat, x * 0.55, 0.09, -0.65, Math.PI / 2);
+        barrel.castShadow = true;
+    });
+    addMesh(head, new THREE.BoxGeometry(0.2, 0.11, 0.12), brassMat, 0, -0.13, -0.13);
+    addMesh(head, new THREE.SphereGeometry(0.09, 12, 10), glowMat, 0, 0.22, -0.39);
+    const muzzle = new THREE.Object3D();
+    muzzle.position.set(0, 0.09, -1.05);
+    head.add(muzzle);
+    const muzzleLight = new THREE.PointLight(0xffc857, 0, 4, 2);
+    muzzleLight.position.copy(muzzle.position);
+    head.add(muzzleLight);
+    const label = zLabelSprite('SENTINELLE');
+    label.scale.set(0.9, 0.18, 1);
+    label.position.set(0, 0.32, 0.33);
+    head.add(label);
+
+    return { group, head, muzzle, muzzleLight, floorY: 0 };
+}
+
+function buildTurretQuest() {
+    const definitions = [
+        { id: 'moteur', name: 'Moteur', zone: 'Ville', x: -5, z: 129, color: 0xffb52e },
+        { id: 'affut', name: 'Affût', zone: 'Usine', x: 0, z: -113.5, color: 0x42ff9b },
+        { id: 'canon', name: 'Canon', zone: 'Station-service', x: 18.5, z: -221, color: 0x58c9ff }
+    ];
+    definitions.forEach((definition, index) => {
+        const group = new THREE.Group();
+        const metal = new THREE.MeshStandardMaterial({ color: 0x48545a, roughness: 0.38, metalness: 0.82 });
+        const accent = new THREE.MeshStandardMaterial({ color: definition.color, roughness: 0.3, metalness: 0.65, emissive: definition.color, emissiveIntensity: 0.28 });
+        const addPartMesh = (geometry, material, x, y, z, rx = 0, ry = 0, rz = 0) => {
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.position.set(x, y, z);
+            mesh.rotation.set(rx, ry, rz);
+            mesh.castShadow = true;
+            group.add(mesh);
+            return mesh;
+        };
+        addPartMesh(new THREE.BoxGeometry(0.72, 0.12, 0.54), metal, 0, 0.08, 0);
+        if (definition.id === 'moteur') {
+            addPartMesh(new THREE.CylinderGeometry(0.22, 0.22, 0.32, 16), metal, 0, 0.3, 0);
+            addPartMesh(new THREE.TorusGeometry(0.23, 0.035, 8, 18), accent, 0, 0.3, 0, Math.PI / 2);
+            [-0.28, 0.28].forEach(x => addPartMesh(new THREE.BoxGeometry(0.08, 0.3, 0.4), accent, x, 0.26, 0));
+        } else if (definition.id === 'affut') {
+            [-0.22, 0.22].forEach(x => addPartMesh(new THREE.BoxGeometry(0.09, 0.48, 0.12), accent, x, 0.34, 0));
+            addPartMesh(new THREE.BoxGeometry(0.52, 0.11, 0.16), metal, 0, 0.55, 0);
+            addPartMesh(new THREE.CylinderGeometry(0.13, 0.13, 0.22, 12), accent, 0, 0.35, 0, Math.PI / 2);
+        } else {
+            addPartMesh(new THREE.CylinderGeometry(0.12, 0.16, 0.66, 14), metal, 0, 0.25, 0, Math.PI / 2);
+            addPartMesh(new THREE.TorusGeometry(0.17, 0.03, 8, 16), accent, 0, 0.25, -0.31, Math.PI / 2);
+            addPartMesh(new THREE.BoxGeometry(0.22, 0.12, 0.2), accent, 0, 0.16, 0.24);
+        }
+        const marker = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), new THREE.MeshBasicMaterial({ color: definition.color }));
+        marker.position.set(0.3, 0.55, 0.22);
+        group.add(marker);
+        const light = new THREE.PointLight(definition.color, 0.65, 3.2, 2);
+        light.position.set(0, 0.72, 0);
+        group.add(light);
+        const label = zLabelSprite(definition.name.toUpperCase());
+        label.scale.set(0.9, 0.18, 1);
+        label.position.set(0, 0.96, 0);
+        group.add(label);
+        group.position.set(definition.x, 0, definition.z);
+        scene.add(group);
+        turretQuest.parts.push({
+            id: definition.id,
+            name: definition.name,
+            zone: definition.zone,
+            group,
+            light,
+            baseY: 0,
+            phase: index * 1.8,
+            collected: false
+        });
+    });
+
+    const workbench = new THREE.Group();
+    workbench.position.set(5, 0, 130);
+    const workMetal = new THREE.MeshStandardMaterial({ color: 0x303b42, roughness: 0.55, metalness: 0.7 });
+    const workTop = new THREE.MeshStandardMaterial({ color: 0x92703e, roughness: 0.7, metalness: 0.32 });
+    const addBenchBox = (w, h, d, material, x, y, z) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+        mesh.position.set(x, y, z);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        workbench.add(mesh);
+    };
+    addBenchBox(1.9, 0.15, 1.0, workTop, 0, 0.86, 0);
+    [-0.72, 0.72].forEach(x => [-0.34, 0.34].forEach(z => addBenchBox(0.12, 0.78, 0.12, workMetal, x, 0.39, z)));
+    [-0.48, 0, 0.48].forEach(x => {
+        addBenchBox(0.25, 0.035, 0.42, workMetal, x, 0.96, 0);
+        addBenchBox(0.08, 0.12, 0.08, workTop, x, 1.04, 0);
+    });
+    const benchLabel = zLabelSprite('ATELIER TOURELLE');
+    benchLabel.scale.set(1.45, 0.24, 1);
+    benchLabel.position.set(0, 1.37, 0.52);
+    workbench.add(benchLabel);
+    turretQuest.workbenchLight = new THREE.Mesh(
+        new THREE.SphereGeometry(0.075, 12, 10),
+        new THREE.MeshBasicMaterial({ color: 0xffb52e })
+    );
+    turretQuest.workbenchLight.position.set(0.72, 1.02, 0.52);
+    workbench.add(turretQuest.workbenchLight);
+    workbench.add(new THREE.PointLight(0xffb52e, 0.8, 4, 2).translateY(1.05).translateZ(0.55));
+    turretQuest.workbench = workbench;
+    scene.add(workbench);
+    addWall(3.95, 6.05, 0, 1.18, 129.38, 130.62);
+
+    const status = document.createElement('div');
+    status.id = 'turret-parts-display';
+    status.style.cssText = 'position:fixed;top:144px;left:18px;padding:7px 11px;background:rgba(8,12,14,.86);border:1px solid rgba(245,158,11,.65);border-radius:8px;color:#fde68a;font:700 11px Inter,Arial,sans-serif;letter-spacing:.08em;z-index:24;pointer-events:none';
+    document.body.appendChild(status);
+    updateTurretQuestHUD();
 }
 
 function zMountProp(p) {
@@ -5952,6 +6119,188 @@ function useNearbyMastodonDrink() {
     return true;
 }
 
+function turretGroupDistance(group) {
+    if (!group || Math.abs(stationFeet - group.position.y) > 1.4) return Infinity;
+    return Math.hypot(group.position.x - camera.position.x, group.position.z - camera.position.z);
+}
+
+function nearestTurretPart() {
+    let nearest = null;
+    let nearestDistance = 3.2;
+    for (const part of turretQuest.parts) {
+        if (part.collected) continue;
+        const distance = turretGroupDistance(part.group);
+        if (distance < nearestDistance) {
+            nearest = part;
+            nearestDistance = distance;
+        }
+    }
+    return nearest;
+}
+
+function turretFloorAt(x, z, preferredFloor) {
+    let floor = 0;
+    for (const surface of ST.floors) {
+        if (x < surface.x0 || x > surface.x1 || z < surface.z0 || z > surface.z1) continue;
+        const y = surface.y(x, z);
+        if (y <= preferredFloor + 0.5 && y > floor) floor = y;
+    }
+    return floor;
+}
+
+function turretPlacementBlocked(x, z, floorY) {
+    if (x < ST.minX + 0.8 || x > ST.maxX - 0.8 || z < ST.minZ + 0.8 || z > ST.maxZ - 0.8) return true;
+    return ST.walls.some(w =>
+        floorY + 1.9 > w.y0 && floorY + 0.2 < w.y1 &&
+        x + 0.72 > w.x0 && x - 0.72 < w.x1 &&
+        z + 0.72 > w.z0 && z - 0.72 < w.z1
+    );
+}
+
+function placeCarriedTurret() {
+    const turret = turretQuest.turret;
+    if (!turret) return false;
+    const forwardX = -Math.sin(player.yaw);
+    const forwardZ = -Math.cos(player.yaw);
+    const sideX = Math.cos(player.yaw);
+    const sideZ = -Math.sin(player.yaw);
+    const x = camera.position.x + forwardX * 1.45 + sideX * 0.95;
+    const z = camera.position.z + forwardZ * 1.45 + sideZ * 0.95;
+    const floorY = turretFloorAt(x, z, stationFeet);
+    if (Math.abs(floorY - stationFeet) > 0.85 || turretPlacementBlocked(x, z, floorY)) {
+        showGiftBanner('EMPLACEMENT IMPOSSIBLE', 'Trouve un espace dégagé pour la tourelle', 'amber');
+        return true;
+    }
+
+    turret.group.position.set(x, floorY, z);
+    turret.group.rotation.y = player.yaw;
+    turret.floorY = floorY;
+    turretQuest.carried = false;
+    turretQuest.fireCooldown = 0.3;
+    updateTurretQuestHUD();
+    showGiftBanner('TOURELLE DÉPLOYÉE', 'Elle défend cette position automatiquement', 'amber');
+    return true;
+}
+
+function useNearbyTurretAction() {
+    if (turretQuest.carried) return placeCarriedTurret();
+
+    const part = nearestTurretPart();
+    if (part) {
+        part.collected = true;
+        part.group.visible = false;
+        turretQuest.collected.add(part.id);
+        updateTurretQuestHUD();
+        updateHUD();
+        showGiftBanner(`${part.name.toUpperCase()} RÉCUPÉRÉ`, `Pièces de tourelle : ${turretQuest.collected.size}/3`, 'amber');
+        return true;
+    }
+
+    if (turretQuest.turret && turretGroupDistance(turretQuest.turret.group) < 3.2) {
+        turretQuest.carried = true;
+        updateTurretQuestHUD();
+        showGiftBanner('TOURELLE RÉCUPÉRÉE', 'Déplace-toi puis appuie sur G / Carré pour la poser', 'amber');
+        return true;
+    }
+
+    if (turretGroupDistance(turretQuest.workbench) >= 3.2) return false;
+    if (turretQuest.collected.size < 3) {
+        showGiftBanner('ATELIER TOURELLE', `Il manque des pièces · ${turretQuest.collected.size}/3`, 'amber');
+        return true;
+    }
+    if (turretQuest.turret) {
+        showGiftBanner('TOURELLE FABRIQUÉE', 'Récupère-la pour la déplacer', 'amber');
+        return true;
+    }
+
+    const turret = createTurretUnit();
+    const x = turretQuest.workbench.position.x;
+    const z = turretQuest.workbench.position.z - 4;
+    const floorY = turretFloorAt(x, z, 0);
+    if (turretPlacementBlocked(x, z, floorY)) {
+        showGiftBanner('EMPLACEMENT BLOQUÉ', 'Dégage la zone devant l’atelier', 'amber');
+        return true;
+    }
+    turret.group.position.set(x, floorY, z);
+    turret.group.rotation.y = player.yaw;
+    turret.floorY = floorY;
+    scene.add(turret.group);
+    turretQuest.turret = turret;
+    turretQuest.fireCooldown = 0.6;
+    updateTurretQuestHUD();
+    updateHUD();
+    showGiftBanner('TOURELLE FABRIQUÉE', 'Elle est déployée au point de départ', 'amber');
+    return true;
+}
+
+function updateTurretSystem(dt, time) {
+    for (const part of turretQuest.parts) {
+        if (part.collected) continue;
+        const distance = Math.hypot(camera.position.x - part.group.position.x, camera.position.z - part.group.position.z);
+        part.group.visible = distance < 90;
+        part.group.position.y = part.baseY + Math.sin(time * 2.3 + part.phase) * 0.06;
+        part.group.rotation.y += dt * 0.42;
+        part.light.intensity = 0.55 + Math.sin(time * 3 + part.phase) * 0.18;
+    }
+
+    const turret = turretQuest.turret;
+    if (!turret) return;
+    if (turretQuest.carried) {
+        const forwardX = -Math.sin(player.yaw);
+        const forwardZ = -Math.cos(player.yaw);
+        const sideX = Math.cos(player.yaw);
+        const sideZ = -Math.sin(player.yaw);
+        const x = camera.position.x + forwardX * 1.45 + sideX * 0.95;
+        const z = camera.position.z + forwardZ * 1.45 + sideZ * 0.95;
+        const floorY = turretFloorAt(x, z, stationFeet);
+        turret.group.position.set(x, floorY, z);
+        turret.group.rotation.y = player.yaw;
+        turret.head.rotation.y = 0;
+        turret.floorY = floorY;
+        turret.group.visible = true;
+        turret.muzzleLight.intensity = 0;
+        return;
+    }
+
+    turret.group.visible = Math.hypot(camera.position.x - turret.group.position.x, camera.position.z - turret.group.position.z) < 110;
+    turret.muzzleLight.intensity = Math.max(0, turret.muzzleLight.intensity - dt * 18);
+    turretQuest.fireCooldown = Math.max(0, turretQuest.fireCooldown - dt);
+
+    const origin = new THREE.Vector3(turret.group.position.x, turret.floorY + 1.15, turret.group.position.z);
+    let target = null;
+    let targetDistance = 16;
+    for (const zombie of zombies) {
+        if (zombie.userData.isDead || zombie.userData.riseTimer > 0) continue;
+        const floorY = zombie.userData.floorY || 0;
+        if (Math.abs(floorY - turret.floorY) > 1.1) continue;
+        const dx = zombie.position.x - turret.group.position.x;
+        const dz = zombie.position.z - turret.group.position.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance > targetDistance || distance < 1.5) continue;
+        const point = new THREE.Vector3(zombie.position.x, floorY + 1.15, zombie.position.z);
+        const direction = point.clone().sub(origin).normalize();
+        if (wallDistance(origin, direction) < distance - 0.6) continue;
+        target = zombie;
+        targetDistance = distance;
+    }
+    if (!target) return;
+
+    const dx = target.position.x - turret.group.position.x;
+    const dz = target.position.z - turret.group.position.z;
+    const wantedYaw = Math.atan2(-dx, -dz) - turret.group.rotation.y;
+    const yawDifference = Math.atan2(Math.sin(wantedYaw - turret.head.rotation.y), Math.cos(wantedYaw - turret.head.rotation.y));
+    turret.head.rotation.y += yawDifference * Math.min(1, dt * 8);
+    if (turretQuest.fireCooldown > 0 || Math.abs(yawDifference) > 0.24) return;
+
+    const hitPoint = new THREE.Vector3(target.position.x, (target.userData.floorY || 0) + 1.15, target.position.z);
+    const muzzlePosition = turret.muzzle.getWorldPosition(new THREE.Vector3());
+    spawnImpactParticles(muzzlePosition, 0xffc857, 3);
+    turret.muzzleLight.intensity = 2.8;
+    turretQuest.fireCooldown = 0.52;
+    sound.playGunshot('m4a1', false);
+    damageZombie(target, 42, hitPoint, false);
+}
+
 function useNearbyMysteryBox() {
     const box = mysteryBoxes
         .map(item => ({ item, distance: Math.hypot(item.group.position.x - camera.position.x, item.group.position.z - camera.position.z) }))
@@ -6032,13 +6381,33 @@ function updateWeaponPickups(dt, time) {
         if (p.prop && d2 < near * near && Math.abs(wp.y - p.baseY - ground) < 2 && d2 < bd) { best = p; bd = d2; }
     }
     const interactionPressed = pickupPressed || contextualInteractPressed;
+    const nearbyTurretPart = nearestTurretPart();
+    const nearTurretWorkbench = turretGroupDistance(turretQuest.workbench) < 3.2;
+    const nearPlacedTurret = turretQuest.turret && turretGroupDistance(turretQuest.turret.group) < 3.2;
     const nearWeaponUpgrade = weaponUpgradeMachineDistance() < 3.2;
     const nearMastodon = mastodonMachineDistance() < 3.2;
-    const usedWeaponUpgrade = interactionPressed && useNearbyWeaponUpgrade();
-    const usedMastodon = !usedWeaponUpgrade && interactionPressed && useNearbyMastodonDrink();
-    const usedMysteryBox = !usedWeaponUpgrade && !usedMastodon && interactionPressed && useNearbyMysteryBox();
-    if (usedWeaponUpgrade || usedMastodon || usedMysteryBox) {
+    const usedTurretAction = interactionPressed && useNearbyTurretAction();
+    const usedWeaponUpgrade = !usedTurretAction && interactionPressed && useNearbyWeaponUpgrade();
+    const usedMastodon = !usedTurretAction && !usedWeaponUpgrade && interactionPressed && useNearbyMastodonDrink();
+    const usedMysteryBox = !usedTurretAction && !usedWeaponUpgrade && !usedMastodon && interactionPressed && useNearbyMysteryBox();
+    if (usedTurretAction || usedWeaponUpgrade || usedMastodon || usedMysteryBox) {
         pickupPromptEl.style.display = 'none';
+    } else if (turretQuest.carried) {
+        pickupPromptEl.innerHTML = '[G / Carré] Poser la tourelle à cet endroit';
+        pickupPromptEl.style.display = 'block';
+    } else if (nearbyTurretPart) {
+        pickupPromptEl.innerHTML = `[G / Carré] Récupérer ${nearbyTurretPart.name} · ${turretQuest.collected.size}/3`;
+        pickupPromptEl.style.display = 'block';
+    } else if (nearPlacedTurret) {
+        pickupPromptEl.innerHTML = '[G / Carré] Récupérer la tourelle pour la déplacer';
+        pickupPromptEl.style.display = 'block';
+    } else if (nearTurretWorkbench) {
+        pickupPromptEl.innerHTML = turretQuest.turret
+            ? 'Tourelle construite · récupère-la pour la déplacer'
+            : (turretQuest.collected.size === 3
+                ? '[G / Carré] Fabriquer la tourelle · 3/3 pièces'
+                : `Atelier tourelle · pièces ${turretQuest.collected.size}/3`);
+        pickupPromptEl.style.display = 'block';
     } else if (nearWeaponUpgrade) {
         const weapon = getCurrentWeapon();
         const alreadyUpgraded = upgradedWeapons[player.weaponIndex];
@@ -6565,6 +6934,7 @@ function updateGame(dt) {
             beams.splice(i, 1);
         }
     }
+    updateTurretSystem(dt, time);
 }
 
 function takePlayerDamage(amount) {
@@ -6611,6 +6981,13 @@ function resetGame() {
     player.hp = 100;
     mastodonPurchased = false;
     if (mastodonMachine) mastodonMachine.statusLight.material.color.setHex(0xff3030);
+    turretQuest.collected.clear();
+    turretQuest.parts.forEach(part => { part.collected = false; part.group.visible = true; part.group.position.y = part.baseY; });
+    if (turretQuest.turret) scene.remove(turretQuest.turret.group);
+    turretQuest.turret = null;
+    turretQuest.carried = false;
+    turretQuest.fireCooldown = 0;
+    updateTurretQuestHUD();
     upgradedWeapons.fill(false);
     if (weaponUpgradeMachine) weaponUpgradeMachine.statusLight.material.color.setHex(0xffb52e);
     player.points = 500;
@@ -6656,6 +7033,7 @@ function resetGame() {
 
 function updateHUD() {
     const w = getCurrentWeapon();
+    updateTurretQuestHUD();
     document.getElementById('points-display').textContent = player.points.toLocaleString();
     document.getElementById('round-display').textContent = player.round;
     document.getElementById('kills-display').textContent = player.kills;
