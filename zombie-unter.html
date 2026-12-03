@@ -515,6 +515,8 @@ const MAX_ACTIVE_ZOMBIES = 32;
 const LIVE_GIFT_SPAWN_INTERVAL = 0.15;
 const liveGiftZombieQueue = new Map();
 const liveGiftZombieSenders = [];
+let mastodonMachine = null;
+let mastodonPurchased = false;
 let pendingLiveGiftZombieCount = 0;
 let liveGiftZombieSpawnTimer = 0;
 let particles = [];
@@ -2142,6 +2144,63 @@ function buildFactoryWorld(M) {
     addAnchor(0, 5.5, -139, 0x9fc4d8, 0.9, 15);
     const steam = dGlowTexture('180,195,200', '100,115,125');
     [[-3.4, -130], [3.5, -141], [-8, -123]].forEach(([x, z]) => machines.group.add(dSprite(steam, 2.6, 3.2, x, 1.4, z, 0.22)));
+
+    const mastodonGroup = new THREE.Group();
+    mastodonGroup.position.set(-3.5, 0, -144.43);
+    const enamel = new THREE.MeshStandardMaterial({ color: 0x8e1722, roughness: 0.38, metalness: 0.62 });
+    const trim = new THREE.MeshStandardMaterial({ color: 0x34363a, roughness: 0.42, metalness: 0.82 });
+    const panel = new THREE.MeshStandardMaterial({ color: 0x101419, roughness: 0.34, metalness: 0.5 });
+    const glass = new THREE.MeshStandardMaterial({ color: 0x250d12, roughness: 0.2, metalness: 0.35 });
+    const bottleGlass = new THREE.MeshPhysicalMaterial({ color: 0xb51b2c, roughness: 0.2, metalness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08 });
+    const cream = new THREE.MeshStandardMaterial({ color: 0xe9dcc1, roughness: 0.72, metalness: 0.02 });
+    const basicBox = (w, h, d, material, x, y, z) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+        mesh.position.set(x, y, z);
+        mastodonGroup.add(mesh);
+        return mesh;
+    };
+    basicBox(1.3, 2.1, 0.68, enamel, 0, 1.05, 0);
+    basicBox(1.12, 1.82, 0.045, trim, 0, 1.05, 0.36);
+    basicBox(0.82, 0.94, 0.03, glass, 0, 1.0, 0.395);
+    basicBox(0.88, 0.065, 0.07, trim, 0, 1.52, 0.39);
+    basicBox(0.88, 0.065, 0.07, trim, 0, 0.48, 0.39);
+    basicBox(0.96, 0.07, 0.08, trim, 0, 0.35, 0.4);
+    const bottleProfile = [
+        new THREE.Vector2(0, 0), new THREE.Vector2(0.105, 0), new THREE.Vector2(0.14, 0.06),
+        new THREE.Vector2(0.145, 0.28), new THREE.Vector2(0.12, 0.36), new THREE.Vector2(0.07, 0.43),
+        new THREE.Vector2(0.058, 0.56), new THREE.Vector2(0.068, 0.6), new THREE.Vector2(0, 0.6)
+    ];
+    const bottle = new THREE.Mesh(new THREE.LatheGeometry(bottleProfile, 24), bottleGlass);
+    bottle.position.set(0, 0.7, 0.45);
+    mastodonGroup.add(bottle);
+    const bottleLabel = new THREE.Mesh(new THREE.CylinderGeometry(0.148, 0.148, 0.15, 24), cream);
+    bottleLabel.position.set(0, 0.96, 0.45);
+    mastodonGroup.add(bottleLabel);
+    const bottleMark = zLabelSprite('M');
+    bottleMark.scale.set(0.18, 0.18, 1);
+    bottleMark.position.set(0, 0.96, 0.603);
+    mastodonGroup.add(bottleMark);
+    const bottleCap = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.07, 16), trim);
+    bottleCap.position.set(0, 1.34, 0.45);
+    mastodonGroup.add(bottleCap);
+    const nameLabel = zLabelSprite('MASTODONTE');
+    nameLabel.scale.set(1.05, 0.2, 1);
+    nameLabel.position.set(0, 1.78, 0.37);
+    mastodonGroup.add(nameLabel);
+    const priceLabel = zLabelSprite('2 000 POINTS');
+    priceLabel.scale.set(0.92, 0.17, 1);
+    priceLabel.position.set(0, 0.2, 0.37);
+    mastodonGroup.add(priceLabel);
+    const statusLight = new THREE.Mesh(
+        new THREE.SphereGeometry(0.055, 12, 10),
+        new THREE.MeshBasicMaterial({ color: 0xff3030 })
+    );
+    statusLight.position.set(0.45, 1.65, 0.4);
+    mastodonGroup.add(statusLight);
+    mastodonGroup.add(new THREE.PointLight(0xff394b, 1.1, 4.5, 2).translateY(1.5).translateZ(0.45));
+    machines.group.add(mastodonGroup);
+    mastodonMachine = { group: mastodonGroup, statusLight };
+    addWall(-4.2, -2.8, 0, 2.1, -144.78, -144.08);
 
     // ----- Salle 3 : laboratoire aux cuves -----
     const G = zGeometries(), Z = zSharedMaterials();
@@ -5783,6 +5842,33 @@ function updateMysteryBoxes(dt, time) {
     mysteryPromptEl.style.display = 'block';
 }
 
+function mastodonMachineDistance() {
+    if (!mastodonMachine) return Infinity;
+    const position = mastodonMachine.group.getWorldPosition(new THREE.Vector3());
+    return Math.hypot(position.x - camera.position.x, position.z - camera.position.z);
+}
+
+function useNearbyMastodonDrink() {
+    if (mastodonMachineDistance() >= 3.2) return false;
+    if (mastodonPurchased) {
+        showGiftBanner('MASTODONTE', 'Tu as déjà bu cette boisson', 'amber');
+        return true;
+    }
+    if (player.points < 2000) {
+        showGiftBanner('PAS ASSEZ DE POINTS', 'La boisson coûte 2 000 points', 'amber');
+        return true;
+    }
+
+    player.points -= 2000;
+    player.maxHp = 200;
+    player.hp = player.maxHp;
+    mastodonPurchased = true;
+    mastodonMachine.statusLight.material.color.setHex(0x42ff9b);
+    showGiftBanner('MASTODONTE', 'Vie maximale doublée · 200 HP', 'amber');
+    updateHUD();
+    return true;
+}
+
 function useNearbyMysteryBox() {
     const box = mysteryBoxes
         .map(item => ({ item, distance: Math.hypot(item.group.position.x - camera.position.x, item.group.position.z - camera.position.z) }))
@@ -5862,9 +5948,17 @@ function updateWeaponPickups(dt, time) {
         const near = p.mode === 'wall' ? 4.0 : 2.3;
         if (p.prop && d2 < near * near && Math.abs(wp.y - p.baseY - ground) < 2 && d2 < bd) { best = p; bd = d2; }
     }
-    const usedMysteryBox = (pickupPressed || contextualInteractPressed) && useNearbyMysteryBox();
-    if (usedMysteryBox) {
+    const interactionPressed = pickupPressed || contextualInteractPressed;
+    const nearMastodon = mastodonMachineDistance() < 3.2;
+    const usedMastodon = interactionPressed && useNearbyMastodonDrink();
+    const usedMysteryBox = !usedMastodon && interactionPressed && useNearbyMysteryBox();
+    if (usedMastodon || usedMysteryBox) {
         pickupPromptEl.style.display = 'none';
+    } else if (nearMastodon) {
+        pickupPromptEl.innerHTML = mastodonPurchased
+            ? 'Mastodonte déjà consommé · 200 HP max'
+            : '[G / Carré] Boire MASTODONTE · 2 000 points';
+        pickupPromptEl.style.display = 'block';
     } else if (best) {
         const W = WEAPONS.find(w => w.id === best.id), idx = WEAPONS.indexOf(W), C = WEAPONS[player.weaponIndex];
         pickupPromptEl.innerHTML = player.owned[idx] ? `[G / Carré] Munitions ${W.name}` : `[G / Carré] Prendre ${W.name}<br><span style="color:#9ca3af;font-weight:500;font-size:12px">tu lâches : ${C.name}</span>`;
@@ -6420,7 +6514,10 @@ function resetGame() {
     particles = [];
     rayProjectiles.forEach(rp => scene.remove(rp.mesh));
     rayProjectiles = [];
+    player.maxHp = 100;
     player.hp = 100;
+    mastodonPurchased = false;
+    if (mastodonMachine) mastodonMachine.statusLight.material.color.setHex(0xff3030);
     player.points = 500;
     player.round = 1;
     player.weaponIndex = 0;
@@ -6473,8 +6570,8 @@ function updateHUD() {
 
     const hpEl = document.getElementById('hp-text');
     const hpBar = document.getElementById('hp-bar');
-    hpEl.textContent = `${player.hp} HP`;
-    hpBar.style.width = `${player.hp}%`;
+    hpEl.textContent = player.maxHp > 100 ? `${player.hp} / ${player.maxHp} HP` : `${player.hp} HP`;
+    hpBar.style.width = `${Math.max(0, Math.min(100, player.hp / player.maxHp * 100))}%`;
 
     const ammoMagEl = document.getElementById('ammo-mag');
     const ammoResEl = document.getElementById('ammo-reserve');
@@ -6660,7 +6757,7 @@ window.triggerTikTokEvent = function(type) {
     } else if (type === 'rose') {
         sound.playGiftChime();
         showGiftBanner(`${user} • ROSE`, '+35 HP & Munitions Max !', 'rose');
-        player.hp = Math.min(100, player.hp + 35);
+        player.hp = Math.min(player.maxHp, player.hp + 35);
         WEAPONS.forEach((w, idx) => {
             if (!w.isMelee) {
                 player.ammoByWeapon[idx] = w.magSize;
