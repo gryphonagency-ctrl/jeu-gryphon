@@ -1544,7 +1544,8 @@ window.isUnsupportedVideoPlayback = function (error, video) {
     const COIN_RADIUS = 0.58;
     const COIN_THICKNESS = 0.16;
     const COIN_HALF_H = COIN_THICKNESS / 2;
-    const COIN_GRAVITY = 56;
+    const COIN_GRAVITY = 112;
+    const GIFT_INITIAL_FALL_SPEED = 8;
     const GIFT_SIZE_MULTIPLIER = 1.5; // Taille finale des faces, sans modifier la profondeur d'extrusion
     const MAX_LIVE_GIFT_COIN_COUNT = 44000;
     const LIVE_GIFT_CREDIT_PERCENT = 30;
@@ -2591,6 +2592,7 @@ window.isUnsupportedVideoPlayback = function (error, video) {
                 });
                 const winding = (vertices[1].x - vertices[0].x) * (vertices[2].z - vertices[0].z) -
                     (vertices[1].z - vertices[0].z) * (vertices[2].x - vertices[0].x);
+                if (Math.abs(winding) <= 1e-8) continue;
                 if (winding < 0) vertices = [vertices[0], vertices[2], vertices[1]];
                 collisionTriangles.push(vertices);
             }
@@ -2664,8 +2666,16 @@ window.isUnsupportedVideoPlayback = function (error, video) {
 
     function createGiftCollisionShape(vertices) {
         const halfHeight = COIN_THICKNESS / 2;
-        const cannonVertices = vertices.map(point => new CANNON.Vec3(point.x, -halfHeight, point.z))
-            .concat(vertices.map(point => new CANNON.Vec3(point.x, halfHeight, point.z)));
+        const offset = vertices.reduce(
+            (center, point) => {
+                center.x += point.x / vertices.length;
+                center.z += point.z / vertices.length;
+                return center;
+            },
+            new CANNON.Vec3()
+        );
+        const cannonVertices = vertices.map(point => new CANNON.Vec3(point.x - offset.x, -halfHeight, point.z - offset.z))
+            .concat(vertices.map(point => new CANNON.Vec3(point.x - offset.x, halfHeight, point.z - offset.z)));
         const faces = [
             [0, 1, 2],
             [3, 5, 4],
@@ -2697,7 +2707,10 @@ window.isUnsupportedVideoPlayback = function (error, video) {
             return face;
         });
 
-        return new CANNON.ConvexPolyhedron({ vertices: cannonVertices, faces: outwardFaces });
+        return {
+            shape: new CANNON.ConvexPolyhedron({ vertices: cannonVertices, faces: outwardFaces }),
+            offset
+        };
     }
 
     /**
@@ -2725,7 +2738,7 @@ window.isUnsupportedVideoPlayback = function (error, video) {
         if (physicsEnabled && world) {
             try {
                 body = new CANNON.Body({
-                    mass: 1.4,
+                    mass: 4.2,
                     material: coinPhysMaterial,
                     linearDamping: 0.26,
                     angularDamping: 0.92,
@@ -2735,13 +2748,15 @@ window.isUnsupportedVideoPlayback = function (error, video) {
                 });
                 if (giftAsset) {
                     for (const triangle of giftAsset.collisionTriangles) {
-                        body.addShape(createGiftCollisionShape(triangle));
+                        const collision = createGiftCollisionShape(triangle);
+                        body.addShape(collision.shape, collision.offset);
                     }
                 } else {
                     body.addShape(new CANNON.Cylinder(COIN_RADIUS, COIN_RADIUS, COIN_THICKNESS, 20));
                 }
                 body.position.set(x, y, z);
                 body.quaternion.setFromEuler(0, Math.random() * Math.PI * 2, 0);
+                if (giftAsset) body.velocity.y = -GIFT_INITIAL_FALL_SPEED;
                 world.addBody(body);
             } catch (error) {
                 console.error('Erreur lors de la création du corps physique d’un objet.', error);
@@ -2752,7 +2767,7 @@ window.isUnsupportedVideoPlayback = function (error, video) {
         coins.push({
             mesh,
             body,
-            vy: 0,
+            vy: giftAsset ? -GIFT_INITIAL_FALL_SPEED : 0,
             radius: giftAsset ? giftAsset.boundingRadius : COIN_RADIUS,
             gift,
             value: bonusValue > 0 ? bonusValue : 1,
