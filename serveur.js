@@ -295,6 +295,7 @@ const protectedRoutes = new Set([
     '/live-photo-printer-studio.html',
     '/live-photo-printer-studio-realiste.html',
     '/gryphon-zombie.html',
+    '/zombie-unter.html',
     '/aegis-city-meteorites.html',
     '/le-rat-mutant.html',
     '/griffon-gauche.jpg',
@@ -423,6 +424,7 @@ store.grantGameAccessToExistingCreators('/pachinko-live.html');
 store.grantGameAccessToExistingCreators('/live-photo-printer-studio.html');
 store.grantGameAccessToExistingCreators('/live-photo-printer-studio-realiste.html');
 store.grantGameAccessToExistingCreators('/gryphon-zombie.html');
+store.grantGameAccessToExistingCreators('/zombie-unter.html');
 store.grantGameAccessToExistingCreators('/aegis-city-meteorites.html');
 store.grantGameAccessToExistingCreators('/le-rat-mutant.html');
 store.grantGameAccessToExistingCreators('/petits-chevaux.html');
@@ -447,6 +449,7 @@ const staticGameTitles = {
     '/live-photo-printer-studio.html': 'Live Photo Printer Studio',
     '/live-photo-printer-studio-realiste.html': 'Live Photo Printer Studio réaliste',
     '/gryphon-zombie.html': 'GRYPHON ZOMBIE',
+    '/zombie-unter.html': 'Zombie Unter',
     '/aegis-city-meteorites.html': 'Aegis City — Pluie de Météorites',
     '/roue-de-la-fortune-tiktok.html': 'La Roue de la Fortune',
     '/juste-prix.html': 'Le Juste Prix',
@@ -544,6 +547,7 @@ const gameRouteIds = new Map([
     ['/live-photo-printer-studio.html', '/live-photo-printer-studio.html'],
     ['/live-photo-printer-studio-realiste.html', '/live-photo-printer-studio-realiste.html'],
     ['/gryphon-zombie.html', '/gryphon-zombie.html'],
+    ['/zombie-unter.html', '/zombie-unter.html'],
     ['/aegis-city-meteorites.html', '/aegis-city-meteorites.html'],
     ['/roue-de-la-fortune-tiktok.html', '/roue-de-la-fortune-tiktok.html'],
     ['/juste-prix.html', '/juste-prix.html'],
@@ -4075,6 +4079,7 @@ const server = http.createServer((req, res) => {
         ['/live-photo-printer-studio.html', [path.join(__dirname, 'live-photo-printer-studio.html'), 'text/html; charset=utf-8']],
         ['/live-photo-printer-studio-realiste.html', [path.join(__dirname, 'live-photo-printer-studio-realiste.html'), 'text/html; charset=utf-8']],
         ['/gryphon-zombie.html', [path.join(__dirname, 'gryphon-zombie.html'), 'text/html; charset=utf-8']],
+        ['/zombie-unter.html', [path.join(__dirname, 'zombie-unter.html'), 'text/html; charset=utf-8']],
         ['/aegis-city-meteorites.html', [path.join(__dirname, 'aegis-city-meteorites.html'), 'text/html; charset=utf-8']],
         ['/roue-de-la-fortune-tiktok.html', [path.join(__dirname, 'roue-de-la-fortune-tiktok.html'), 'text/html; charset=utf-8']],
         ['/juste-prix.html', [path.join(__dirname, 'juste-prix.html'), 'text/html; charset=utf-8']],
@@ -4105,6 +4110,7 @@ const server = http.createServer((req, res) => {
         ['/images-vitrine/pachinko-live.png', [path.join(__dirname, 'images-vitrine', 'pachinko-live.png'), 'image/png']],
         ['/images-vitrine/live-photo-printer-studio.png', [path.join(__dirname, 'images-vitrine', 'live-photo-printer-studio.png'), 'image/png']],
         ['/images-vitrine/gryphon-zombie.png', [path.join(__dirname, 'images-vitrine', 'gryphon-zombie.png'), 'image/png']],
+        ['/images-vitrine/zombie-unter.png', [path.join(__dirname, 'images-vitrine', 'zombie-unter.png'), 'image/png']],
         ['/images-vitrine/aegis-city-meteorites.png', [path.join(__dirname, 'images-vitrine', 'aegis-city-meteorites.png'), 'image/png']],
         ['/images-vitrine/dessiner-cest-gagne.png', [path.join(__dirname, 'images-vitrine', 'dessiner-cest-gagne.png'), 'image/png']],
         ['/images-vitrine/gryphon-tiktok-profile.png', [path.join(__dirname, 'images-vitrine', 'gryphon-tiktok-profile.png'), 'image/png']],
