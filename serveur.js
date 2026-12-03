@@ -138,6 +138,7 @@ const footballImage = path.join(__dirname, 'ballon-foot-reel.jpg');
 const coinPusherFile = path.join(__dirname, 'coin-pusher-tiktok.html');
 const top3CoinPusherFile = path.join(__dirname, 'top-3-coin-pusher.html');
 const astraPush3dFile = path.join(__dirname, 'coin-pusher-3d-preview.html');
+const gryphonCoinPusher3dFile = path.join(__dirname, 'Gryphon_Agency_Coin_Pusher_3D(10).html');
 const boboPusherFile = path.join(__dirname, 'bobo-pusher.html');
 const coinPusherDuckFile = path.join(__dirname, 'coin-pusher-canard.html');
 const coinPusher2dOldFile = path.join(__dirname, 'coin-pusher-tiktok-2d-ancien.html');
@@ -224,6 +225,7 @@ const protectedRoutes = new Set([
     '/coin-pusher-tiktok.html',
     '/top-3-coin-pusher.html',
     '/coin-pusher-3d-preview.html',
+    '/gryphon-agency-coin-pusher-3d.html',
     '/coin-pusher-2000.html',
     '/pousse-pieces-arcade-nouveau.html',
     '/bobo-pusher.html',
@@ -354,6 +356,7 @@ store.grantGameAccessToExistingCreators('/qui-veut-gagner-des-etoiles.html');
 store.grantGameAccessToExistingCreators('/escape-bunker.html');
 store.grantGameAccessToExistingCreators('/defi-des-questions.html');
 store.grantGameAccessToExistingCreators('/coin-pusher-3d-preview.html');
+store.grantGameAccessToExistingCreators('/gryphon-agency-coin-pusher-3d.html');
 store.grantGameAccessToExistingCreators('/coin-pusher-tiktok.html');
 store.grantGameAccessToExistingCreators('/top-3-coin-pusher.html');
 store.grantGameAccessToExistingCreators('/bobo-pusher.html');
@@ -454,6 +457,7 @@ const staticGameTitles = {
     '/top-3-coin-pusher.html': 'Top 3 Coin Pusher',
     '/coin-pusher-2000.html': 'Coin Pusher 2000',
     '/coin-pusher-3d-preview.html': 'Astra-Push Réacteur',
+    '/gryphon-agency-coin-pusher-3d.html': 'Gryphon Agency Coin Pusher 3D',
     '/pousse-pieces-arcade-nouveau.html': 'Bobo Pusher',
     '/bobo-pusher.html': 'Bobo Pusher',
     '/coin-pusher-canard.html': 'Queen Pusher Canard',
@@ -550,6 +554,7 @@ const gameRouteIds = new Map([
     ['/top-3-coin-pusher.html', '/top-3-coin-pusher.html'],
     ['/coin-pusher-2000.html', '/coin-pusher-2000.html'],
     ['/coin-pusher-3d-preview.html', '/coin-pusher-3d-preview.html'],
+    ['/gryphon-agency-coin-pusher-3d.html', '/gryphon-agency-coin-pusher-3d.html'],
     ['/bobo-pusher.html', '/bobo-pusher.html'],
     ['/pousse-pieces-arcade-nouveau.html', '/bobo-pusher.html'],
     ['/coin-pusher-canard.html', '/coin-pusher-canard.html'],
@@ -3971,6 +3976,7 @@ const server = http.createServer((req, res) => {
         ['/images-vitrine/top-3-coin-pusher.png', [path.join(__dirname, 'images-vitrine', 'top-3-coin-pusher.png'), 'image/png']],
         ['/coin-pusher-2000.html', [path.join(coinPusher2000Directory, 'index.html'), 'text/html; charset=utf-8']],
         ['/coin-pusher-3d-preview.html', [astraPush3dFile, 'text/html; charset=utf-8']],
+        ['/gryphon-agency-coin-pusher-3d.html', [gryphonCoinPusher3dFile, 'text/html; charset=utf-8']],
         ['/bobo-pusher.html', [boboPusherFile, 'text/html; charset=utf-8']],
         ['/pousse-pieces-arcade-nouveau.html', [boboPusherFile, 'text/html; charset=utf-8']],
         ['/coin-pusher-canard.html', [coinPusherDuckFile, 'text/html; charset=utf-8']],
@@ -4107,6 +4113,7 @@ const server = http.createServer((req, res) => {
         ['/images-vitrine/multirou-apercu.png', [path.join(__dirname, 'images-vitrine', 'multirou-apercu.png'), 'image/png']],
         ['/images-vitrine/coin-pusher.png', [path.join(__dirname, 'images-vitrine', 'coin-pusher.png'), 'image/png']],
         ['/images-vitrine/astra-push.png', [path.join(__dirname, 'images-vitrine', 'astra-push.png'), 'image/png']],
+        ['/images-vitrine/gryphon-agency-coin-pusher-3d.png', [path.join(__dirname, 'images-vitrine', 'gryphon-agency-coin-pusher-3d.png'), 'image/png']],
         ['/images-vitrine/bobo-pusher.png', [path.join(__dirname, 'images-vitrine', 'bobo-pusher.png'), 'image/png']],
         ['/images-vitrine/coin-pusher-2000.png', [path.join(__dirname, 'images-vitrine', 'coin-pusher-2000.png'), 'image/png']],
         ['/images-vitrine/pousse-pieces-arcade-nouveau.png', [path.join(__dirname, 'images-vitrine', 'bobo-pusher.png'), 'image/png']],
@@ -5380,12 +5387,12 @@ function deliverTikTokMessage(session, messageData) {
             console.error('Impossible de traiter une commande du portefeuille TikTok :', error);
         }
     }
-    const sourceMessage = messageData.type === 'gift' ||
-        messageData.type === 'comment' ||
-        messageData.type === 'LIVE_END' ||
-        messageData.type === 'LIVE_STATE'
-        ? { ...messageData, sourceTikTokUsername: session.username }
+    const clientMessage = ['STATUS', 'gift'].includes(messageData.type)
+        ? { ...messageData, liveSessionId: String(session.roomId || '') }
         : messageData;
+    const sourceMessage = ['gift', 'comment', 'LIVE_END', 'LIVE_STATE'].includes(clientMessage.type)
+        ? { ...clientMessage, sourceTikTokUsername: session.username }
+        : clientMessage;
     const encoded = JSON.stringify(sourceMessage);
     const overlayEncoded = sourceMessage.type === 'gift'
         ? JSON.stringify({
