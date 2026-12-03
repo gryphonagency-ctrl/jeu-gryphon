@@ -444,6 +444,11 @@
             color: #ffffff;
             box-shadow: 0 4px 12px rgba(255, 42, 133, 0.5);
         }
+        .arcade-btn.btn-live-sim {
+            background: linear-gradient(180deg, #38bdf8 0%, #2563eb 100%);
+            color: #ffffff;
+            box-shadow: 0 4px 12px rgba(56, 189, 248, 0.42);
+        }
         .arcade-btn.btn-reset {
             background: linear-gradient(180deg, #ff9800 0%, #c65102 100%);
             color: #ffffff;
@@ -1110,7 +1115,7 @@
     </div>
     <div class="cfg-msg" id="live-tiktok-status" role="status" aria-live="polite">Non connecté</div>
     <div class="cfg-msg" id="live-drop-queue" aria-live="polite">File d’attente : 0 chute</div>
-    <div class="cfg-msg">La récompense vaut 30 % de la valeur des cadeaux TikTok : un cadeau-image tombe par étoile à créditer. Si le calcul donne moins d’une étoile, une image tombe quand même, sans crédit immédiat; les fractions sont conservées par joueur. Le portefeuille est crédité quand toutes les images de la récompense passent dans la fente noire.</div>
+    <div class="cfg-msg">La valeur totale du cadeau TikTok tombe en objets; 30 % deviennent des cadeaux-images dont les valeurs faciales totalisent exactement le crédit prévu. Le nombre d’images varie selon leurs valeurs. Le portefeuille est crédité quand tous ces cadeaux passent dans la fente noire. Les fractions restent conservées par joueur; si le calcul donne moins d’une étoile, une image tombe quand même sans crédit immédiat.</div>
     <div class="cfg-msg">Les récompenses des boîtes mystère sont créditées immédiatement à leur ouverture; les cadeaux ordinaires restent crédités après la fente noire.</div>
 
     <div class="cfg-section">🎁 Essai du choix des boîtes</div>
@@ -1214,6 +1219,8 @@
 
 <div class="controls-panel">
     <button class="arcade-btn btn-rain" id="btn-rain" type="button">📦 Pack 100</button>
+    <button class="arcade-btn btn-live-sim" id="btn-live-gift-sim" type="button" title="Simule 100 pièces et des cadeaux-images totalisant 30 étoiles, sans créditer le portefeuille">🎁 Simuler 100</button>
+    <button class="arcade-btn btn-live-sim" id="btn-live-gift-sim-1000" type="button" title="Simule 1 000 pièces et des cadeaux-images totalisant 300 étoiles, sans créditer le portefeuille">🎁 Simuler 1 000</button>
     <button class="arcade-btn btn-reset" id="btn-reset" type="button">🔄 Recharger</button>
     <button class="arcade-btn btn-sound" id="btn-sound" type="button">🔊 Son : ON</button>
 </div>
@@ -2132,6 +2139,24 @@ window.isUnsupportedVideoPlayback = function (error, video) {
         url: `cadeaux-machine/capture-${image}`
     });
     const GIFT_CATALOG = [
+        {
+            name: 'Pouce vers le haut',
+            coins: 2,
+            image: 'gift-2-12.png',
+            url: 'images-vitrine/petit-trot-cadeaux/gift-2-12.png'
+        },
+        {
+            name: 'Léon et le Lion',
+            coins: 10,
+            image: 'lion.png',
+            url: 'cadeaux-machine/lion.png'
+        },
+        {
+            name: 'Papillon',
+            coins: 88,
+            image: 'papillon.png',
+            url: 'cadeaux-machine/papillon.png'
+        },
         ...[
             ['Éclair', 1, 'eclair-1.png'],
             ['Le bisou', 1, 'le-bisou-1.png'],
@@ -3709,11 +3734,11 @@ window.isUnsupportedVideoPlayback = function (error, video) {
      * @param {number} xPos
      */
     function spawnCoin(xPos = 0, options = {}) {
-        const clampedX = Math.max(-PLAY_HALF, Math.min(PLAY_HALF, xPos));
         const gift = options.gift || (options.forceCoin ? null : (Math.random() < 0.2 ? selectFallingGift() : null));
-        const bonusValue = options.gift ? 1 : (gift ? gift.coins : 0);
+        const bonusValue = gift ? gift.coins : 0;
         const selectedGiftAsset = gift ? giftAssets.get(gift.image) : null;
         const objectRadius = selectedGiftAsset ? selectedGiftAsset.boundingRadius : COIN_RADIUS;
+        const clampedX = Math.max(-PLAY_HALF, Math.min(PLAY_HALF, xPos));
         const currentCenterZ = pusherMesh ? pusherMesh.position.z : (MID_FRONT_Z - PUSHER_DEPTH / 2);
         const currentFrontZ = currentCenterZ + PUSHER_DEPTH / 2;
         const minFrontForDrop = BACK_WALL_FRONT_Z + objectRadius + 0.12;
@@ -3809,16 +3834,24 @@ window.isUnsupportedVideoPlayback = function (error, video) {
         const recipient = coin.recipient;
         if (!recipient) return;
         const { username, transactionId } = recipient;
+        const isSimulation = recipient.kind === 'simulation-gift';
         const isLiveGift = recipient.kind === 'live-gift';
         const setStatus = isLiveGift ? setLiveTikTokStatus : setManualGiftStatus;
+        if (recipient.kind === 'simulation-coin') return;
+        if (isSimulation || recipient.kind === 'live-gift-display') {
+            recipient.collectedAmount += coin.value;
+            showGiftCollectionBanner(recipient, coin);
+            return;
+        }
         if (isLiveGift) {
             if (recipient.awarded) return;
             recipient.collectedAmount += coin.value;
+            showGiftCollectionBanner(recipient, coin);
             if (recipient.collectedAmount < recipient.expectedAmount) return;
             recipient.awarded = true;
         }
 
-        const amount = isLiveGift ? recipient.creditedAmount : coin.value;
+        const amount = isLiveGift ? recipient.expectedAmount : coin.value;
         const starsLabel = `étoile${amount === 1 ? '' : 's'}`;
         if (!window.ArcadeStars || typeof window.ArcadeStars.award !== 'function') {
             const message = `Portefeuille indisponible : ${amount} ${starsLabel} non créditée${amount === 1 ? '' : 's'} à @${username}.`;
@@ -3877,14 +3910,18 @@ window.isUnsupportedVideoPlayback = function (error, video) {
         const banner = document.getElementById('walletBanner');
         const avatar = document.getElementById('wallet-avatar');
         const fallback = document.getElementById('wallet-avatar-fallback');
+        const walletPlayer = document.getElementById('wallet-player');
+        const balance = document.getElementById('wallet-balance');
         const username = String(player.username || player.uniqueId || player.nickname || 'Spectateur').trim();
         const displayedStars = options.stars === undefined ? player.stars : options.stars;
         const balanceValue = Number(displayedStars);
         const stars = Number.isSafeInteger(balanceValue) && balanceValue >= 0 ? balanceValue : 0;
         const avatarUrl = String(player.avatarUrl || '').trim();
 
+        balance.hidden = options.hideBalance === true;
         document.getElementById('wallet-kicker').textContent = options.kicker || 'PORTEFEUILLE GLOBAL';
-        document.getElementById('wallet-player').textContent = `@${username}`;
+        walletPlayer.hidden = options.hidePlayer === true;
+        walletPlayer.textContent = options.hidePlayer === true ? '' : `@${username}`;
         document.getElementById('wallet-balance').textContent = `${stars.toLocaleString('fr-FR')} ⭐`;
         document.getElementById('wallet-message').textContent = message;
         if (avatarUrl) {
@@ -3932,6 +3969,27 @@ window.isUnsupportedVideoPlayback = function (error, video) {
         });
     }
 
+    function showGiftCollectionBanner(recipient, coin) {
+        const isSimulation = recipient.kind === 'simulation-gift';
+        const progress = `${recipient.collectedAmount.toLocaleString('fr-FR')}/${recipient.expectedAmount.toLocaleString('fr-FR')}`;
+        const symbolLabel = coin.gift
+            ? `Cadeau « ${coin.gift.name} »${isSimulation ? '' : ` · ${coin.value} ⭐`}`
+            : 'Symbole-cadeau';
+        showWalletBanner({
+            username: recipient.username,
+            avatarUrl: recipient.avatarUrl,
+            stars: isSimulation ? coin.value : 0
+        }, isSimulation
+            ? `${symbolLabel} tombé dans la fente noire · cumul simulé ${progress} ⭐. Aucun crédit effectué.`
+            : `${symbolLabel} passé dans la fente noire (${progress}).`, {
+            durationMs: 1800,
+            kicker: isSimulation ? 'GAIN SIMULÉ · NON CRÉDITÉ' : 'CADEAU DANS LA FENTE',
+            hideBalance: !isSimulation,
+            hidePlayer: isSimulation,
+            stars: isSimulation ? coin.value : 0
+        });
+    }
+
     function updateLiveDropQueueStatus() {
         const queue = document.getElementById('live-drop-queue');
         if (!queue) return;
@@ -3939,22 +3997,31 @@ window.isUnsupportedVideoPlayback = function (error, video) {
         queue.textContent = `En attente : ${count} chute${liveCoinQueue === 1 ? '' : 's'} · une toutes les ${LIVE_DROP_INTERVAL_MS} ms · maximum ${MAX_ACTIVE_LIVE_COINS} actives`;
     }
 
-    function enqueueLiveCoinDrops(coinCount, statusMessage, toastMessage, dropOptions = {}) {
-        if (!Number.isSafeInteger(coinCount) || coinCount <= 0) {
-            setLiveTikTokStatus('Chute ignorée : le nombre de pièces est invalide.', true);
+    function enqueueLiveCoinDrops(dropCount, statusMessage, toastMessage, dropOptions = {}, specialDrops = []) {
+        if (!Number.isSafeInteger(dropCount) || dropCount <= 0) {
+            setLiveTikTokStatus('Chute ignorée : le nombre d’objets est invalide.', true);
             return false;
         }
-        if (coinCount > MAX_LIVE_GIFT_COIN_COUNT) {
-            setLiveTikTokStatus(`Chute ignorée : ${coinCount.toLocaleString('fr-FR')} pièces dépasse le maximum de 44 000.`, true);
+        if (dropCount > MAX_LIVE_GIFT_COIN_COUNT) {
+            setLiveTikTokStatus(`Chute ignorée : ${dropCount.toLocaleString('fr-FR')} objets dépasse le maximum de 44 000.`, true);
             return false;
         }
-        if (liveCoinQueue > Number.MAX_SAFE_INTEGER - coinCount) {
-            setLiveTikTokStatus('File d’attente pleine : pièces non ajoutées.', true);
+        if (!Array.isArray(specialDrops) || specialDrops.length > dropCount ||
+            specialDrops.some(drop => !drop || typeof drop !== 'object' || !drop.gift)) {
+            setLiveTikTokStatus('Chute ignorée : la répartition des symboles-cadeaux est invalide.', true);
+            return false;
+        }
+        if (liveCoinQueue > Number.MAX_SAFE_INTEGER - dropCount) {
+            setLiveTikTokStatus('File d’attente pleine : objets non ajoutés.', true);
             return false;
         }
 
-        liveCoinBatches.push({ remaining: coinCount, options: dropOptions });
-        liveCoinQueue += coinCount;
+        liveCoinBatches.push({
+            remaining: dropCount,
+            options: dropOptions,
+            specialOptions: specialDrops.slice()
+        });
+        liveCoinQueue += dropCount;
         updateLiveDropQueueStatus();
         setLiveTikTokStatus(statusMessage);
         showToast(toastMessage);
@@ -4573,11 +4640,94 @@ window.isUnsupportedVideoPlayback = function (error, video) {
         };
     }
 
-    function selectLiveGiftImage(giftName) {
-        const matchingGift = GIFT_CATALOG.find(item =>
-            item.name.localeCompare(giftName, 'fr', { sensitivity: 'base' }) === 0
+    function selectOneStarGiftImage() {
+        return ONE_STAR_GIFTS[Math.floor(Math.random() * ONE_STAR_GIFTS.length)];
+    }
+
+    function selectLiveGiftSymbols(totalValue) {
+        if (!Number.isSafeInteger(totalValue) || totalValue < 1) {
+            throw new RangeError('La valeur totale des cadeaux-images doit être un entier positif.');
+        }
+
+        const preferredValues = [1, 2, 5, 10, 30, 88, 100];
+        const giftsByValue = new Map();
+        for (const gift of GIFT_CATALOG) {
+            if (!preferredValues.includes(gift.coins)) continue;
+            if (!giftsByValue.has(gift.coins)) giftsByValue.set(gift.coins, []);
+            giftsByValue.get(gift.coins).push(gift);
+        }
+        const giftValues = preferredValues.filter(value => giftsByValue.has(value));
+        if (giftValues.length !== preferredValues.length) {
+            throw new Error('Le catalogue ne contient pas toutes les valeurs de cadeaux demandées.');
+        }
+        const giftValuesAscending = giftValues.slice().sort((left, right) => left - right);
+        const chooseGift = value => {
+            const choices = giftsByValue.get(value);
+            return choices[Math.floor(Math.random() * choices.length)];
+        };
+        const symbols = [];
+        const requiredTotal = preferredValues.reduce((total, value) => total + value, 0);
+        let remainingTotal = totalValue;
+        if (remainingTotal >= requiredTotal) {
+            for (const value of preferredValues) symbols.push(chooseGift(value));
+            remainingTotal -= requiredTotal;
+        }
+        if (remainingTotal === 0) return symbols;
+
+        const minimumSymbols = new Array(remainingTotal + 1).fill(Infinity);
+        minimumSymbols[0] = 0;
+        for (let value = 1; value <= remainingTotal; value++) {
+            for (const giftValue of giftValuesAscending) {
+                if (giftValue > value) continue;
+                minimumSymbols[value] = Math.min(
+                    minimumSymbols[value],
+                    minimumSymbols[value - giftValue] + 1
+                );
+            }
+        }
+        if (!Number.isFinite(minimumSymbols[remainingTotal])) {
+            throw new Error(`Impossible de composer des cadeaux-images totalisant ${remainingTotal} étoiles.`);
+        }
+
+        const symbolCount = Math.min(
+            remainingTotal,
+            minimumSymbols[remainingTotal] + 2 + Math.floor(Math.random() * 4)
         );
-        return matchingGift || ONE_STAR_GIFTS[Math.floor(Math.random() * ONE_STAR_GIFTS.length)];
+        const compositions = Array.from(
+            { length: symbolCount + 1 },
+            () => new Uint8Array(remainingTotal + 1)
+        );
+        compositions[0][0] = 1;
+        for (let count = 1; count <= symbolCount; count++) {
+            for (let value = count; value <= remainingTotal; value++) {
+                for (const giftValue of giftValuesAscending) {
+                    if (giftValue > value) break;
+                    if (compositions[count - 1][value - giftValue]) {
+                        compositions[count][value] = 1;
+                        break;
+                    }
+                }
+            }
+        }
+        if (!compositions[symbolCount][remainingTotal]) {
+            throw new Error(`Impossible de mélanger des cadeaux-images totalisant ${remainingTotal} étoiles.`);
+        }
+        let remainingValue = remainingTotal;
+        let remainingCount = symbolCount;
+        while (remainingCount > 0) {
+            const possibleValues = giftValuesAscending.filter(value =>
+                value <= remainingValue &&
+                compositions[remainingCount - 1][remainingValue - value]
+            );
+            if (possibleValues.length === 0) {
+                throw new Error('Impossible de terminer la composition des cadeaux-images.');
+            }
+            const giftValue = possibleValues[Math.floor(Math.random() * possibleValues.length)];
+            symbols.push(chooseGift(giftValue));
+            remainingValue -= giftValue;
+            remainingCount--;
+        }
+        return symbols;
     }
 
     function startLiveCoinQueue() {
@@ -4600,7 +4750,20 @@ window.isUnsupportedVideoPlayback = function (error, video) {
                 return;
             }
             try {
-                spawnRandomCoin({ playDropSound: false, ...batch.options });
+                const specialRemaining = batch.specialOptions.length;
+                const dropSpecial = specialRemaining > 0 && (
+                    specialRemaining === batch.remaining ||
+                    Math.random() < specialRemaining / batch.remaining
+                );
+                let options = batch.options;
+                if (dropSpecial) {
+                    const specialIndex = Math.floor(Math.random() * batch.specialOptions.length);
+                    const lastSpecialIndex = batch.specialOptions.length - 1;
+                    options = batch.specialOptions[specialIndex];
+                    batch.specialOptions[specialIndex] = batch.specialOptions[lastSpecialIndex];
+                    batch.specialOptions.pop();
+                }
+                spawnRandomCoin({ playDropSound: false, ...options });
                 batch.remaining--;
                 liveCoinQueue--;
                 if (batch.remaining === 0) liveCoinBatches.shift();
@@ -4614,7 +4777,8 @@ window.isUnsupportedVideoPlayback = function (error, video) {
         }, LIVE_DROP_INTERVAL_MS);
     }
 
-    function enqueueLiveGift(gift) {
+    function enqueueLiveGift(gift, options = {}) {
+        const isSimulation = options.simulation === true;
         const coinCount = getLiveGiftCoinCount(gift);
         if (!coinCount) {
             setLiveTikTokStatus('Cadeau ignoré : sa valeur en pièces est invalide.', true);
@@ -4630,37 +4794,96 @@ window.isUnsupportedVideoPlayback = function (error, video) {
             .slice(0, 32);
         const username = senderUsername || 'Spectateur';
         const remainderKey = senderUsername.toLowerCase();
-        const previousRemainder = senderUsername ? (liveGiftRemainders.get(remainderKey) || 0) : 0;
+        const previousRemainder = senderUsername && !isSimulation
+            ? (liveGiftRemainders.get(remainderKey) || 0)
+            : 0;
         const { creditAmount, remainderPercent } = calculateLiveGiftCredit(coinCount, previousRemainder);
         const giftName = String(gift.giftName || (typeof gift.gift === 'string' ? gift.gift : 'Cadeau TikTok'));
         const avatarSource = getLiveGiftAvatarSource(gift);
-        const rewardGift = selectLiveGiftImage(giftName);
+        let rewardGifts;
+        try {
+            rewardGifts = creditAmount > 0
+                ? selectLiveGiftSymbols(creditAmount)
+                : [selectOneStarGiftImage()];
+        } catch (error) {
+            console.error(`Impossible de composer les cadeaux-images pour « ${giftName} ».`, error);
+            setLiveTikTokStatus('Cadeau ignoré : impossible de composer des images correspondant à sa récompense.', true);
+            return;
+        }
+        const rewardSymbolTotal = rewardGifts.reduce((total, rewardGift) => total + rewardGift.coins, 0);
+        if (creditAmount > 0 && rewardSymbolTotal !== creditAmount) {
+            const error = new Error(`Les images totalisent ${rewardSymbolTotal} étoiles au lieu de ${creditAmount}.`);
+            console.error(`Valeur incohérente des cadeaux-images pour « ${giftName} ».`, error);
+            setLiveTikTokStatus('Cadeau ignoré : la valeur des images ne correspond pas au crédit prévu.', true);
+            return;
+        }
         const receivedAmount = coinCount.toLocaleString('fr-FR');
-        const creditMessage = senderUsername
-            ? creditAmount > 0
-                ? `${creditAmount.toLocaleString('fr-FR')} étoile${creditAmount === 1 ? '' : 's'} créditée${creditAmount === 1 ? '' : 's'} après le passage des cadeaux-images dans la fente noire (${LIVE_GIFT_DROP_PERCENT} %).`
-                : 'aucune étoile créditée pour ce cadeau; une image tombe quand même et la fraction est reportée.'
-            : 'crédit impossible : pseudo expéditeur absent.';
-        const visibleDropCount = Math.max(1, creditAmount);
+        const amount = creditAmount.toLocaleString('fr-FR');
+        const symbolCount = rewardGifts.length;
+        const symbolCountText = symbolCount.toLocaleString('fr-FR');
+        const symbolItemLabel = symbolCount === 1 ? 'cadeau-image' : 'cadeaux-images';
+        const symbolTotalText = rewardSymbolTotal.toLocaleString('fr-FR');
+        const payoutMessage = isSimulation
+            ? `Simulation sans crédit : ${receivedAmount} objets au total, images totalisant ${symbolTotalText} étoiles.`
+            : creditAmount > 0
+            ? `${amount} étoile${creditAmount === 1 ? '' : 's'} créditée${creditAmount === 1 ? '' : 's'} après le passage de ${symbolCountText} ${symbolItemLabel} totalisant ${symbolTotalText} étoiles dans la fente noire (${LIVE_GIFT_DROP_PERCENT} %).`
+            : 'Aucune étoile créditée pour ce cadeau; un symbole tombe quand même et la fraction est reportée.';
 
-        const recipient = senderUsername && creditAmount > 0 ? {
-            kind: 'live-gift',
-            username: senderUsername,
+        const recipient = {
+            kind: isSimulation
+                ? 'simulation-gift'
+                : senderUsername && creditAmount > 0
+                    ? 'live-gift'
+                    : 'live-gift-display',
+            username,
             giftName,
             avatarUrl: avatarSource,
-            transactionId: `live-gift:${crypto.randomUUID()}`,
-            expectedAmount: creditAmount,
+            transactionId: isSimulation ? '' : `live-gift:${crypto.randomUUID()}`,
+            expectedAmount: Math.max(1, creditAmount),
             creditedAmount: creditAmount,
             collectedAmount: 0,
             awarded: false
-        } : null;
+        };
         const queued = enqueueLiveCoinDrops(
-            visibleDropCount,
-            `@${username} · ${giftName} · ${receivedAmount} pièces reçues. ${creditMessage}`,
-            `🎁 ${giftName} · ${visibleDropCount} cadeau${visibleDropCount === 1 ? '' : 'x'} image${visibleDropCount === 1 ? '' : 's'} dans la machine`,
-            { gift: rewardGift, recipient }
+            coinCount,
+            `@${username} · ${giftName} · ${receivedAmount} pièces reçues. ${payoutMessage}${senderUsername ? '' : ' Crédit impossible : pseudo expéditeur absent.'}`,
+            isSimulation
+                ? `🧪 Simulation TikTok · ${receivedAmount} pièces · ${symbolCountText} ${symbolItemLabel} = ${symbolTotalText} ⭐ · aucun crédit`
+                : `🎁 ${giftName} · ${receivedAmount} pièces · ${symbolCountText} ${symbolItemLabel} = ${symbolTotalText} ⭐`,
+            {
+                forceCoin: true,
+                recipient: isSimulation ? { kind: 'simulation-coin' } : null
+            },
+            rewardGifts.map(rewardGift => ({ gift: rewardGift, recipient }))
         );
-        if (queued && senderUsername) liveGiftRemainders.set(remainderKey, remainderPercent);
+        if (queued && senderUsername && !isSimulation) liveGiftRemainders.set(remainderKey, remainderPercent);
+    }
+
+    function createSimulationAvatarDataUri() {
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff3ca6"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs><rect width="128" height="128" rx="64" fill="url(#g)"/><circle cx="64" cy="45" r="23" fill="#fff"/><path d="M22 116c3-25 19-39 42-39s39 14 42 39" fill="#fff"/></svg>';
+        return `data:image/svg+xml;base64,${btoa(svg)}`;
+    }
+
+    function simulateLiveGift(coinCount, giftName) {
+        const imageGift = GIFT_CATALOG.find(item => item.name === 'Cœur dans les mains' && item.coins === 100);
+        if (!scene || !imageGift || !giftAssets.has(imageGift.image)) {
+            setLiveTikTokStatus('Simulation indisponible : la machine ou le cadeau n’est pas prêt.', true);
+            return;
+        }
+        enqueueLiveGift({
+            coinCount,
+            giftName,
+            username: 'Simulation',
+            avatarUrl: createSimulationAvatarDataUri()
+        }, { simulation: true });
+    }
+
+    function simulateLiveGift100() {
+        simulateLiveGift(100, 'Cœur dans les mains');
+    }
+
+    function simulateLiveGift1000() {
+        simulateLiveGift(1000, 'Cadeau TikTok simulé');
     }
 
     function handleLiveWalletRun(data) {
@@ -4818,6 +5041,8 @@ window.isUnsupportedVideoPlayback = function (error, video) {
     }
 
     document.getElementById('btn-rain').addEventListener('click', () => rainCoins(100));
+    document.getElementById('btn-live-gift-sim').addEventListener('click', () => simulateLiveGift100());
+    document.getElementById('btn-live-gift-sim-1000').addEventListener('click', () => simulateLiveGift1000());
     document.getElementById('btn-reset').addEventListener('click', () => resetCoins());
     document.getElementById('btn-cam').addEventListener('click', () => cycleCamera());
     document.getElementById('btn-sound').addEventListener('click', () => toggleSound());
@@ -5020,7 +5245,7 @@ window.isUnsupportedVideoPlayback = function (error, video) {
                     c.mesh.quaternion.copy(c.body.quaternion);
 
                     if (c.body.position.y < -1.2) {
-                        score += (c.value || 1);
+                        if (!c.recipient || !String(c.recipient.kind || '').startsWith('simulation-')) score += (c.value || 1);
                         awardCollectedGift(c);
                         if (c.value > 1) showToast('🎁 ' + (c.gift ? c.gift.name + ' ' : '') + '+' + c.value + ' !');
                         playSound('win');
@@ -5063,7 +5288,7 @@ window.isUnsupportedVideoPlayback = function (error, video) {
                 }
 
                 if (m.position.y < -1.2) {
-                    score += (c.value || 1);
+                    if (!c.recipient || !String(c.recipient.kind || '').startsWith('simulation-')) score += (c.value || 1);
                     awardCollectedGift(c);
                     if (c.value > 1) showToast('🎁 ' + (c.gift ? c.gift.name + ' ' : '') + '+' + c.value + ' !');
                     playSound('win');
@@ -5372,10 +5597,12 @@ window.isUnsupportedVideoPlayback = function (error, video) {
         { id: 'top-lb', label: 'Top 3' },
         { id: 'stats-badge', label: 'Bouton de vue' },
         { id: 'btn-rain', label: 'Pack 100' },
+        { id: 'btn-live-gift-sim', label: 'Simulation TikTok' },
+        { id: 'btn-live-gift-sim-1000', label: 'Simulation 1 000' },
         { id: 'btn-reset', label: 'Recharger' },
         { id: 'btn-sound', label: 'Son' }
     ];
-    var CONTROL_IDS = ['btn-rain', 'btn-reset', 'btn-sound'];
+    var CONTROL_IDS = ['btn-rain', 'btn-live-gift-sim', 'btn-live-gift-sim-1000', 'btn-reset', 'btn-sound'];
     var eyesBox = document.getElementById('cfg-eyes');
     var rows = {};
 
