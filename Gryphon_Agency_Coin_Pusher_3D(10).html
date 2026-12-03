@@ -1544,8 +1544,8 @@ window.isUnsupportedVideoPlayback = function (error, video) {
     const COIN_RADIUS = 0.58;
     const COIN_THICKNESS = 0.16;
     const COIN_HALF_H = COIN_THICKNESS / 2;
-    const COIN_GRAVITY = 112;
-    const GIFT_INITIAL_FALL_SPEED = 8;
+    const COIN_GRAVITY = 168;
+    const COIN_INITIAL_FALL_SPEED = 12;
     const GIFT_SIZE_MULTIPLIER = 1.5; // Taille finale des faces, sans modifier la profondeur d'extrusion
     const MAX_LIVE_GIFT_COIN_COUNT = 44000;
     const LIVE_GIFT_CREDIT_PERCENT = 30;
@@ -2719,7 +2719,7 @@ window.isUnsupportedVideoPlayback = function (error, video) {
      * @param {number} y
      * @param {number} z
      */
-    function createCoinAt(x, y, z, bonusValue = 0, gift = null, recipient = null, profileTexture = null) {
+    function createCoinAt(x, y, z, bonusValue = 0, gift = null, recipient = null, profileTexture = null, initialFallVelocity = 0) {
         if (!scene) return;
 
         const giftAsset = gift ? giftAssets.get(gift.image) : null;
@@ -2738,7 +2738,7 @@ window.isUnsupportedVideoPlayback = function (error, video) {
         if (physicsEnabled && world) {
             try {
                 body = new CANNON.Body({
-                    mass: 4.2,
+                    mass: 8.4,
                     material: coinPhysMaterial,
                     linearDamping: 0.26,
                     angularDamping: 0.92,
@@ -2756,7 +2756,7 @@ window.isUnsupportedVideoPlayback = function (error, video) {
                 }
                 body.position.set(x, y, z);
                 body.quaternion.setFromEuler(0, Math.random() * Math.PI * 2, 0);
-                if (giftAsset) body.velocity.y = -GIFT_INITIAL_FALL_SPEED;
+                body.velocity.y = initialFallVelocity;
                 world.addBody(body);
             } catch (error) {
                 console.error('Erreur lors de la création du corps physique d’un objet.', error);
@@ -2767,7 +2767,7 @@ window.isUnsupportedVideoPlayback = function (error, video) {
         coins.push({
             mesh,
             body,
-            vy: giftAsset ? -GIFT_INITIAL_FALL_SPEED : 0,
+            vy: initialFallVelocity,
             radius: giftAsset ? giftAsset.boundingRadius : COIN_RADIUS,
             gift,
             value: bonusValue > 0 ? bonusValue : 1,
@@ -3724,7 +3724,16 @@ window.isUnsupportedVideoPlayback = function (error, video) {
         const dropY = PUSHER_TOP_Y + 2.05;
 
         wakeAllCoins();
-        createCoinAt(clampedX, dropY, dropZ, bonusValue, gift, options.recipient || null, options.profileTexture || null);
+        createCoinAt(
+            clampedX,
+            dropY,
+            dropZ,
+            bonusValue,
+            gift,
+            options.recipient || null,
+            options.profileTexture || null,
+            -COIN_INITIAL_FALL_SPEED
+        );
         if (options.playDropSound !== false) playSound('drop');
     }
 
@@ -3777,7 +3786,9 @@ window.isUnsupportedVideoPlayback = function (error, video) {
                 dropZ,
                 gift.coins,
                 gift,
-                { username, giftName: gift.name, transactionId: `manual-gift:${crypto.randomUUID()}` }
+                { username, giftName: gift.name, transactionId: `manual-gift:${crypto.randomUUID()}` },
+                null,
+                -COIN_INITIAL_FALL_SPEED
             );
         } catch (error) {
             console.error(`Impossible de lâcher le cadeau « ${gift.name} ».`, error);
