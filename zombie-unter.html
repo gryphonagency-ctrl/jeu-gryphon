@@ -464,6 +464,7 @@ const WEAPONS = [
 ];
 const MYSTERY_WEAPON_IDS = ['mp5', 'p90', 'famas', 'dragunov', 'crossbow', 'm1911', 'm60', 'spas12', 'uzi', 'scarh'];
 const MYSTERY_WEAPONS = WEAPONS.filter(weapon => MYSTERY_WEAPON_IDS.includes(weapon.id));
+const upgradedWeapons = Array(WEAPONS.length).fill(false);
 
 const player = {
     hp: 100,
@@ -517,6 +518,7 @@ const liveGiftZombieQueue = new Map();
 const liveGiftZombieSenders = [];
 let mastodonMachine = null;
 let mastodonPurchased = false;
+let weaponUpgradeMachine = null;
 let pendingLiveGiftZombieCount = 0;
 let liveGiftZombieSpawnTimer = 0;
 let particles = [];
@@ -532,6 +534,11 @@ let currentZoneName = 'Green Run - Rue';
 
 function getCurrentWeapon() {
     return WEAPONS[player.weaponIndex];
+}
+
+function getWeaponDamage(weapon) {
+    const index = WEAPONS.indexOf(weapon);
+    return weapon.damage * (index >= 0 && upgradedWeapons[index] ? 2 : 1);
 }
 
 function createZombieTextures() {
@@ -3032,6 +3039,48 @@ function buildStation() {
 
     b.flush(stationGroup);
 
+    // Machine d'amélioration des armes, près des pompes de la station-service.
+    const upgradeMachineGroup = new THREE.Group();
+    upgradeMachineGroup.position.set(7.5, 0, 8.3);
+    const upgradeBody = std(0x263645, 0.36, { metalness: 0.72 });
+    const upgradeTrim = std(0xb3822d, 0.34, { metalness: 0.88 });
+    const upgradePanel = std(0x10171d, 0.3, { metalness: 0.52 });
+    const upgradeGlass = std(0x0a2528, 0.16, { metalness: 0.42, emissive: 0x07383a });
+    const upgradeBox = (w, h, d, material, x, y, z) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+        mesh.position.set(x, y, z);
+        upgradeMachineGroup.add(mesh);
+        return mesh;
+    };
+    upgradeBox(1.55, 2.35, 0.9, upgradeBody, 0, 1.175, 0);
+    upgradeBox(1.32, 1.95, 0.07, upgradeTrim, 0, 1.2, 0.48);
+    upgradeBox(1.18, 1.78, 0.06, upgradePanel, 0, 1.2, 0.53);
+    upgradeBox(0.82, 0.64, 0.04, upgradeGlass, 0, 1.25, 0.58);
+    upgradeBox(0.48, 0.12, 0.05, upgradeTrim, -0.02, 1.25, 0.63);
+    upgradeBox(0.27, 0.055, 0.05, upgradeTrim, 0.35, 1.27, 0.63);
+    upgradeBox(0.15, 0.16, 0.05, upgradeTrim, -0.35, 1.25, 0.63);
+    upgradeBox(0.09, 0.24, 0.05, upgradeTrim, 0.02, 1.08, 0.63);
+    upgradeBox(0.16, 0.07, 0.05, upgradeTrim, 0.13, 0.98, 0.63);
+    upgradeBox(0.72, 0.07, 0.08, upgradeTrim, 0, 0.48, 0.59);
+    const upgradeLabel = zLabelSprite('AMÉLIORATION');
+    upgradeLabel.scale.set(1.18, 0.2, 1);
+    upgradeLabel.position.set(0, 2.02, 0.64);
+    upgradeMachineGroup.add(upgradeLabel);
+    const upgradePrice = zLabelSprite('ARMES · ×2 · 4 000 PTS');
+    upgradePrice.scale.set(1.22, 0.18, 1);
+    upgradePrice.position.set(0, 0.27, 0.64);
+    upgradeMachineGroup.add(upgradePrice);
+    const upgradeStatusLight = new THREE.Mesh(
+        new THREE.SphereGeometry(0.065, 12, 10),
+        new THREE.MeshBasicMaterial({ color: 0xffb52e })
+    );
+    upgradeStatusLight.position.set(0.56, 1.77, 0.56);
+    upgradeMachineGroup.add(upgradeStatusLight);
+    upgradeMachineGroup.add(new THREE.PointLight(0x33e0cf, 1.35, 5, 2).translateY(1.35).translateZ(0.62));
+    stationGroup.add(upgradeMachineGroup);
+    weaponUpgradeMachine = { group: upgradeMachineGroup, statusLight: upgradeStatusLight };
+    block(6.7, 8.3, 0, 2.35, 7.82, 8.78);
+
     // ----- RÂTELIERS D'ARMES (murs de la station-service) -----
     addWeaponRack(stationGroup, -1, -11.98, -3.1);                 // boutique, façade sur le rideau de fer
     addWeaponRack(stationGroup, 1, -15.5, -6.02, -Math.PI / 2);    // boutique, mur nord
@@ -5531,7 +5580,8 @@ function fireWeapon(forceMelee = false) {
             const hit = hits[0];
             const hitZombie = hit.object.userData.zombieRef;
             const isHeadshot = hit.object.userData.zone === 'head';
-            const dmg = (isFury ? weapon.damage * 1.35 : weapon.damage) * (isHeadshot ? 2.2 : 1.0);
+            const baseDamage = getWeaponDamage(weapon);
+            const dmg = (isFury ? baseDamage * 1.35 : baseDamage) * (isHeadshot ? 2.2 : 1.0);
 
             if (weapon.isLaser) {
                 spawnRayGunProjectile(hit.point, hitZombie, isHeadshot, hit.object, dmg);
@@ -5542,7 +5592,8 @@ function fireWeapon(forceMelee = false) {
             }
         } else if (weapon.isLaser) {
             const targetPt = raycaster.ray.origin.clone().addScaledVector(raycaster.ray.direction, 26);
-            spawnRayGunProjectile(targetPt, null, false, null, isFury ? weapon.damage * 1.35 : weapon.damage);
+            const baseDamage = getWeaponDamage(weapon);
+            spawnRayGunProjectile(targetPt, null, false, null, isFury ? baseDamage * 1.35 : baseDamage);
         }
     }
 
@@ -5848,6 +5899,38 @@ function mastodonMachineDistance() {
     return Math.hypot(position.x - camera.position.x, position.z - camera.position.z);
 }
 
+function weaponUpgradeMachineDistance() {
+    if (!weaponUpgradeMachine) return Infinity;
+    const position = weaponUpgradeMachine.group.getWorldPosition(new THREE.Vector3());
+    return Math.hypot(position.x - camera.position.x, position.z - camera.position.z);
+}
+
+function useNearbyWeaponUpgrade() {
+    if (weaponUpgradeMachineDistance() >= 3.2) return false;
+
+    const weapon = getCurrentWeapon();
+    const index = player.weaponIndex;
+    if (!player.owned[index]) {
+        showGiftBanner('AMÉLIORATION', 'Équipe une arme avant l’achat', 'amber');
+        return true;
+    }
+    if (upgradedWeapons[index]) {
+        showGiftBanner('ARME AMÉLIORÉE', `${weapon.name} inflige déjà deux fois plus de dégâts`, 'amber');
+        return true;
+    }
+    if (player.points < 4000) {
+        showGiftBanner('PAS ASSEZ DE POINTS', 'L’amélioration coûte 4 000 points', 'amber');
+        return true;
+    }
+
+    player.points -= 4000;
+    upgradedWeapons[index] = true;
+    weaponUpgradeMachine.statusLight.material.color.setHex(0x42ff9b);
+    showGiftBanner('ARME AMÉLIORÉE', `${weapon.name} · dégâts ×2`, 'amber');
+    updateHUD();
+    return true;
+}
+
 function useNearbyMastodonDrink() {
     if (mastodonMachineDistance() >= 3.2) return false;
     if (mastodonPurchased) {
@@ -5949,11 +6032,21 @@ function updateWeaponPickups(dt, time) {
         if (p.prop && d2 < near * near && Math.abs(wp.y - p.baseY - ground) < 2 && d2 < bd) { best = p; bd = d2; }
     }
     const interactionPressed = pickupPressed || contextualInteractPressed;
+    const nearWeaponUpgrade = weaponUpgradeMachineDistance() < 3.2;
     const nearMastodon = mastodonMachineDistance() < 3.2;
-    const usedMastodon = interactionPressed && useNearbyMastodonDrink();
-    const usedMysteryBox = !usedMastodon && interactionPressed && useNearbyMysteryBox();
-    if (usedMastodon || usedMysteryBox) {
+    const usedWeaponUpgrade = interactionPressed && useNearbyWeaponUpgrade();
+    const usedMastodon = !usedWeaponUpgrade && interactionPressed && useNearbyMastodonDrink();
+    const usedMysteryBox = !usedWeaponUpgrade && !usedMastodon && interactionPressed && useNearbyMysteryBox();
+    if (usedWeaponUpgrade || usedMastodon || usedMysteryBox) {
         pickupPromptEl.style.display = 'none';
+    } else if (nearWeaponUpgrade) {
+        const weapon = getCurrentWeapon();
+        const alreadyUpgraded = upgradedWeapons[player.weaponIndex];
+        weaponUpgradeMachine.statusLight.material.color.setHex(alreadyUpgraded ? 0x42ff9b : 0xffb52e);
+        pickupPromptEl.innerHTML = alreadyUpgraded
+            ? `${weapon.name} déjà améliorée · dégâts ×2`
+            : `[G / Carré] Améliorer ${weapon.name} · 4 000 points`;
+        pickupPromptEl.style.display = 'block';
     } else if (nearMastodon) {
         pickupPromptEl.innerHTML = mastodonPurchased
             ? 'Mastodonte déjà consommé · 200 HP max'
@@ -6518,6 +6611,8 @@ function resetGame() {
     player.hp = 100;
     mastodonPurchased = false;
     if (mastodonMachine) mastodonMachine.statusLight.material.color.setHex(0xff3030);
+    upgradedWeapons.fill(false);
+    if (weaponUpgradeMachine) weaponUpgradeMachine.statusLight.material.color.setHex(0xffb52e);
     player.points = 500;
     player.round = 1;
     player.weaponIndex = 0;
@@ -6576,6 +6671,7 @@ function updateHUD() {
     const ammoMagEl = document.getElementById('ammo-mag');
     const ammoResEl = document.getElementById('ammo-reserve');
     const statusEl = document.getElementById('reload-status');
+    const upgradeSuffix = upgradedWeapons[player.weaponIndex] ? ' · DÉGÂTS ×2' : '';
     const throwable = THROWABLES[selectedThrowableIndex];
     document.getElementById('equipment-status').textContent =
         `R1 : ${throwable.label} ×${player[throwable.stock]} · D-pad ←/→ · L1 : tactique ×${player.tacticalDevices}`;
@@ -6583,18 +6679,18 @@ function updateHUD() {
     if (w.isMelee) {
         ammoMagEl.textContent = 'INF';
         ammoResEl.textContent = 'LAME';
-        statusEl.textContent = w.name;
+        statusEl.textContent = `${w.name}${upgradeSuffix}`;
     } else if (player.furyTimer > 0) {
         ammoMagEl.textContent = 'INF';
         ammoResEl.textContent = 'FURIE';
-        statusEl.textContent = `FURIE (${Math.ceil(player.furyTimer)}s)`;
+        statusEl.textContent = `FURIE (${Math.ceil(player.furyTimer)}s)${upgradeSuffix}`;
     } else {
         const curMag = player.ammoByWeapon[player.weaponIndex];
         const curRes = player.reserveByWeapon[player.weaponIndex];
         ammoMagEl.textContent = curMag;
         ammoMagEl.className = curMag <= Math.max(2, Math.floor(w.magSize * 0.25)) ? 'text-rose-500 animate-pulse' : 'text-white';
         ammoResEl.textContent = curRes;
-        statusEl.textContent = player.isReloading ? 'RECHARGEMENT...' : w.name;
+        statusEl.textContent = `${player.isReloading ? 'RECHARGEMENT...' : w.name}${upgradeSuffix}`;
     }
 }
 
