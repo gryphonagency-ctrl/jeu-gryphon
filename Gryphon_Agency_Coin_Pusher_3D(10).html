@@ -2668,12 +2668,36 @@ window.isUnsupportedVideoPlayback = function (error, video) {
             .concat(vertices.map(point => new CANNON.Vec3(point.x, halfHeight, point.z)));
         const faces = [
             [0, 1, 2],
-            [5, 4, 3],
+            [3, 5, 4],
             [0, 3, 4, 1],
             [1, 4, 5, 2],
             [2, 5, 3, 0]
         ];
-        return new CANNON.ConvexPolyhedron({ vertices: cannonVertices, faces });
+
+        const center = cannonVertices.reduce(
+            (sum, point) => sum.vadd(point),
+            new CANNON.Vec3()
+        );
+        center.scale(1 / cannonVertices.length, center);
+
+        const outwardFaces = faces.map(face => {
+            const a = cannonVertices[face[0]];
+            const b = cannonVertices[face[1]];
+            const c = cannonVertices[face[2]];
+            const ab = b.vsub(a);
+            const ac = c.vsub(a);
+            const normal = ab.cross(ac);
+            const faceCenter = face.reduce(
+                (sum, index) => sum.vadd(cannonVertices[index]),
+                new CANNON.Vec3()
+            );
+            faceCenter.scale(1 / face.length, faceCenter);
+            const outward = faceCenter.vsub(center);
+            if (normal.dot(outward) < 0) return [...face].reverse();
+            return face;
+        });
+
+        return new CANNON.ConvexPolyhedron({ vertices: cannonVertices, faces: outwardFaces });
     }
 
     /**
