@@ -93,7 +93,7 @@
             z-index: 10;
         }
 
-        /* Classement Top 3 Diamants */
+        /* Classement des étoiles gagnées pendant le direct */
         .top-leaderboard {
             align-self: center;
             background: transparent;
@@ -314,6 +314,8 @@
             min-width: 0;
         }
         .lb-avatar {
+            position: relative;
+            overflow: hidden;
             width: 68px;
             height: 68px;
             flex: 0 0 auto;
@@ -326,6 +328,14 @@
             font-weight: 800;
             font-size: 20px;
             margin-bottom: 6px;
+        }
+        .lb-avatar img {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            border-radius: 50%;
         }
         .lb-user.rank-1 .lb-avatar {
             width: 80px;
@@ -352,6 +362,7 @@
             font-weight: 900;
             color: #ffd700;
         }
+        .lb-score[hidden] { display: none; }
 
         /* HUD statistiques et caméra en haut à droite */
         .stats-badge {
@@ -1029,20 +1040,20 @@
 <div class="ui-layer">
     <div class="top-leaderboard" id="top-lb">
         <div class="lb-podium">
-            <div class="lb-user">
-                <div class="lb-avatar">2</div>
-                <div class="lb-name">leternellerateur</div>
-                <div class="lb-score">17 <span class="lb-star">★</span></div>
+            <div class="lb-user" data-rank="2">
+                <div class="lb-avatar"><span class="lb-avatar-fallback">2</span><img alt="" hidden></div>
+                <div class="lb-name"></div>
+                <div class="lb-score" hidden><span class="lb-score-value"></span> <span class="lb-star">★</span></div>
             </div>
-            <div class="lb-user rank-1">
-                <div class="lb-avatar">👑</div>
-                <div class="lb-name">lesaintslasher69</div>
-                <div class="lb-score">221 <span class="lb-star">★</span></div>
+            <div class="lb-user rank-1" data-rank="1">
+                <div class="lb-avatar"><span class="lb-avatar-fallback">👑</span><img alt="" hidden></div>
+                <div class="lb-name"></div>
+                <div class="lb-score" hidden><span class="lb-score-value"></span> <span class="lb-star">★</span></div>
             </div>
-            <div class="lb-user">
-                <div class="lb-avatar">3</div>
-                <div class="lb-name">sam27do6</div>
-                <div class="lb-score">16 <span class="lb-star">★</span></div>
+            <div class="lb-user" data-rank="3">
+                <div class="lb-avatar"><span class="lb-avatar-fallback">3</span><img alt="" hidden></div>
+                <div class="lb-name"></div>
+                <div class="lb-score" hidden><span class="lb-score-value"></span> <span class="lb-star">★</span></div>
             </div>
         </div>
     </div>
@@ -1559,8 +1570,10 @@ window.isUnsupportedVideoPlayback = function (error, video) {
     const LIVE_COIN_PRIZE_THRESHOLD = 2000;
     const LIVE_COIN_PRIZE_AMOUNT = 100;
     const LIVE_COIN_PRIZE_STORAGE_KEY = 'gryphonLiveCoinPrizePoolV1';
-    const MAX_ACTIVE_LIVE_COINS = 150;
-    const LIVE_DROP_INTERVAL_MS = 120;
+    const LIVE_WINNER_LEADERBOARD_STORAGE_KEY = 'gryphonLiveWinnerLeaderboardV1';
+    const MAX_ACTIVE_LIVE_COINS = 200;
+    const LIVE_DROP_INTERVAL_MS = 60;
+    const LIVE_DROPS_PER_CYCLE = 3;
     const FALLING_ONE_STAR_GIFT_CHANCE = 0.8;
     const LIVE_TIKTOK_WEBSOCKET_URL = 'wss://jeu6boite.onrender.com';
     const BOX_CHOICE_TIMEOUT_MS = 30000;
@@ -1587,8 +1600,12 @@ window.isUnsupportedVideoPlayback = function (error, video) {
     let score = 0;
     let rainTimers = [];
     let liveCoinQueue = 0;
-    let liveCoinBatches = [];
+    const liveCoinBatches = new Map();
+    const liveCoinPlayerOrder = [];
+    let anonymousLiveCoinBatchId = 0;
     const liveGiftRemainders = new Map();
+    const liveWinnerTotals = new Map();
+    let liveWinnerSessionId = '';
     let liveCoinPrizeState = null;
     let liveCoinPrizeStorage = null;
     let liveCoinPrizeAwardsRunning = false;
@@ -2144,12 +2161,6 @@ window.isUnsupportedVideoPlayback = function (error, video) {
             coins: 2,
             image: 'gift-2-12.png',
             url: 'images-vitrine/petit-trot-cadeaux/gift-2-12.png'
-        },
-        {
-            name: 'Léon et le Lion',
-            coins: 10,
-            image: 'lion.png',
-            url: 'cadeaux-machine/lion.png'
         },
         {
             name: 'Papillon',
@@ -3809,7 +3820,12 @@ window.isUnsupportedVideoPlayback = function (error, video) {
                 dropZ,
                 gift.coins,
                 gift,
-                { username, giftName: gift.name, transactionId: `manual-gift:${crypto.randomUUID()}` },
+                {
+                    username,
+                    giftName: gift.name,
+                    transactionId: `manual-gift:${crypto.randomUUID()}`,
+                    liveSessionId: liveWinnerSessionId
+                },
                 null,
                 -COIN_INITIAL_FALL_SPEED
             );
@@ -3866,6 +3882,7 @@ window.isUnsupportedVideoPlayback = function (error, video) {
                     ? ` · nouveau solde : ${balance.toLocaleString('fr-FR')} ⭐`
                     : '';
                 setStatus(`✅ ${amount} ${starsLabel} créditée${amount === 1 ? '' : 's'} à @${username}${balanceText}.`);
+                recordLiveWinner(username, amount, recipient.avatarUrl, player, recipient.liveSessionId);
                 showGiftAwardBanner(
                     username,
                     recipient.avatarUrl,
@@ -3992,10 +4009,10 @@ window.isUnsupportedVideoPlayback = function (error, video) {
         const queue = document.getElementById('live-drop-queue');
         if (!queue) return;
         const count = liveCoinQueue.toLocaleString('fr-FR');
-        queue.textContent = `En attente : ${count} chute${liveCoinQueue === 1 ? '' : 's'} · une toutes les ${LIVE_DROP_INTERVAL_MS} ms · maximum ${MAX_ACTIVE_LIVE_COINS} actives`;
+        queue.textContent = `En attente : ${count} chute${liveCoinQueue === 1 ? '' : 's'} · jusqu’à ${LIVE_DROPS_PER_CYCLE} pièces toutes les ${LIVE_DROP_INTERVAL_MS} ms · maximum ${MAX_ACTIVE_LIVE_COINS} actives`;
     }
 
-    function enqueueLiveCoinDrops(dropCount, statusMessage, toastMessage, dropOptions = {}, specialDrops = []) {
+    function enqueueLiveCoinDrops(dropCount, statusMessage, toastMessage, dropOptions = {}, specialDrops = [], queuePlayerName = '') {
         if (!Number.isSafeInteger(dropCount) || dropCount <= 0) {
             setLiveTikTokStatus('Chute ignorée : le nombre d’objets est invalide.', true);
             return false;
@@ -4014,7 +4031,14 @@ window.isUnsupportedVideoPlayback = function (error, video) {
             return false;
         }
 
-        liveCoinBatches.push({
+        const playerKey = normalizeTikTokUsername(queuePlayerName) || `anonymous-${++anonymousLiveCoinBatchId}`;
+        let playerBatches = liveCoinBatches.get(playerKey);
+        if (!playerBatches) {
+            playerBatches = [];
+            liveCoinBatches.set(playerKey, playerBatches);
+            liveCoinPlayerOrder.push(playerKey);
+        }
+        playerBatches.push({
             remaining: dropCount,
             options: dropOptions,
             specialOptions: specialDrops.slice()
@@ -4094,7 +4118,13 @@ window.isUnsupportedVideoPlayback = function (error, video) {
                         award.amount !== LIVE_COIN_PRIZE_AMOUNT) {
                         throw new Error('Récompense du palier enregistrée invalide.');
                     }
-                    return award;
+                    return {
+                        ...award,
+                        liveSessionId: typeof award.liveSessionId === 'string'
+                            ? award.liveSessionId
+                            : saved.liveSessionId,
+                        avatarUrl: getLiveGiftAvatarSource({ avatarUrl: award.avatarUrl })
+                    };
                 });
                 const candidateState = {
                     liveSessionId: saved.liveSessionId,
@@ -4192,7 +4222,11 @@ window.isUnsupportedVideoPlayback = function (error, video) {
                     return;
                 }
                 try {
-                    const player = await window.ArcadeStars.award(award);
+                    const player = await window.ArcadeStars.award({
+                        username: award.username,
+                        amount: award.amount,
+                        transactionId: award.transactionId
+                    });
                     state.pendingAwards.shift();
                     if (!persistLiveCoinPrizeState()) {
                         state.pendingAwards.unshift(award);
@@ -4202,6 +4236,13 @@ window.isUnsupportedVideoPlayback = function (error, video) {
                         );
                         return;
                     }
+                    recordLiveWinner(
+                        award.username,
+                        award.amount,
+                        award.avatarUrl || (player && player.avatarUrl),
+                        player,
+                        award.liveSessionId || state.liveSessionId
+                    );
                     const balance = Number(player && player.stars);
                     const balanceText = Number.isSafeInteger(balance) && balance >= 0
                         ? ` · solde : ${balance.toLocaleString('fr-FR')} ⭐`
@@ -4262,7 +4303,9 @@ window.isUnsupportedVideoPlayback = function (error, video) {
             state.pendingAwards.push({
                 username,
                 amount: LIVE_COIN_PRIZE_AMOUNT,
-                transactionId: createLiveCoinPrizeTransactionId(sessionId, messageId, index)
+                transactionId: createLiveCoinPrizeTransactionId(sessionId, messageId, index),
+                liveSessionId: sessionId,
+                avatarUrl: getLiveGiftAvatarSource(gift)
             });
         }
         if (!persistLiveCoinPrizeState()) {
@@ -4308,6 +4351,170 @@ window.isUnsupportedVideoPlayback = function (error, video) {
     function normalizeTikTokUsername(username) {
         return String(username || '').trim().replace(/^@/, '').toLowerCase();
     }
+
+    function getLeaderboardAvatarUrl(...sources) {
+        return sources.map(source => String(source || '').trim()).find(source =>
+            source.length <= 4096 &&
+            (/^https:\/\//i.test(source) || /^data:image\/[a-z0-9.+-]+;base64,/i.test(source))
+        ) || '';
+    }
+
+    function renderLiveWinnerLeaderboard() {
+        const winners = Array.from(liveWinnerTotals.values())
+            .sort((left, right) =>
+                right.stars - left.stars ||
+                normalizeTikTokUsername(left.username).localeCompare(normalizeTikTokUsername(right.username))
+            )
+            .slice(0, 3);
+
+        for (const slot of document.querySelectorAll('#top-lb .lb-user[data-rank]')) {
+            const rank = Number(slot.dataset.rank);
+            const winner = winners[rank - 1];
+            const avatar = slot.querySelector('.lb-avatar');
+            const fallback = avatar.querySelector('.lb-avatar-fallback');
+            const image = avatar.querySelector('img');
+            const name = slot.querySelector('.lb-name');
+            const score = slot.querySelector('.lb-score');
+            const scoreValue = slot.querySelector('.lb-score-value');
+
+            image.hidden = true;
+            image.alt = '';
+            image.removeAttribute('src');
+            image.removeAttribute('data-leaderboard-avatar');
+            image.onload = null;
+            image.onerror = null;
+            score.hidden = !winner;
+            name.textContent = winner ? `@${winner.username}` : '';
+
+            if (!winner) {
+                fallback.textContent = rank === 1 ? '👑' : String(rank);
+                fallback.hidden = false;
+                scoreValue.textContent = '';
+                slot.setAttribute('aria-label', `Rang ${rank} · en attente d’un gagnant`);
+                continue;
+            }
+
+            scoreValue.textContent = winner.stars.toLocaleString('fr-FR');
+            fallback.textContent = (winner.username[0] || '?').toLocaleUpperCase('fr-FR');
+            fallback.hidden = false;
+            slot.setAttribute('aria-label', `Rang ${rank} · @${winner.username} · ${scoreValue.textContent} étoiles gagnées`);
+
+            if (winner.avatarUrl) {
+                image.alt = `Photo de profil de @${winner.username}`;
+                image.dataset.leaderboardAvatar = winner.avatarUrl;
+                image.onload = () => {
+                    if (image.dataset.leaderboardAvatar !== winner.avatarUrl) return;
+                    image.hidden = false;
+                    fallback.hidden = true;
+                };
+                image.onerror = () => {
+                    if (image.dataset.leaderboardAvatar !== winner.avatarUrl) return;
+                    image.hidden = true;
+                    fallback.hidden = false;
+                };
+                image.src = winner.avatarUrl;
+            } else {
+                image.alt = '';
+            }
+        }
+    }
+
+    function persistLiveWinnerLeaderboard() {
+        if (!liveWinnerSessionId) return;
+        try {
+            const winners = Array.from(liveWinnerTotals.values(), winner => ({
+                username: winner.username,
+                stars: winner.stars,
+                avatarUrl: /^https:\/\//i.test(winner.avatarUrl) ? winner.avatarUrl : ''
+            }));
+            localStorage.setItem(LIVE_WINNER_LEADERBOARD_STORAGE_KEY, JSON.stringify({
+                liveSessionId: liveWinnerSessionId,
+                winners
+            }));
+        } catch (error) {
+            console.error('Impossible de sauvegarder le classement des gagnants du direct.', error);
+            setLiveTikTokStatus('Classement temporaire : sauvegarde locale indisponible.', true);
+        }
+    }
+
+    function loadLiveWinnerLeaderboard() {
+        try {
+            const serialized = localStorage.getItem(LIVE_WINNER_LEADERBOARD_STORAGE_KEY);
+            if (!serialized) {
+                renderLiveWinnerLeaderboard();
+                return;
+            }
+
+            const saved = JSON.parse(serialized);
+            if (!saved || typeof saved.liveSessionId !== 'string' ||
+                !saved.liveSessionId.trim() || !Array.isArray(saved.winners)) {
+                throw new Error('Données du classement des gagnants invalides.');
+            }
+
+            for (const winner of saved.winners) {
+                const username = String(winner && winner.username || '').trim().replace(/^@/, '').slice(0, 32);
+                const stars = Number(winner && winner.stars);
+                if (!username || !Number.isSafeInteger(stars) || stars < 1) {
+                    throw new Error('Entrée invalide dans le classement des gagnants.');
+                }
+                liveWinnerTotals.set(normalizeTikTokUsername(username), {
+                    username,
+                    stars,
+                    avatarUrl: getLeaderboardAvatarUrl(winner.avatarUrl)
+                });
+            }
+            liveWinnerSessionId = saved.liveSessionId.trim();
+        } catch (error) {
+            liveWinnerTotals.clear();
+            liveWinnerSessionId = '';
+            console.error('Impossible de lire le classement des gagnants du direct.', error);
+            setLiveTikTokStatus('Classement des gagnants illisible · consulte la console.', true);
+        }
+        renderLiveWinnerLeaderboard();
+    }
+
+    function activateLiveWinnerSession(liveSessionId) {
+        const sessionId = String(liveSessionId || '').trim();
+        if (!sessionId || liveWinnerSessionId === sessionId) return;
+        if (liveWinnerSessionId) liveWinnerTotals.clear();
+        liveWinnerSessionId = sessionId;
+        renderLiveWinnerLeaderboard();
+        persistLiveWinnerLeaderboard();
+    }
+
+    function recordLiveWinner(username, amount, avatarUrl, player, liveSessionId = '') {
+        const displayName = String(username || player && player.username || '')
+            .trim()
+            .replace(/^@/, '')
+            .slice(0, 32);
+        const stars = Number(amount);
+        const usernameKey = normalizeTikTokUsername(displayName);
+        const awardSessionId = String(liveSessionId || '').trim();
+        if (!usernameKey || !Number.isSafeInteger(stars) || stars < 1) {
+            console.error('Gain ignoré dans le classement : pseudo ou nombre d’étoiles invalide.');
+            return;
+        }
+        if (awardSessionId) {
+            if (liveWinnerSessionId && liveWinnerSessionId !== awardSessionId) return;
+            if (!liveWinnerSessionId) liveWinnerSessionId = awardSessionId;
+        }
+
+        const previous = liveWinnerTotals.get(usernameKey);
+        if (previous && previous.stars > Number.MAX_SAFE_INTEGER - stars) {
+            console.error(`Gain ignoré dans le classement : cumul trop élevé pour @${displayName}.`);
+            setLiveTikTokStatus(`Cumul du classement trop élevé pour @${displayName}.`, true);
+            return;
+        }
+        liveWinnerTotals.set(usernameKey, {
+            username: displayName,
+            stars: (previous ? previous.stars : 0) + stars,
+            avatarUrl: getLeaderboardAvatarUrl(avatarUrl, player && player.avatarUrl, previous && previous.avatarUrl)
+        });
+        renderLiveWinnerLeaderboard();
+        persistLiveWinnerLeaderboard();
+    }
+
+    loadLiveWinnerLeaderboard();
 
     function createBoxRewardAssignments() {
         const rewards = BOX_REWARD_TIERS.map(tier => {
@@ -4560,6 +4767,13 @@ window.isUnsupportedVideoPlayback = function (error, video) {
                     const message = `🎉 Bravo @${choice.username} ! ${rewardLabel} ${creditVerb} immédiatement dans ton portefeuille.`;
                     document.getElementById('box-choice-status').textContent = message;
                     setLiveTikTokStatus(`✅ ${rewardLabel} ${creditVerb} immédiatement à @${choice.username}${balanceText}.`);
+                    recordLiveWinner(
+                        choice.username,
+                        reward.stars,
+                        choice.avatarSource,
+                        player,
+                        choice.liveSessionId
+                    );
                     showGiftAwardBanner(
                         choice.username,
                         choice.avatarSource,
@@ -4607,7 +4821,7 @@ window.isUnsupportedVideoPlayback = function (error, video) {
         showNextBoxChoice();
     }
 
-    function queueBoxChoiceForGift(gift) {
+    function queueBoxChoiceForGift(gift, liveSessionId = '') {
         if (!gift || typeof gift !== 'object') return;
         const coinValue = Number(gift.coinValue ?? gift.diamondCount ?? gift.diamonds);
         const repeatCount = Number(gift.repeatCount ?? 1);
@@ -4625,7 +4839,8 @@ window.isUnsupportedVideoPlayback = function (error, video) {
             username,
             usernameKey: normalizeTikTokUsername(username),
             giftName: String(gift.giftName || 'Cadeau TikTok'),
-            avatarSource: getLiveGiftAvatarSource(gift)
+            avatarSource: getLiveGiftAvatarSource(gift),
+            liveSessionId: String(liveSessionId || '').trim()
         });
         showNextBoxChoice();
     }
@@ -4655,8 +4870,8 @@ window.isUnsupportedVideoPlayback = function (error, video) {
             giftsByValue.get(gift.coins).push(gift);
         }
         const giftValues = preferredValues.filter(value => giftsByValue.has(value));
-        if (giftValues.length !== preferredValues.length) {
-            throw new Error('Le catalogue ne contient pas toutes les valeurs de cadeaux demandées.');
+        if (giftValues.length === 0) {
+            throw new Error('Le catalogue ne contient aucune valeur de cadeau compatible.');
         }
         const giftValuesAscending = giftValues.slice().sort((left, right) => left - right);
         const chooseGift = value => {
@@ -4664,10 +4879,10 @@ window.isUnsupportedVideoPlayback = function (error, video) {
             return choices[Math.floor(Math.random() * choices.length)];
         };
         const symbols = [];
-        const requiredTotal = preferredValues.reduce((total, value) => total + value, 0);
+        const requiredTotal = giftValues.reduce((total, value) => total + value, 0);
         let remainingTotal = totalValue;
         if (remainingTotal >= requiredTotal) {
-            for (const value of preferredValues) symbols.push(chooseGift(value));
+            for (const value of giftValues) symbols.push(chooseGift(value));
             remainingTotal -= requiredTotal;
         }
         if (remainingTotal === 0) return symbols;
@@ -4687,16 +4902,13 @@ window.isUnsupportedVideoPlayback = function (error, video) {
             throw new Error(`Impossible de composer des cadeaux-images totalisant ${remainingTotal} étoiles.`);
         }
 
-        const symbolCount = Math.min(
-            remainingTotal,
-            minimumSymbols[remainingTotal] + 2 + Math.floor(Math.random() * 4)
-        );
+        const maximumSymbolCount = Math.min(remainingTotal, minimumSymbols[remainingTotal] + 5);
         const compositions = Array.from(
-            { length: symbolCount + 1 },
+            { length: maximumSymbolCount + 1 },
             () => new Uint8Array(remainingTotal + 1)
         );
         compositions[0][0] = 1;
-        for (let count = 1; count <= symbolCount; count++) {
+        for (let count = 1; count <= maximumSymbolCount; count++) {
             for (let value = count; value <= remainingTotal; value++) {
                 for (const giftValue of giftValuesAscending) {
                     if (giftValue > value) break;
@@ -4707,6 +4919,20 @@ window.isUnsupportedVideoPlayback = function (error, video) {
                 }
             }
         }
+        const preferredSymbolCount = Math.min(
+            maximumSymbolCount,
+            minimumSymbols[remainingTotal] + 2 + Math.floor(Math.random() * 4)
+        );
+        const feasibleSymbolCounts = [];
+        for (let count = minimumSymbols[remainingTotal]; count <= maximumSymbolCount; count++) {
+            if (compositions[count][remainingTotal]) feasibleSymbolCounts.push(count);
+        }
+        const preferredSymbolCounts = feasibleSymbolCounts.filter(count => count >= preferredSymbolCount);
+        const symbolCountChoices = preferredSymbolCounts.length ? preferredSymbolCounts : feasibleSymbolCounts;
+        if (symbolCountChoices.length === 0) {
+            throw new Error(`Impossible de mélanger des cadeaux-images totalisant ${remainingTotal} étoiles.`);
+        }
+        const symbolCount = symbolCountChoices[Math.floor(Math.random() * symbolCountChoices.length)];
         if (!compositions[symbolCount][remainingTotal]) {
             throw new Error(`Impossible de mélanger des cadeaux-images totalisant ${remainingTotal} étoiles.`);
         }
@@ -4728,43 +4954,85 @@ window.isUnsupportedVideoPlayback = function (error, video) {
         return symbols;
     }
 
+    function takeNextLiveCoinBatch(servedPlayerKeys) {
+        const playersToCheck = liveCoinPlayerOrder.length;
+        for (let index = 0; index < playersToCheck; index++) {
+            const playerKey = liveCoinPlayerOrder.shift();
+            const playerBatches = liveCoinBatches.get(playerKey);
+            if (!playerBatches || playerBatches.length === 0) {
+                liveCoinBatches.delete(playerKey);
+                continue;
+            }
+            if (servedPlayerKeys.has(playerKey)) {
+                liveCoinPlayerOrder.push(playerKey);
+                continue;
+            }
+            return { playerKey, batch: playerBatches[0] };
+        }
+        return null;
+    }
+
     function startLiveCoinQueue() {
         if (liveDropInterval !== null) return;
         liveDropInterval = setInterval(() => {
             if (liveCoinQueue <= 0) {
                 clearInterval(liveDropInterval);
                 liveDropInterval = null;
-                liveCoinBatches = [];
+                liveCoinBatches.clear();
+                liveCoinPlayerOrder.length = 0;
                 updateLiveDropQueueStatus();
                 return;
             }
             if (!scene || coins.length >= MAX_ACTIVE_LIVE_COINS) return;
 
-            const batch = liveCoinBatches[0];
-            if (!batch || batch.remaining <= 0) {
-                setLiveTikTokStatus('Erreur : la file d’attente des pièces est incohérente.', true);
-                clearInterval(liveDropInterval);
-                liveDropInterval = null;
-                return;
-            }
             try {
-                const specialRemaining = batch.specialOptions.length;
-                const dropSpecial = specialRemaining > 0 && (
-                    specialRemaining === batch.remaining ||
-                    Math.random() < specialRemaining / batch.remaining
-                );
-                let options = batch.options;
-                if (dropSpecial) {
-                    const specialIndex = Math.floor(Math.random() * batch.specialOptions.length);
-                    const lastSpecialIndex = batch.specialOptions.length - 1;
-                    options = batch.specialOptions[specialIndex];
-                    batch.specialOptions[specialIndex] = batch.specialOptions[lastSpecialIndex];
-                    batch.specialOptions.pop();
+                const servedPlayerKeys = new Set();
+                let spawnedThisCycle = 0;
+                while (spawnedThisCycle < LIVE_DROPS_PER_CYCLE &&
+                    liveCoinQueue > 0 &&
+                    coins.length < MAX_ACTIVE_LIVE_COINS) {
+                    let next = takeNextLiveCoinBatch(servedPlayerKeys);
+                    if (!next && servedPlayerKeys.size > 0) {
+                        servedPlayerKeys.clear();
+                        next = takeNextLiveCoinBatch(servedPlayerKeys);
+                    }
+                    if (!next) {
+                        throw new Error('La file des pièces ne contient aucun lot actif.');
+                    }
+                    const { playerKey, batch } = next;
+                    try {
+                        const specialRemaining = batch.specialOptions.length;
+                        const dropSpecial = specialRemaining > 0 && (
+                            specialRemaining === batch.remaining ||
+                            Math.random() < specialRemaining / batch.remaining
+                        );
+                        let options = batch.options;
+                        if (dropSpecial) {
+                            const specialIndex = Math.floor(Math.random() * batch.specialOptions.length);
+                            const lastSpecialIndex = batch.specialOptions.length - 1;
+                            options = batch.specialOptions[specialIndex];
+                            batch.specialOptions[specialIndex] = batch.specialOptions[lastSpecialIndex];
+                            batch.specialOptions.pop();
+                        }
+                        spawnRandomCoin({ playDropSound: false, ...options });
+                    } catch (error) {
+                        liveCoinPlayerOrder.unshift(playerKey);
+                        throw error;
+                    }
+                    batch.remaining--;
+                    liveCoinQueue--;
+                    if (batch.remaining === 0) {
+                        liveCoinBatches.get(playerKey).shift();
+                    }
+                    const playerBatches = liveCoinBatches.get(playerKey);
+                    if (playerBatches.length > 0) {
+                        liveCoinPlayerOrder.push(playerKey);
+                    } else {
+                        liveCoinBatches.delete(playerKey);
+                    }
+                    servedPlayerKeys.add(playerKey);
+                    spawnedThisCycle++;
                 }
-                spawnRandomCoin({ playDropSound: false, ...options });
-                batch.remaining--;
-                liveCoinQueue--;
-                if (batch.remaining === 0) liveCoinBatches.shift();
                 updateLiveDropQueueStatus();
             } catch (error) {
                 console.error('Impossible de faire tomber une pièce TikTok.', error);
@@ -4836,6 +5104,7 @@ window.isUnsupportedVideoPlayback = function (error, video) {
             username,
             giftName,
             avatarUrl: avatarSource,
+            liveSessionId: String(options.liveSessionId || '').trim(),
             transactionId: isSimulation ? '' : `live-gift:${crypto.randomUUID()}`,
             expectedAmount: Math.max(1, creditAmount),
             creditedAmount: creditAmount,
@@ -4852,7 +5121,8 @@ window.isUnsupportedVideoPlayback = function (error, video) {
                 forceCoin: true,
                 recipient: isSimulation ? { kind: 'simulation-coin' } : null
             },
-            rewardGifts.map(rewardGift => ({ gift: rewardGift, recipient }))
+            rewardGifts.map(rewardGift => ({ gift: rewardGift, recipient })),
+            senderUsername
         );
         if (queued && senderUsername && !isSimulation) liveGiftRemainders.set(remainderKey, remainderPercent);
     }
@@ -4898,7 +5168,10 @@ window.isUnsupportedVideoPlayback = function (error, video) {
         enqueueLiveCoinDrops(
             spent,
             `RUN de @${username} · ${amount} étoiles jouées → ${amount} pièces dans la machine.`,
-            `▶ RUN @${username} · ${amount} étoiles jouées`
+            `▶ RUN @${username} · ${amount} étoiles jouées`,
+            {},
+            [],
+            username
         );
     }
 
@@ -4910,6 +5183,7 @@ window.isUnsupportedVideoPlayback = function (error, video) {
         }
         if (type === 'status') {
             const liveSessionId = String(data.liveSessionId || '').trim();
+            if (liveSessionId) activateLiveWinnerSession(liveSessionId);
             const prizeSessionReady = liveSessionId ? activateLiveCoinPrizeSession(liveSessionId) : true;
             const message = String(data.message || 'Statut du relais TikTok reçu.');
             setLiveTikTokStatus(message, /erreur|inaccessible|interrompue|déconnecté/i.test(message));
@@ -4939,10 +5213,12 @@ window.isUnsupportedVideoPlayback = function (error, video) {
             return;
         }
         if (type !== 'gift' && type !== 'tiktok-gift') return;
+        const liveSessionId = String(data.liveSessionId || '').trim();
+        if (liveSessionId) activateLiveWinnerSession(liveSessionId);
         const gift = data.gift || data;
-        enqueueLiveGift(gift);
-        queueBoxChoiceForGift(gift);
-        processLiveCoinPrizeGift(gift, data.liveSessionId);
+        enqueueLiveGift(gift, { liveSessionId });
+        queueBoxChoiceForGift(gift, liveSessionId);
+        processLiveCoinPrizeGift(gift, liveSessionId);
     }
 
     function connectLiveTikTok(usernameOverride = '') {
