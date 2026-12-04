@@ -882,6 +882,7 @@
             lastPegIndex: -1,
             currentSegment: null,
             canGuessConsonant: false,
+            activeTurnInProgress: false,
 
             puzzleIndex: 0,
             currentPuzzle: PUZZLES[0],
@@ -906,7 +907,9 @@
             viewersCount: 0,
             totalGifts: 0,
             ws: null,
-            botSimInterval: null
+            botSimInterval: null,
+            autoSpinTimer: null,
+            autoSpinUsername: null
         };
 
         const VOWELS = new Set(["A", "E", "I", "O", "U", "Y"]);
@@ -935,16 +938,18 @@
                 for (const [re, alts] of this.VAR) { if (re.test(t)) return t.replace(re, alts[Math.floor(Math.random() * alts.length)]); }
                 return t;
             },
-            frenchMaleVoices() {
+            frenchVoices() {
                 if (!("speechSynthesis" in window)) return [];
                 return speechSynthesis.getVoices().filter(voice =>
-                    /^fr/i.test(voice.lang || voice.language || "") && MASCULINE_FRENCH_VOICE.test(voice.name)
+                    /^fr/i.test(voice.lang || voice.language || "")
                 );
             },
             pickVoice() {
-                const voices = this.frenchMaleVoices();
-                return voices.find(voice => voice.name === this.cfg.voiceName) ||
-                    voices.find(voice => /microsoft paul/i.test(voice.name)) ||
+                const voices = this.frenchVoices();
+                return voices.find(voice => /\blia\b/i.test(voice.name)) ||
+                    voices.find(voice => voice.name === this.cfg.voiceName && !MASCULINE_FRENCH_VOICE.test(voice.name)) ||
+                    voices.find(voice => /hortense|julie/i.test(voice.name)) ||
+                    voices.find(voice => !MASCULINE_FRENCH_VOICE.test(voice.name)) ||
                     voices[0] ||
                     null;
             },
@@ -955,7 +960,7 @@
                 speechSynthesis.resume();
                 const v = this.pickVoice();
                 if (!v) {
-                    console.error("Aucune voix française masculine n'est disponible; aucune voix féminine ne sera utilisée.");
+                    console.error("Aucune voix française n'est disponible dans ce navigateur.");
                     return;
                 }
                 const gen = this.gen, line = this.humanize(text);
@@ -983,14 +988,14 @@
         }
 
         function configVoice() {
-            const fr = aiVoice.frenchMaleVoices();
+            const fr = aiVoice.frenchVoices();
             if (!fr.length) {
-                alert("Aucune voix française masculine n'est installée dans ce navigateur.");
+                alert("Aucune voix française n'est installée dans ce navigateur.");
                 return;
             }
             const cur = aiVoice.pickVoice();
             const list = fr.map((v, i) => `${i + 1}. ${v.name}${v === cur ? "  ← actuelle" : ""}`).join("\n") || "(aucune voix française détectée)";
-            const n = prompt(`Voix masculines françaises disponibles :\n\n${list}\n\nNuméro de la voix (vide = voix masculine automatique) :`, "");
+            const n = prompt(`Voix françaises disponibles :\n\n${list}\n\nNuméro de la voix (vide = voix Lia automatique si disponible) :`, "");
             if (n === null) return;
             if (n.trim() && fr[+n - 1]) aiVoice.cfg.voiceName = fr[+n - 1].name; else if (!n.trim()) delete aiVoice.cfg.voiceName;
             delete aiVoice.cfg.elKey;
@@ -1095,6 +1100,7 @@
             state.guessedLetters.clear();
             state.canGuessConsonant = false;
             state.currentSegment = null;
+            state.activeTurnInProgress = state.isSpinning;
 
             document.getElementById("puzzleCategory").textContent = state.currentPuzzle.category;
             document.getElementById("currentWheelResult").textContent = "PRÊT !";
@@ -1155,6 +1161,8 @@
             }
 
             renderKeyboard();
+            if (!state.activeTurnInProgress) advanceQueueIfEmpty();
+            if (state.activePlayer.spins > 0) scheduleAutomaticSpin(state.activePlayer.username);
         }
 
         function renderKeyboard() {
@@ -1193,7 +1201,6 @@
             if (state.activePlayer.spins <= 0) {
                 const msg = `⚠️ Il faut envoyer au moins ${MIN_GIFT_COINS_PER_SPIN} pièces TikTok pour tourner la roue !`;
                 document.getElementById("gamePrompt").textContent = msg;
-                aiVoice.speak(`Pour tourner la roue, il faut envoyer au moins ${MIN_GIFT_COINS_PER_SPIN} pièces TikTok.`, { interrupt: true });
                 sound.playBuzzer();
                 return;
             }
@@ -1202,6 +1209,7 @@
 
             sound.init();
             state.isSpinning = true;
+            state.activeTurnInProgress = true;
             state.canGuessConsonant = false;
             state.currentSegment = null;
             state.angularVelocity = 9 + Math.random() * 7; state.restTime = 0;
@@ -1292,7 +1300,7 @@
             wCtx.fillStyle = sh; wCtx.beginPath(); wCtx.arc(c, c, R, 0, 7); wCtx.fill();
         }
 
-        // --- Physique : frottements, clapet à ressort, retour arrière si le picot n'est pas franchi ---
+        // --- Physique : frottements et freinage par clapet à ressort ---
         function updateWheelPhysics(ts) {
             const dt = Math.min(0.05, ((ts || 0) - lastTs) / 1000 || 0.016); lastTs = ts || 0; rimT += dt;
             if (state.isSpinning) {
@@ -1303,7 +1311,10 @@
                     const zone = arc * 0.38, d = u - index * arc, defl = d < zone ? (zone - d) / zone : 0;
                     w *= Math.exp(-0.42 * h);                              // frottement fluide
                     w -= Math.sign(w) * Math.min(Math.abs(w), 0.14 * h);   // frottement sec
-                    if (defl > 0) { w -= 3.4 * defl * h; w *= Math.exp(-(w > 0 ? 0.8 : 2.5) * h); } // le clapet freine / repousse
+                    if (defl > 0) {
+                        if (w > 0) w = Math.max(0, w - 3.4 * defl * h);
+                        w *= Math.exp(-(w > 0 ? 0.8 : 2.5) * h);
+                    }
                     state.angularVelocity = w;
                     state.wheelAngle = (state.wheelAngle + w * h) % (Math.PI * 2);
                     const np = getSegmentAtPointer(state.wheelAngle).index;
@@ -1340,19 +1351,23 @@
                 state.activePlayer.roundPot = 0;
                 state.activePlayer.multiplier = 1;
                 state.canGuessConsonant = false;
+                state.activeTurnInProgress = false;
                 updatePlayerUI();
                 document.getElementById("gamePrompt").textContent = "💀 BANQUEROUTE ! La cagnotte retombe à 0 ★ !";
                 aiVoice.speak("Oh non, Banqueroute ! La cagnotte de la manche retombe à zéro étoile.", { interrupt: true, rate: 1.0, pitch: 0.92 });
                 advanceQueueIfEmpty();
+                scheduleAutomaticSpin(state.activePlayer.username);
                 return;
             }
 
             if (segment.type === "pass") {
                 sound.playBuzzer();
                 state.canGuessConsonant = false;
+                state.activeTurnInProgress = false;
                 document.getElementById("gamePrompt").textContent = "⏭️ PASSE ! Tour terminé pour ce coup.";
                 aiVoice.speak("Case Passe ! Le tour s'arrête ici.", { interrupt: true, rate: 1.03 });
                 advanceQueueIfEmpty();
+                scheduleAutomaticSpin(state.activePlayer.username);
                 return;
             }
 
@@ -1367,21 +1382,19 @@
             const valText = `${unitGain} ★ par lettre (max ${MAX_STARS} ★)`;
             document.getElementById("gamePrompt").textContent = `✨ ${segment.label} (${valText}) ! Choisissez une CONSONNE !`;
 
-            if (segment.type === "jackpot") {
-                aiVoice.speak(`Incroyable, le maximum de 100 étoiles sur la roue ! Choisissez une consonne pour tenter de le décrocher !`, { interrupt: true, rate: 1.05, pitch: 1.15 });
-            } else if (segment.type === "mystery") {
-                aiVoice.speak(`Case Mystère, ${unitGain} étoiles par lettre ! Proposez une consonne.`, { interrupt: true, rate: 1.05, pitch: 1.1 });
-            } else {
-                const starWord = segment.value === 1 ? "étoile" : "étoiles";
-                const multStarWord = unitGain === 1 ? "étoile" : "étoiles";
-                aiVoice.speak(`${segment.value} ${starWord}${state.activePlayer.multiplier > 1 ? `, multipliées par deux soit ${unitGain} ${multStarWord}` : ""} par lettre ! Choisissez une consonne.`, { interrupt: true, rate: 1.05, pitch: 1.06 });
-            }
+            const spokenUsername = state.activePlayer.username.replace(/[_.-]+/g, " ");
+            aiVoice.speak(`${spokenUsername}, c'est à toi de jouer, choisis une lettre.`, { interrupt: true, rate: 1.04 });
         }
 
         /* =========================================================================
            7. LOGIQUE DU JEU (PROPOSITION DE LETTRES & RÉSOLUTION)
            ========================================================================= */
-        function handleLetterGuess(letter, freeReveal = false) {
+        function handleLetterGuess(letter, freeReveal = false, username = "") {
+            const respondingUser = String(username || "").trim().replace(/^@+/, "");
+            if (respondingUser && respondingUser.toLowerCase() !== state.activePlayer.username.toLowerCase()) {
+                addChatMessage("SYSTÈME TV", `@${respondingUser}, attends ton tour.`);
+                return;
+            }
             if (state.guessedLetters.has(letter)) return;
             const isVowel = VOWELS.has(letter);
 
@@ -1419,6 +1432,7 @@
 
             if (matchingIndices.length === 0) {
                 sound.playBuzzer();
+                state.activeTurnInProgress = false;
                 document.getElementById("gamePrompt").textContent = `❌ Aucun "${letter}" dans l'énigme !`;
                 aiVoice.speak(`Dommage, il n'y a pas de lettre ${letter} dans cette énigme.`, { interrupt: true, rate: 1.02, pitch: 0.96 });
                 advanceQueueIfEmpty();
@@ -1449,7 +1463,8 @@
 
                     // Vérifier si toutes les lettres sont révélées
                     if (step === matchingIndices.length - 1) {
-                        checkPuzzleCompleted();
+                        state.activeTurnInProgress = false;
+                        if (!checkPuzzleCompleted()) scheduleAutomaticSpin(state.activePlayer.username);
                     }
                 }, 350 * (step + 1));
             });
@@ -1457,7 +1472,6 @@
             const countLabel = matchingIndices.length > 1 ? `${matchingIndices.length} lettres ${letter}` : `un ${letter}`;
             document.getElementById("gamePrompt").textContent = `✅ Bravo ! ${matchingIndices.length} "${letter}" révélé(s) ! Retournez la roue ou achetez une voyelle (${VOWEL_COST_STARS} ★).`;
             aiVoice.speak(`Bravo ! Il y a ${countLabel}. Vous pouvez relancer la roue, acheter une voyelle pour ${VOWEL_COST_STARS} étoiles, ou proposer la solution complète.`, { interrupt: true, rate: 1.06, pitch: 1.1 });
-            scheduleAutomaticSpin(state.activePlayer.username);
         }
 
         function revealRandomVowel() {
@@ -1503,10 +1517,14 @@
             const remaining = state.boardGrid.filter(c => c.isLetter && !c.revealed);
             if (remaining.length === 0) {
                 completePuzzleVictory();
+                return true;
             }
+            return false;
         }
 
         function completePuzzleVictory() {
+            state.canGuessConsonant = false;
+            state.activeTurnInProgress = true;
             // Révéler toutes les cases restantes
             state.boardGrid.forEach((cell, idx) => {
                 cell.revealed = true;
@@ -1904,7 +1922,6 @@
                 sound.playBuzzer();
                 addChatMessage("SYSTÈME TV", `⚠️ @${cleanUser} a envoyé ${totalCoins} pièce(s) (${displayIcon} ${displayGiftName}). Minimum requis : ${MIN_GIFT_COINS_PER_SPIN} pièces TikTok pour jouer !`, true);
                 document.getElementById("gamePrompt").textContent = `⚠️ Don minimum de ${MIN_GIFT_COINS_PER_SPIN} pièces TikTok requis pour jouer (${totalCoins} reçue(s)).`;
-                aiVoice.speak(`Il faut au moins ${MIN_GIFT_COINS_PER_SPIN} pièces TikTok pour pouvoir jouer et tourner la roue.`, { interrupt: true });
                 return;
             }
 
@@ -1919,16 +1936,15 @@
             // Notification visuelle style TikTok Live
             showGiftAlert(cleanUser, displayGiftName, displayIcon, `${grantedSpins} tour(s) • ${gift.effect}`, gift.color);
             addChatMessage(cleanUser, `a envoyé ${displayIcon} ${displayGiftName} (${totalCoins} pièces) → +${grantedSpins} tour(s) !`, true);
-            aiVoice.speak(`${cleanUser} a envoyé ${totalCoins} pièces avec ${displayGiftName} et débloque ${grantedSpins} tour de roue !`, { interrupt: false, rate: 1.08, pitch: 1.12 });
 
             // Attribuer les avantages au joueur
-            if (state.activePlayer.username === cleanUser) {
+            if (state.activePlayer.username.toLowerCase() === cleanUser.toLowerCase()) {
                 state.activePlayer.username = cleanUser;
                 state.activePlayer.avatarUrl = safeAvatarUrl || state.activePlayer.avatarUrl;
                 state.activePlayer.spins += grantedSpins;
                 if (gift.mult) state.activePlayer.multiplier = gift.mult;
                 state.activePlayer.isReal = state.activePlayer.isReal || isReal;
-            } else if (state.activePlayer.spins <= 0) {
+            } else if (state.activePlayer.spins <= 0 && !hasPendingActiveTurn() && state.playerQueue.length === 0) {
                 state.activePlayer.username = cleanUser;
                 state.activePlayer.avatarUrl = safeAvatarUrl;
                 state.activePlayer.spins = grantedSpins;
@@ -1937,9 +1953,10 @@
                 state.activePlayer.isReal = isReal;
                 state.canGuessConsonant = false;
                 state.currentSegment = null;
+                state.activeTurnInProgress = false;
             } else {
                 // Ajouter à la file d'attente des viewers
-                const existing = state.playerQueue.find(p => p.username === cleanUser);
+                const existing = state.playerQueue.find(p => p.username.toLowerCase() === cleanUser.toLowerCase());
                 if (existing) {
                     existing.spins += grantedSpins;
                     existing.avatarUrl = safeAvatarUrl || existing.avatarUrl || "";
@@ -1972,15 +1989,29 @@
 
             // Chaque tour offert est lancé automatiquement après la sélection de lettre en cours.
             if (state.activePlayer.username === cleanUser) {
-                for (let i = 0; i < grantedSpins; i++) scheduleAutomaticSpin(cleanUser);
+                scheduleAutomaticSpin(cleanUser);
             }
         }
 
         function scheduleAutomaticSpin(username) {
-            setTimeout(() => {
-                if (state.activePlayer.username !== username || state.activePlayer.spins <= 0) return;
-                if (state.isSpinning || state.canGuessConsonant) {
-                    scheduleAutomaticSpin(username);
+            state.autoSpinUsername = username;
+            if (state.autoSpinTimer !== null) return;
+            state.autoSpinTimer = setTimeout(() => {
+                state.autoSpinTimer = null;
+                const targetUsername = state.autoSpinUsername;
+                state.autoSpinUsername = null;
+
+                if (state.activePlayer.username !== targetUsername) {
+                    if (state.activePlayer.spins > 0) scheduleAutomaticSpin(state.activePlayer.username);
+                    return;
+                }
+                if (state.isSpinning || state.canGuessConsonant || state.activeTurnInProgress) {
+                    scheduleAutomaticSpin(targetUsername);
+                    return;
+                }
+                if (state.activePlayer.spins <= 0) {
+                    advanceQueueIfEmpty();
+                    if (state.activePlayer.spins > 0) scheduleAutomaticSpin(state.activePlayer.username);
                     return;
                 }
                 triggerSpin(true);
@@ -1993,7 +2024,11 @@
         }
 
         function advanceQueueIfEmpty() {
-            if (state.activePlayer.spins <= 0 && state.playerQueue.length > 0) {
+            if (
+                state.activePlayer.spins <= 0 &&
+                state.playerQueue.length > 0 &&
+                !hasPendingActiveTurn()
+            ) {
                 const next = state.playerQueue.shift();
                 state.activePlayer.username = next.username;
                 state.activePlayer.avatarUrl = next.avatarUrl || "";
@@ -2001,9 +2036,16 @@
                 state.activePlayer.multiplier = next.multiplier;
                 state.activePlayer.isReal = next.isReal || false;
                 state.activePlayer.roundPot = 0;
+                state.currentSegment = null;
+                state.canGuessConsonant = false;
+                state.activeTurnInProgress = false;
                 updatePlayerUI();
-                for (let i = 0; i < next.spins; i++) scheduleAutomaticSpin(next.username);
+                scheduleAutomaticSpin(next.username);
             }
+        }
+
+        function hasPendingActiveTurn() {
+            return state.isSpinning || state.canGuessConsonant || state.activeTurnInProgress;
         }
 
         function normalizeAvatarUrl(value) {
@@ -2110,7 +2152,7 @@
                 active.spins += spins;
                 active.isReal = true;
                 startForActivePlayer = true;
-            } else if (active.spins <= 0 && state.playerQueue.length === 0) {
+            } else if (active.spins <= 0 && state.playerQueue.length === 0 && !hasPendingActiveTurn()) {
                 active.username = username;
                 active.avatarUrl = avatarUrl;
                 active.spins = spins;
@@ -2119,6 +2161,7 @@
                 active.isReal = true;
                 state.canGuessConsonant = false;
                 state.currentSegment = null;
+                state.activeTurnInProgress = false;
                 startForActivePlayer = true;
             } else {
                 const queued = state.playerQueue.find(item => item.username.toLowerCase() === username.toLowerCase());
@@ -2132,7 +2175,7 @@
             }
             updatePlayerUI();
             if (startForActivePlayer) {
-                for (let i = 0; i < spins; i++) scheduleAutomaticSpin(username);
+                scheduleAutomaticSpin(username);
             }
             return spins;
         }
@@ -2151,7 +2194,6 @@
             if (!spins) return;
             const username = String(player.username || player.uniqueId || player.nickname || "").trim().replace(/^@+/, "");
             showWalletBanner(player, "RUN · TOUR(S) AJOUTÉ(S)", `${spent.toLocaleString("fr-FR")} étoiles dépensées · ${spins} tour(s) · solde restant`);
-            aiVoice.speak(`${username} lance ${spins} tour${spins > 1 ? "s" : ""} avec son portefeuille global.`, { interrupt: true });
         });
         window.addEventListener("arcade:wallet-run-rejected", event => {
             const detail = event.detail || {};
@@ -2362,7 +2404,7 @@
                 const comment = String(commentData.comment || commentData.content || commentData.text || "").trim();
                 addChatMessage(username, comment);
                 const letter = parseLetterCommand(comment);
-                if (letter) handleLetterGuess(letter);
+                if (letter) handleLetterGuess(letter, false, username);
                 return;
             }
 
@@ -2409,7 +2451,7 @@
             addChatMessage(user, txt);
 
             const letter = parseLetterCommand(txt);
-            if (letter) handleLetterGuess(letter);
+            if (letter) handleLetterGuess(letter, false, user);
             input.value = "";
         }
 
