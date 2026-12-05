@@ -1237,12 +1237,12 @@
                     <div class="bg-slate-950/80 border border-emerald-500/30 rounded-2xl p-4">
                         <h3 class="text-sm font-black uppercase tracking-wider text-emerald-300 mb-1.5">🎮 Simulateur Cadeau & Chat</h3>
                         <p class="text-[11px] text-slate-400 mb-2.5">
-                            Un cadeau d’au moins 100 pièces lance la roue ; seul son donateur peut ensuite choisir une boîte (1–12) dans le chat.
+                            Un cadeau de 100 pièces lance la vidéo et donne 1 tentative. De 200 à 1 000 pièces, chaque palier de 100 ajoute une tentative (2 à 10). Seul le donateur peut choisir une boîte si la roue l’autorise.
                         </p>
 
                         <div class="flex gap-2 mb-2">
                             <input id="simUserInput" type="text" value="donateur_test" placeholder="Pseudo donateur (sans @)" class="w-1/2 bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white">
-                            <input id="simGiftCoinsInput" type="number" min="1" value="100" aria-label="Valeur du cadeau simulé en pièces TikTok" class="w-20 bg-slate-900 border border-slate-700 rounded-xl px-2 py-1.5 text-xs text-white">
+                            <input id="simGiftCoinsInput" type="number" min="100" value="100" aria-label="Valeur du cadeau simulé en pièces TikTok" class="w-20 bg-slate-900 border border-slate-700 rounded-xl px-2 py-1.5 text-xs text-white">
                             <button onclick="simulateGift()" class="flex-1 px-3 py-1.5 rounded-xl bg-gradient-to-r from-pink-500 to-rose-600 hover:from-pink-400 hover:to-rose-500 text-white font-extrabold text-xs shadow transition cursor-pointer">
                                 🎁 Envoyer Cadeau
                             </button>
@@ -1559,7 +1559,7 @@
                 gameState.pendingGifts.forEach((gift, index) => {
                     const item = document.createElement('div');
                     item.className = 'gift-queue-item';
-                    item.textContent = `${index + 1}. @${gift.username} · ${gift.coins} pièces · ${gift.giftName}`;
+                    item.textContent = `${index + 1}. @${gift.username} · ${gift.coins} ${gift.unit || 'pièces'} · ${gift.turns} tentative${gift.turns > 1 ? 's' : ''} · ${gift.giftName}`;
                     list.append(item);
                 });
             }
@@ -1598,7 +1598,11 @@
             }
             const nextGift = gameState.pendingGifts.shift();
             renderGiftQueue();
-            spinWheel(nextGift.username, { realTurn: nextGift.realTurn, avatarUrl: nextGift.avatarUrl });
+            spinWheel(nextGift.username, {
+                realTurn: nextGift.realTurn,
+                avatarUrl: nextGift.avatarUrl,
+                turns: nextGift.turns
+            });
         }
 
         // ==================== BANDEAU INFÉRIEUR : ÉTOILES DE CHAQUE BOÎTE ====================
@@ -1677,7 +1681,7 @@
             saveGameState();
         }
 
-        // ==================== VIDÉO CADEAU (se lance à chaque cadeau reçu) ====================
+        // ==================== VIDÉO CADEAU (cadeau exact de 100 pièces) ====================
         let giftVideoAudioBlocked = false;
 
         function playGiftVideo() {
@@ -2233,61 +2237,71 @@
             w.innerHTML = h;
         }
 
-        function spinWheel(playerName = 'Spectateur', { realTurn = false, avatarUrl = '' } = {}) {
+        function spinWheel(playerName = 'Spectateur', { realTurn = false, avatarUrl = '', turns = 1 } = {}) {
             if (gameState.isSpinning) return;
 
             const remaining = boxes.filter(b => !b.opened);
             if (remaining.length === 0) return;
 
-            ensureAudio();
-            gameState.isSpinning = true;
-            document.querySelector('.wheel-container').classList.add('spinning');
-            gameState.phase = 'SPINNING';
             gameState.activePlayer = cleanTikTokUsername(playerName) || 'Spectateur';
             gameState.activePlayerAvatar = avatarUrl;
             gameState.realTurn = realTurn;
 
-            const extraSpins = (6 + Math.random() * 4) * Math.PI * 2;
-            const targetAngle = gameState.wheelAngle + extraSpins;
-            const duration = Math.max(800, Math.round(5600 * (100 / gameState.spinSpeed)));
-            const startAngle = gameState.wheelAngle;
-            const startTime = performance.now();
-            let lastSector = -1;
+            const totalTurns = Number.isSafeInteger(turns) ? Math.max(1, Math.min(10, turns)) : 1;
+            function animateAttempt(turnsRemaining) {
+                ensureAudio();
+                gameState.isSpinning = true;
+                document.querySelector('.wheel-container').classList.add('spinning');
+                gameState.phase = 'SPINNING';
 
-            function animateSpin(now) {
-                const elapsed = now - startTime;
-                const progress = Math.min(1, elapsed / duration);
-                const ease = 1 - Math.pow(1 - progress, 4);
+                const extraSpins = (6 + Math.random() * 4) * Math.PI * 2;
+                const targetAngle = gameState.wheelAngle + extraSpins;
+                const duration = Math.max(800, Math.round(5600 * (100 / gameState.spinSpeed)));
+                const startAngle = gameState.wheelAngle;
+                const startTime = performance.now();
+                let lastSector = -1;
 
-                gameState.wheelAngle = startAngle + (targetAngle - startAngle) * ease;
-                renderWheel();
+                function animateSpin(now) {
+                    const elapsed = now - startTime;
+                    const progress = Math.min(1, elapsed / duration);
+                    const ease = 1 - Math.pow(1 - progress, 4);
 
-                const normalized = ((gameState.wheelAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-                const sectorIndex = Math.floor(normalized / ((Math.PI * 2) / 24));
-                if (sectorIndex !== lastSector) {
-                    lastSector = sectorIndex;
-                    playTickSound();
-                    const ptr = document.getElementById('wheelPointer');
-                    ptr.classList.remove('tick');
-                    void ptr.offsetWidth;
-                    ptr.classList.add('tick');
+                    gameState.wheelAngle = startAngle + (targetAngle - startAngle) * ease;
+                    renderWheel();
+
+                    const normalized = ((gameState.wheelAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+                    const sectorIndex = Math.floor(normalized / ((Math.PI * 2) / 24));
+                    if (sectorIndex !== lastSector) {
+                        lastSector = sectorIndex;
+                        playTickSound();
+                        const ptr = document.getElementById('wheelPointer');
+                        ptr.classList.remove('tick');
+                        void ptr.offsetWidth;
+                        ptr.classList.add('tick');
+                    }
+
+                    if (progress < 1) {
+                        requestAnimationFrame(animateSpin);
+                    } else {
+                        gameState.isSpinning = false;
+                        const wc = document.querySelector('.wheel-container');
+                        wc.classList.remove('spinning'); wc.classList.add('flash');
+                        setTimeout(() => wc.classList.remove('flash'), 2400);
+                        const choiceGranted = resolveWheelResult(turnsRemaining > 1);
+                        if (!choiceGranted && turnsRemaining > 1) {
+                            addLiveLog(`🔁 Nouvelle tentative pour @${gameState.activePlayer} (${turnsRemaining - 1} restante${turnsRemaining > 2 ? 's' : ''}).`);
+                            window.setTimeout(() => animateAttempt(turnsRemaining - 1), 800);
+                        }
+                    }
                 }
 
-                if (progress < 1) {
-                    requestAnimationFrame(animateSpin);
-                } else {
-                    gameState.isSpinning = false;
-                    const wc = document.querySelector('.wheel-container');
-                    wc.classList.remove('spinning'); wc.classList.add('flash');
-                    setTimeout(() => wc.classList.remove('flash'), 2400);
-                    resolveWheelResult();
-                }
+                requestAnimationFrame(animateSpin);
             }
 
-            requestAnimationFrame(animateSpin);
+            animateAttempt(totalTurns);
         }
 
-        function resolveWheelResult() {
+        function resolveWheelResult(retryAvailable = false) {
             const twoPi = Math.PI * 2;
             const arc = twoPi / WHEEL_SEGMENTS.length;
             const pointerAngleOnWheel = (twoPi - (gameState.wheelAngle % twoPi)) % twoPi;
@@ -2304,15 +2318,18 @@
                 playFanfare('WIN');
                 addLiveLog(`🟣 Roue -> LE PRÉSENTATEUR CHOISIT pour @${player}.`);
             } else {
-                gameState.phase = 'IDLE';
                 playFanfare('LOST');
                 addLiveLog(`🔴 Roue -> PERDU pour @${player}.`);
-                gameState.realTurn = false;
-                gameState.activePlayerAvatar = '';
-                window.setTimeout(startNextQueuedGift, 1400);
+                if (!retryAvailable) {
+                    gameState.phase = 'IDLE';
+                    gameState.realTurn = false;
+                    gameState.activePlayerAvatar = '';
+                    window.setTimeout(startNextQueuedGift, 1400);
+                }
             }
 
             renderBoxes();
+            return segment.type === 'PLAYER_CHOICE' || segment.type === 'HOST_CHOICE';
         }
 
         // ==================== PANNEAU DE RÉGIE & VUE X-RAY ====================
@@ -2587,37 +2604,61 @@
             }
         }
 
-        function handleIncomingGift(sender, giftName = 'Cadeau', coinCount = 0, avatarUrl = '', isSimulation = false) {
+        function handleIncomingContribution(sender, contributionName, amount, avatarUrl, isSimulation, isTikTokGift) {
             const cleanSender = cleanTikTokUsername(sender) || 'Spectateur';
-            playGiftVideo();
-            const coins = Number(coinCount);
-            addLiveLog(`🎁 Cadeau "${giftName}" (${Number.isSafeInteger(coins) ? coins : 0} pièces) envoyé par @${cleanSender}.`);
+            const coins = Number(amount);
+            const unit = isTikTokGift ? 'pièces' : 'étoiles RUN';
+            const typeLabel = isTikTokGift ? '🎁 Cadeau' : '🔁 RUN';
+            addLiveLog(`${typeLabel} "${contributionName}" (${Number.isSafeInteger(coins) ? coins : 0} ${unit}) envoyé par @${cleanSender}.`);
             if (!Number.isSafeInteger(coins) || coins < 1) {
-                addLiveLog('⚠️ Cadeau ignoré pour la roue : valeur de pièces invalide.');
+                addLiveLog(`⚠️ ${isTikTokGift ? 'Cadeau' : 'RUN'} ignoré pour la roue : montant invalide.`);
                 return;
             }
             if (coins < 100) {
-                addLiveLog(`ℹ️ Il faut au moins 100 pièces TikTok pour lancer la roue (${coins}/100).`);
+                addLiveLog(`ℹ️ Il faut au moins 100 ${unit} pour lancer la roue (${coins}/100).`);
                 return;
             }
+            if (isTikTokGift && coins === 100) playGiftVideo();
+            const turns = Math.min(10, Math.floor(coins / 100));
             if (!gameState.isSpinning && gameState.phase === 'IDLE' && boxes.some(box => !box.opened)) {
-                spinWheel(cleanSender, { realTurn: !isSimulation, avatarUrl: normalizeAvatarUrl(avatarUrl) });
+                spinWheel(cleanSender, { realTurn: !isSimulation, avatarUrl: normalizeAvatarUrl(avatarUrl), turns });
             } else {
                 if (gameState.pendingGifts.length >= MAX_PENDING_GIFTS) {
-                    addLiveLog(`⚠️ File complète (${MAX_PENDING_GIFTS} cadeaux) : le cadeau éligible de @${cleanSender} n’a pas été mis en attente.`);
+                    addLiveLog(`⚠️ File complète (${MAX_PENDING_GIFTS} contributions) : le ${isTikTokGift ? 'cadeau' : 'RUN'} de @${cleanSender} n’a pas été mis en attente.`);
                     return;
                 }
                 gameState.pendingGifts.push({
                     username: cleanSender,
-                    giftName: String(giftName || 'Cadeau TikTok').slice(0, 80),
+                    giftName: String(contributionName || (isTikTokGift ? 'Cadeau TikTok' : 'RUN')).slice(0, 80),
                     coins,
+                    unit,
+                    turns,
                     realTurn: !isSimulation,
                     avatarUrl: normalizeAvatarUrl(avatarUrl)
                 });
                 renderGiftQueue();
-                addLiveLog(`⏳ Cadeau éligible de @${cleanSender} ajouté à la file (${gameState.pendingGifts.length}/${MAX_PENDING_GIFTS}).`);
+                addLiveLog(`⏳ ${isTikTokGift ? 'Cadeau' : 'RUN'} éligible de @${cleanSender} ajouté à la file (${gameState.pendingGifts.length}/${MAX_PENDING_GIFTS}, ${turns} tentative${turns > 1 ? 's' : ''}).`);
             }
         }
+
+        function handleIncomingGift(sender, giftName = 'Cadeau', coinCount = 0, avatarUrl = '', isSimulation = false) {
+            handleIncomingContribution(sender, giftName, coinCount, avatarUrl, isSimulation, true);
+        }
+
+        function handleIncomingRun(event) {
+            const detail = event.detail && typeof event.detail === 'object' ? event.detail : {};
+            const player = detail.player && typeof detail.player === 'object' ? detail.player : {};
+            const sender = player.username || player.uniqueId || player.nickname;
+            const spent = Number(detail.spent);
+            if (!sender || !Number.isSafeInteger(spent) || spent < 1) {
+                console.warn('RUN Griffon Box ignoré : profil ou montant invalide.', detail);
+                addLiveLog('⚠️ RUN ignoré pour la roue : profil ou montant invalide.');
+                return;
+            }
+            handleIncomingContribution(sender, 'RUN', spent, player.avatarUrl || '', false, false);
+        }
+
+        window.addEventListener('arcade:wallet-run', handleIncomingRun);
 
         // Seul le spectateur ayant envoyé le cadeau peut choisir un numéro de boîte (1 à 12) dans le chat
         function processChatMessage(author, comment, isRealEvent = false) {

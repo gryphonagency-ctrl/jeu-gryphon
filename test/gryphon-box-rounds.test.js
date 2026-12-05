@@ -17,6 +17,7 @@ function extractBetween(startMarker, endMarker) {
     return gameScript.slice(start, end);
 }
 
+const contributionFunctions = extractBetween('function handleIncomingContribution(', 'function processChatMessage(');
 const functions = [
     extractBetween('function fisherYatesShuffle(', 'function generateDerangedPermutation('),
     extractBetween('function generateDerangedPermutation(', 'function applyRandomDistribution('),
@@ -24,18 +25,20 @@ const functions = [
     extractBetween('function scheduleNextBoxRound(', 'function updateShuffleCountersUI('),
     extractBetween('function startNextQueuedGift(', 'function renderBoxesStarsSummary('),
     extractBetween('function openBox(', 'async function awardBoxReward('),
-    extractBetween('function handleIncomingGift(', 'function processChatMessage(')
+    contributionFunctions
 ];
 const restoreFunction = extractBetween(
     'function restoreSavedGameState()',
     '// STRICTEMENT 3 SEGMENTS UNIQUEMENT'
 );
+const wheelFunction = extractBetween('function spinWheel(', 'function resolveWheelResult(');
 
 function createHarness() {
     const pool = [0, 5, 2, 10, 15, 100, 1000, 50, 88, 199, 0, 25];
     const timers = [];
     const spins = [];
     const awards = [];
+    const videoPlays = [];
     const boxes = pool.map((stars, index) => ({
         id: index + 1,
         stars,
@@ -65,11 +68,14 @@ function createHarness() {
             setTimeout(callback, delay = 0) {
                 timers.push({ callback, delay });
                 return timers.length;
-            }
+            },
+            addEventListener() {}
         },
         cleanTikTokUsername: username => String(username || '').trim().replace(/^@+/, ''),
         normalizeAvatarUrl: value => value,
-        playGiftVideo() {},
+        playGiftVideo() {
+            videoPlays.push(true);
+        },
         playFanfare() {},
         addLiveLog() {},
         renderBoxes() {},
@@ -96,6 +102,7 @@ function createHarness() {
         pool,
         awards,
         spins,
+        videoPlays,
         timers,
         context
     };
@@ -134,7 +141,125 @@ test('opening a box reveals its prize, then reshuffles all boxes before the next
     queueTimer.callback();
     assert.equal(harness.spins.length, 1);
     assert.equal(harness.spins[0].username, 'joueur_suivant');
+    assert.equal(harness.spins[0].options.turns, 1);
     assert.equal(harness.spins[0].allBoxesClosed, true);
+});
+
+test('gift values control the number of wheel attempts and only 100 coins plays the video', () => {
+    const cases = [
+        { coins: 99, turns: 0, videoPlays: 0 },
+        { coins: 100, turns: 1, videoPlays: 1 },
+        { coins: 200, turns: 2, videoPlays: 0 },
+        { coins: 300, turns: 3, videoPlays: 0 },
+        { coins: 500, turns: 5, videoPlays: 0 },
+        { coins: 900, turns: 9, videoPlays: 0 },
+        { coins: 1000, turns: 10, videoPlays: 0 },
+        { coins: 1500, turns: 10, videoPlays: 0 }
+    ];
+
+    for (const { coins, turns, videoPlays } of cases) {
+        const harness = createHarness();
+        harness.gameState.phase = 'IDLE';
+
+        harness.context.handleIncomingGift('donateur', 'Cadeau', coins);
+
+        assert.equal(harness.spins.length, turns ? 1 : 0, `${coins} coins starts a wheel turn when eligible`);
+        if (turns) assert.equal(harness.spins[0].options.turns, turns, `${coins} coins grants ${turns} attempt(s)`);
+        assert.equal(harness.videoPlays.length, videoPlays, `${coins} coins video playback count`);
+    }
+});
+
+test('RUN spends grant the matching wheel attempts without playing the gift video', () => {
+    const cases = [
+        { spent: 99, turns: 0 },
+        { spent: 100, turns: 1 },
+        { spent: 200, turns: 2 },
+        { spent: 500, turns: 5 },
+        { spent: 1000, turns: 10 }
+    ];
+
+    for (const { spent, turns } of cases) {
+        const harness = createHarness();
+        harness.gameState.phase = 'IDLE';
+
+        harness.context.handleIncomingRun({
+            detail: {
+                player: { username: 'run_joueur', avatarUrl: 'https://example.test/avatar.png' },
+                spent
+            }
+        });
+
+        assert.equal(harness.spins.length, turns ? 1 : 0, `${spent} RUN stars starts the expected attempts`);
+        if (turns) {
+            assert.equal(harness.spins[0].options.turns, turns);
+            assert.equal(harness.spins[0].options.realTurn, true);
+            assert.equal(harness.spins[0].options.avatarUrl, 'https://example.test/avatar.png');
+        }
+        assert.equal(harness.videoPlays.length, 0, 'RUN never triggers the gift video');
+    }
+});
+
+test('wheel attempts continue after a loss and stop as soon as a choice is granted', () => {
+    const frames = [];
+    const wheelTimers = [];
+    const results = [];
+    const outcomes = [false, true, false];
+    const classList = { add() {}, remove() {} };
+    const math = Object.create(Math);
+    math.random = () => 0;
+    const context = {
+        boxes: [{ opened: false }],
+        gameState: {
+            isSpinning: false,
+            phase: 'IDLE',
+            activePlayer: null,
+            activePlayerAvatar: '',
+            realTurn: false,
+            wheelAngle: 0,
+            spinSpeed: 100
+        },
+        Math: math,
+        document: {
+            querySelector: () => ({ classList }),
+            getElementById: () => ({ classList, offsetWidth: 0 })
+        },
+        window: {
+            setTimeout(callback, delay) {
+                wheelTimers.push({ callback, delay });
+            }
+        },
+        performance: { now: () => 0 },
+        requestAnimationFrame(callback) {
+            frames.push(callback);
+        },
+        setTimeout() {},
+        ensureAudio() {},
+        renderWheel() {},
+        playTickSound() {},
+        cleanTikTokUsername: username => username,
+        addLiveLog() {},
+        resolveWheelResult(retryAvailable) {
+            results.push(retryAvailable);
+            return outcomes.shift();
+        }
+    };
+
+    vm.runInNewContext(wheelFunction, context);
+    context.spinWheel('donateur', { turns: 3 });
+
+    const finishAttempt = () => {
+        const frame = frames.shift();
+        assert(frame, 'the wheel animation frame is scheduled');
+        frame(6000);
+    };
+    finishAttempt();
+    assert.equal(wheelTimers[0].delay, 800);
+    wheelTimers.shift().callback();
+    finishAttempt();
+
+    assert.deepEqual(results, [true, true]);
+    assert.equal(frames.length, 0, 'a successful choice does not start the third attempt');
+    assert.equal(context.gameState.isSpinning, false);
 });
 
 test('a real win waits for the wallet credit before closing and shuffling the boxes', async () => {
