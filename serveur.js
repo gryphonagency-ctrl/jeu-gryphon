@@ -3454,7 +3454,7 @@ const server = http.createServer((req, res) => {
             image: cloudinaryImageUrl(game.imageUrl)
                 ? game.imageUrl
                 : `/game-assets/${game.image}`,
-            hidden: !session.isAdmin && hiddenGames.includes(game.id),
+            hidden: hiddenGames.includes(game.id),
             allowed: canAccessGame(game.id)
         }));
         const allowedGameIds = getGameCatalog(catalogData)
@@ -3485,7 +3485,7 @@ const server = http.createServer((req, res) => {
             games,
             images: gameImages,
             metadata: catalogData.metadata,
-            hidden: session.isAdmin ? [] : hiddenGames,
+            hidden: hiddenGames,
             allowedGameIds: session.authenticated ? allowedGameIds : null,
             homepageNotice,
             paypalLink: catalogData.paypalLink
