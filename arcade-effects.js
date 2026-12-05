@@ -11,6 +11,8 @@
     if (window.ArcadeEffects) return;
 
     const config = { bigGiftCoins: 100, sound: true, volume: 0.5 };
+    const DEFAULT_GRIFFON_VIDEO_URL = '/videos/griffons-demoniaques.mp4';
+    const DEFAULT_GRIFFON_AUDIO_URL = '/videos/griffons-demoniaques.mp3';
     const seen = new Set();
     const seenTreasureGifts = new Set();
     const mediaAlerts = new Map();
@@ -1037,7 +1039,19 @@
 
     async function getMediaAlert(owner, event) {
         const alerts = await getMediaAlerts(owner);
-        return alerts?.[event] || null;
+        const alert = alerts?.[event] || null;
+        if (event !== 'comment_griffon') return alert;
+        return {
+            ...alert,
+            audioUrl: alert?.audioUrl || (alert?.videoUrl ? null : DEFAULT_GRIFFON_AUDIO_URL),
+            audioVolume: Number.isFinite(alert?.videoVolume) ? alert.videoVolume : 1,
+            videoUrl: alert?.videoUrl || DEFAULT_GRIFFON_VIDEO_URL,
+            videoVolume: Number.isFinite(alert?.videoVolume) ? alert.videoVolume : 1,
+            videoFit: alert?.videoFit === 'cover' ? 'cover' : 'contain',
+            videoWidth: Number.isFinite(alert?.videoWidth) ? alert.videoWidth : 100,
+            videoHeight: Number.isFinite(alert?.videoHeight) ? alert.videoHeight : 100,
+            videoOffsetY: Number.isFinite(alert?.videoOffsetY) ? alert.videoOffsetY : 0
+        };
     }
 
     function updateMediaAlertUnlockButton() {
@@ -1121,6 +1135,9 @@
 
             if (alert.audioUrl) {
                 mediaAlertAudio = new Audio(alert.audioUrl);
+                mediaAlertAudio.volume = Number.isFinite(alert.audioVolume)
+                    ? Math.min(1, Math.max(0, alert.audioVolume))
+                    : 1;
                 mediaAlertAudio.onended = mediaAlertAudio.onerror = finishItem;
                 mediaAlertAudio.play().catch(error => {
                     if (error.name === 'NotAllowedError') {
@@ -1247,7 +1264,9 @@
             ? 'comment_bobo'
             : /(?:^|[^\p{L}\p{N}_])(?:city|ville)(?:$|[^\p{L}\p{N}_])/iu.test(comment)
                 ? 'comment_city'
-                : '';
+                : /(?:^|[^\p{L}\p{N}_])griffon(?:$|[^\p{L}\p{N}_])/iu.test(comment)
+                    ? 'comment_griffon'
+                    : '';
         if (!alertKey) return;
         const eventId = commentData.messageId ? `${alertKey.replace('_', '-')}:${commentData.messageId}` : '';
         if (!firstSeen(eventId)) return;

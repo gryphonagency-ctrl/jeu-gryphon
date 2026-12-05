@@ -637,6 +637,8 @@ const SECTIONS = [
     fixed: [{ key: 'comment_bobo', label: 'Mot « bobo »' }] },
   { id: 'comment-city', title: '💬 Commentaire · City / Ville', hint: 'Déclenchée uniquement quand un commentaire contient le mot « city » ou « ville », sans tenir compte des majuscules.',
     fixed: [{ key: 'comment_city', label: 'Mots « city » ou « ville »' }] },
+  { id: 'comment-griffon', title: '💬 Commentaire · Griffon', hint: 'La vidéo Griffons démoniaques et son son sont fournis par défaut et se lancent dans tous les jeux quand un commentaire contient le mot « griffon ». Tu peux choisir une autre vidéo ou un autre son ici.',
+    fixed: [{ key: 'comment_griffon', label: 'Mot « griffon »' }] },
   { id: 'others', title: '✨ Autres évènements', hint: 'Évènements personnalisés (nom libre).',
     other: true, addLabel: 'Nom de l’évènement' }
 ];
@@ -666,7 +668,7 @@ function select(kind, value) {
 function slot(key, label, removable) {
   const alert = state.alerts[key] || {};
   const isLevelUp = key === 'level_up';
-  const isFullScreenAlert = isLevelUp || key === 'comment_bobo' || key === 'comment_city';
+  const isFullScreenAlert = isLevelUp || key === 'comment_bobo' || key === 'comment_city' || key === 'comment_griffon';
   const isCityComment = key === 'comment_city';
   const giftIdMatch = /^gift_id_(\d+)$/.exec(key);
   const hasGiftMetadata = Boolean(giftIdMatch || alert.giftName);
@@ -679,7 +681,9 @@ function slot(key, label, removable) {
     if (photo?.value) {
       videoHint.textContent = 'Photo sélectionnée. Elle s’affichera 5 secondes; clique sur « Enregistrer » pour l’associer à cet évènement.';
     } else if (!video.value) {
-      videoHint.textContent = isCityComment
+      videoHint.textContent = key === 'comment_griffon'
+        ? 'La vidéo Griffons démoniaques est déjà active par défaut. Choisis une autre vidéo seulement pour la remplacer.'
+        : isCityComment
         ? 'Choisis une photo ou une vidéo. Son aperçu apparaîtra ici; clique sur « Enregistrer » pour l’associer à cet évènement.'
         : 'Choisis une vidéo. Son aperçu apparaîtra ici; clique sur « Enregistrer » pour l’associer à cet évènement.';
     } else if (video.value !== (alert.video || '')) {
@@ -705,7 +709,8 @@ function slot(key, label, removable) {
     value: String(Math.round(Math.min(1, Math.max(0, Number(alert.videoVolume ?? 1))) * 100)) });
   const volumeValue = el('span', { textContent: `${volume.value} %` });
   volume.addEventListener('input', () => { volumeValue.textContent = `${volume.value} %`; });
-  const videoVolume = el('label', { className: 'video-volume' }, 'Volume de la vidéo', volumeValue, volume);
+  const videoVolume = el('label', { className: 'video-volume' },
+    key === 'comment_griffon' ? 'Volume vidéo et son' : 'Volume de la vidéo', volumeValue, volume);
   const videoPreview = el('video', { controls: true, playsInline: true, preload: 'metadata' });
   const videoPreviewFrame = el('div', {
     className: 'video-preview',
@@ -722,9 +727,11 @@ function slot(key, label, removable) {
     : null;
   const updatePreview = () => {
     const file = state.files.find(item => item.id === video.value && item.kind === 'video');
-    videoPreviewFrame.hidden = !file;
-    if (file) {
-      if (videoPreview.getAttribute('src') !== file.url) videoPreview.src = file.url;
+    const defaultGriffonVideo = key === 'comment_griffon' && !file;
+    videoPreviewFrame.hidden = !file && !defaultGriffonVideo;
+    if (file || defaultGriffonVideo) {
+      const previewUrl = file?.url || '/videos/griffons-demoniaques.mp4';
+      if (videoPreview.getAttribute('src') !== previewUrl) videoPreview.src = previewUrl;
       const height = Math.max(25, Number(videoHeight.value) || 100);
       videoPreview.style.width = `${Number(videoWidth.value)}%`;
       videoPreview.style.height = `${height}%`;
@@ -803,7 +810,7 @@ function slot(key, label, removable) {
       referrerPolicy: 'no-referrer'
     })
     : null;
-  const active = Boolean(alert.audio || alert.image || alert.video || giftIdMatch);
+  const active = Boolean(alert.audio || alert.image || alert.video || giftIdMatch || key === 'comment_griffon');
   const save = el('button', { type: 'button', textContent: 'Enregistrer',
     onclick: () => run(() => api({ action: 'set-alert', event: key, audio: audio.value, image: photo?.value || '', video: video.value,
       videoVolume: Number(volume.value) / 100, videoFit: videoFit.value,
@@ -822,7 +829,7 @@ function slot(key, label, removable) {
       onclick: () => {
         if (!state.overlayPath) return say('Lien d’overlay indisponible.', true);
         const url = new URL(state.overlayPath, location.href);
-        const test = isLevelUp ? 'level-up' : key === 'comment_city' ? 'comment-city' : 'comment-bobo';
+        const test = isLevelUp ? 'level-up' : key === 'comment_griffon' ? 'comment-griffon' : key === 'comment_city' ? 'comment-city' : 'comment-bobo';
         url.searchParams.set('test', test);
         window.open(url.href, '_blank', 'noopener');
       } }));

@@ -4085,6 +4085,8 @@ const server = http.createServer((req, res) => {
         ['/gryphon-zombie.html', [path.join(__dirname, 'gryphon-zombie.html'), 'text/html; charset=utf-8']],
         ['/gryphon-box.html', [path.join(__dirname, 'gryphon-box.html'), 'text/html; charset=utf-8']],
         ['/images-vitrine/gryphon-box.svg', [path.join(__dirname, 'images-vitrine', 'gryphon-box.svg'), 'image/svg+xml; charset=utf-8']],
+        ['/videos/griffons-demoniaques.mp4', [path.join(__dirname, 'videos', 'griffons-demoniaques.mp4'), 'video/mp4']],
+        ['/videos/griffons-demoniaques.mp3', [path.join(__dirname, 'videos', 'griffons-demoniaques.mp3'), 'audio/mpeg']],
         ['/zombie-unter.html', [path.join(__dirname, 'zombie-unter.html'), 'text/html; charset=utf-8']],
         ['/aegis-city-meteorites.html', [path.join(__dirname, 'aegis-city-meteorites.html'), 'text/html; charset=utf-8']],
         ['/roue-de-la-fortune-tiktok.html', [path.join(__dirname, 'roue-de-la-fortune-tiktok.html'), 'text/html; charset=utf-8']],
@@ -4407,6 +4409,9 @@ const server = http.createServer((req, res) => {
                     ? 'private, max-age=300'
                     : 'public, max-age=300';
             } else if (contentType.startsWith('image/')) {
+                headers['Cache-Control'] = 'public, max-age=3600';
+            } else if (pathname === '/videos/griffons-demoniaques.mp4' ||
+                pathname === '/videos/griffons-demoniaques.mp3') {
                 headers['Cache-Control'] = 'public, max-age=3600';
             } else if (pathname.startsWith('/coin-pusher-2000/')) {
                 headers['Cache-Control'] = 'public, max-age=3600';
