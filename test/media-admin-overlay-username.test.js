@@ -5,6 +5,34 @@ const path = require('node:path');
 const test = require('node:test');
 const { createMediaAdmin } = require('../media-admin');
 
+test('media library exposes the increased per-file limit and keeps its account quota', t => {
+    const mediaDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'griffon-media-limits-'));
+    t.after(() => fs.rmSync(mediaDirectory, { recursive: true, force: true }));
+
+    const handle = createMediaAdmin({
+        mediaDirectory,
+        getUser: () => 'alice',
+        canManage: () => true,
+        canManageUser: () => true,
+        onOverlayRevoke: () => {},
+        getTikTokUsername: () => 'alice',
+        readJsonBody: () => {}
+    });
+    const response = {
+        writeHead(status) { this.statusCode = status; },
+        end(body) { this.body = body; }
+    };
+
+    handle({ method: 'GET', resume() {} }, response, '/api/media', new URLSearchParams());
+
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(JSON.parse(response.body).limits, {
+        fileBytes: 100 * 1024 * 1024,
+        totalBytes: 300 * 1024 * 1024,
+        files: 100
+    });
+});
+
 test('existing overlay links use the current TikTok username without changing their token', t => {
     const mediaDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'griffon-overlay-'));
     t.after(() => fs.rmSync(mediaDirectory, { recursive: true, force: true }));

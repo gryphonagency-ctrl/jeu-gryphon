@@ -7,8 +7,8 @@ const net = require('net');
 const https = require('https');
 const ffmpegPath = process.env.FFMPEG_PATH || require('ffmpeg-static');
 
-const MEDIA_MAX_BYTES = 45 * 1024 * 1024;
-const VIDEO_CONVERSION_TIMEOUT_MS = 3 * 60 * 1000;
+const MEDIA_MAX_BYTES = 100 * 1024 * 1024;
+const VIDEO_CONVERSION_TIMEOUT_MS = 6 * 60 * 1000;
 const MAX_PENDING_VIDEO_CONVERSIONS = 3;
 const USER_QUOTA_BYTES = 300 * 1024 * 1024;
 const USER_MAX_FILES = 100;
@@ -184,10 +184,10 @@ function runVideoConversion(inputPath) {
             child.once('error', () => finish(Object.assign(new Error('Impossible de démarrer la conversion vidéo sur ce serveur.'), { statusCode: 503 })));
             child.once('close', code => {
                 if (stopReason === 'timeout') {
-                    return finish(Object.assign(new Error('La conversion vidéo a dépassé 3 minutes. Essaie une vidéo plus courte.'), { statusCode: 413 }));
+                    return finish(Object.assign(new Error('La conversion vidéo a dépassé 6 minutes. Essaie une vidéo plus courte.'), { statusCode: 413 }));
                 }
                 if (stopReason === 'size') {
-                    return finish(Object.assign(new Error('La vidéo convertie dépasse la limite de 45 Mo.'), { statusCode: 413 }));
+                    return finish(Object.assign(new Error('La vidéo convertie dépasse la limite de 100 Mo.'), { statusCode: 413 }));
                 }
                 if (stopReason === 'storage') {
                     return finish(Object.assign(new Error('Espace temporaire insuffisant pour convertir cette vidéo.'), { statusCode: 507 }));
@@ -198,7 +198,7 @@ function runVideoConversion(inputPath) {
                 try {
                     const stat = fs.statSync(outputPath);
                     if (!stat.size || stat.size > MEDIA_MAX_BYTES) {
-                        return finish(Object.assign(new Error('La vidéo convertie dépasse la limite de 45 Mo.'), { statusCode: 413 }));
+                        return finish(Object.assign(new Error('La vidéo convertie dépasse la limite de 100 Mo.'), { statusCode: 413 }));
                     }
                     finish(null, { path: outputPath, extension: outputExtension });
                 } catch {
@@ -271,7 +271,7 @@ function safeDownload(rawUrl, maxBytes, redirects = 3) {
                 response.on('data', chunk => {
                     size += chunk.length;
                     if (size > maxBytes) {
-                        request.destroy(Object.assign(new Error('Le fichier dépasse 45 Mo.'), { statusCode: 400 }));
+                        request.destroy(Object.assign(new Error('Le fichier dépasse 100 Mo.'), { statusCode: 400 }));
                         return;
                     }
                     chunks.push(chunk);
@@ -481,7 +481,7 @@ function createMediaAdmin({
             return;
         }
         if (expectedSize > MEDIA_MAX_BYTES) {
-            send(res, 413, { message: 'Le fichier doit faire 45 Mo maximum.' });
+            send(res, 413, { message: 'Le fichier doit faire 100 Mo maximum.' });
             req.resume();
             return;
         }
@@ -553,7 +553,7 @@ function createMediaAdmin({
         req.on('data', chunk => {
             receivedSize += chunk.length;
             if (receivedSize > MEDIA_MAX_BYTES) {
-                sendFailure(fail('Le fichier doit faire 45 Mo maximum.', 413));
+                sendFailure(fail('Le fichier doit faire 100 Mo maximum.', 413));
             }
         });
         req.once('aborted', () => sendFailure(fail('Envoi interrompu.')));
@@ -570,7 +570,7 @@ function createMediaAdmin({
         let extension = path.extname(original).toLowerCase();
         const type = MEDIA_TYPES[extension.slice(1)];
         if (!type) throw fail('Format non pris en charge (audio mp3/wav/ogg/m4a, vidéo mp4/webm/mov/m4v/mkv/avi/wmv/flv/mpeg/3gp, png, jpg, webp ou gif).');
-        if (!inputSize || inputSize > MEDIA_MAX_BYTES) throw fail('Le fichier doit faire 45 Mo maximum.');
+        if (!inputSize || inputSize > MEDIA_MAX_BYTES) throw fail('Le fichier doit faire 100 Mo maximum.');
         let storedName = original;
         let storedPath = inputPath;
         if (type[0] === 'video') {
@@ -581,7 +581,7 @@ function createMediaAdmin({
             storedName = `${basename}${extension}`;
         }
         const stat = fs.statSync(storedPath);
-        if (!stat.size || stat.size > MEDIA_MAX_BYTES) throw fail('La vidéo convertie dépasse la limite de 45 Mo.', 413);
+        if (!stat.size || stat.size > MEDIA_MAX_BYTES) throw fail('La vidéo convertie dépasse la limite de 100 Mo.', 413);
         const used = index.files.reduce((sum, file) => sum + (file.size || 0), 0);
         if (index.files.length >= USER_MAX_FILES || used + stat.size > USER_QUOTA_BYTES) {
             throw fail('Espace média plein : supprime des fichiers avant d’en ajouter (300 Mo / 100 fichiers max).', 413);
@@ -604,7 +604,7 @@ function createMediaAdmin({
     }
 
     async function storeMedia(owner, originalName, buffer) {
-        if (!buffer.length || buffer.length > MEDIA_MAX_BYTES) throw fail('Le fichier doit faire 45 Mo maximum.');
+        if (!buffer.length || buffer.length > MEDIA_MAX_BYTES) throw fail('Le fichier doit faire 100 Mo maximum.');
         const original = String(originalName || '').trim().slice(0, 120);
         const extension = path.extname(original).toLowerCase();
         const type = MEDIA_TYPES[extension.slice(1)];

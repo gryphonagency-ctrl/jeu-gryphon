@@ -35,7 +35,7 @@ if (typeof store.getWalletBalance !== 'function') {
 
 const port = Number(process.env.PORT) || 3000;
 const GAME_HTML_MAX_BYTES = 2 * 1024 * 1024;
-const GAME_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
+const GAME_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 const DEFAULT_TREASURE_LAYOUT = Object.freeze({ x: 50, y: 82, width: 38, giftSize: 72 });
 const DEFAULT_PROGRESS_OVERLAY_SETTINGS = Object.freeze({
     enabledLike: true,
@@ -1217,7 +1217,7 @@ function decodeGameImage(dataUrl) {
     if (!match) throw invalidAdminInput('Seules les images PNG, JPG et WebP sont acceptées.');
     const image = Buffer.from(match[2], 'base64');
     if (!image.length || image.length > GAME_IMAGE_MAX_BYTES) {
-        throw invalidAdminInput('L’image doit faire 2 Mo maximum.');
+        throw invalidAdminInput('L’image doit faire 10 Mo maximum.');
     }
     const isPng = match[1] === 'png' && image.subarray(0, 8).equals(
         Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
@@ -4085,6 +4085,7 @@ const server = http.createServer((req, res) => {
         ['/gryphon-zombie.html', [path.join(__dirname, 'gryphon-zombie.html'), 'text/html; charset=utf-8']],
         ['/gryphon-box.html', [path.join(__dirname, 'gryphon-box.html'), 'text/html; charset=utf-8']],
         ['/images-vitrine/gryphon-box.svg', [path.join(__dirname, 'images-vitrine', 'gryphon-box.svg'), 'image/svg+xml; charset=utf-8']],
+        ['/images-vitrine/gryphon-box.webp', [path.join(__dirname, 'images-vitrine', 'gryphon-box.webp'), 'image/webp']],
         ['/videos/griffons-demoniaques.mp4', [path.join(__dirname, 'videos', 'griffons-demoniaques.mp4'), 'video/mp4']],
         ['/videos/griffons-demoniaques.mp3', [path.join(__dirname, 'videos', 'griffons-demoniaques.mp3'), 'audio/mpeg']],
         ['/zombie-unter.html', [path.join(__dirname, 'zombie-unter.html'), 'text/html; charset=utf-8']],
@@ -5888,6 +5889,8 @@ wss.on('connection', (socket, req) => {
         console.warn('Erreur WebSocket client :', error.message);
     });
 });
+
+server.requestTimeout = 15 * 60 * 1000;
 
 server.listen(port, '0.0.0.0', () => {
     restoreStarsFromSeed();
