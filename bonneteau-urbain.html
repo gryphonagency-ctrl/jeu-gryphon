@@ -597,7 +597,8 @@
             </div>
 
             <p class="text-xs text-gray-300 leading-relaxed mb-4">
-                Saisissez votre nom d'utilisateur TikTok <strong>sans l'arobase (@)</strong> pour relier votre Live.                 Envoyez d’abord un cadeau TikTok d’au moins <strong>10 pièces</strong>, puis écrivez <strong>1</strong>, <strong>2</strong> ou <strong>3</strong> après le mélange. La bonne réponse rapporte <strong>2 fois la mise en étoiles</strong>.
+                Saisissez votre nom d'utilisateur TikTok <strong>sans l'arobase (@)</strong> pour relier votre Live.
+                Un cadeau TikTok d’au moins <strong>10 pièces</strong> lance automatiquement le mélange. Après celui-ci, son expéditeur écrit <strong>1, 2 ou 3</strong> (ou <strong>un, deux ou trois</strong>) dans le chat. Un <strong>RUN 10 étoiles</strong> permet aussi de rejouer ; seuls les cadeaux TikTok donnent droit au gain de <strong>2 fois la mise en étoiles</strong>.
             </p>
 
             <!-- Mode Simulation vs Réel -->
@@ -835,7 +836,7 @@
             voteUsers: new Map(),
             playerStats: new Map(),
             settlingBets: false,
-            hasReceivedRealGift: false
+            hasLiveContribution: false
         };
 
         function restoreGameState() {
@@ -1212,42 +1213,68 @@
             }
         }
 
-        function handleIncomingGift(username, coinCount, avatarUrl = '', isSimulation = false) {
+        function handleIncomingBet(username, stakeCoins, avatarUrl = '', source = 'gift') {
             const cleanUsername = sanitizeTikTokUsername(String(username || ''));
-            const coins = Number(coinCount);
+            const coins = Number(stakeCoins);
             if (!cleanUsername || !Number.isSafeInteger(coins) || coins < MIN_BET_COINS) {
                 document.getElementById('bet-queue-status').textContent =
-                    `Mise refusée : un cadeau individuel d’au moins ${MIN_BET_COINS} pièces est requis.`;
+                    `Mise refusée : un cadeau ou RUN d’au moins ${MIN_BET_COINS} est requis.`;
                 return;
             }
             if (coins > MAX_BET_COINS) {
-                document.getElementById('bet-queue-status').textContent = 'Mise refusée : valeur du cadeau trop élevée.';
+                document.getElementById('bet-queue-status').textContent = 'Mise refusée : montant trop élevé.';
                 return;
             }
 
+            const isSimulation = source === 'simulation';
+            const isRun = source === 'run';
             if (!isSimulation) {
-                state.hasReceivedRealGift = true;
-                bannerTitle.textContent = `${cleanUsername}, tapez un, deux ou trois dans le chat.`;
+                state.hasLiveContribution = true;
+                bannerTitle.textContent = `${cleanUsername}, tapez un, deux ou trois dans le chat après le mélange.`;
             }
-            const target = state.phase === 'VOTING' ? state.roundBets : state.pendingBets;
-            const key = normalizeUsernameKey(cleanUsername);
-            const existing = target.get(key);
-            const nextStake = (existing?.stakeCoins || 0) + coins;
-            if (!Number.isSafeInteger(nextStake) || nextStake > MAX_BET_COINS) {
-                document.getElementById('bet-queue-status').textContent = `Mise refusée : plafond de sécurité atteint pour @${cleanUsername}.`;
-                return;
-            }
-            target.set(key, {
+            const key = `${normalizeUsernameKey(cleanUsername)}:${source}:${++betSequence}`;
+            state.pendingBets.set(key, {
                 username: cleanUsername,
-                avatarUrl: normalizeAvatarUrl(avatarUrl) || existing?.avatarUrl || '',
-                stakeCoins: nextStake,
-                choice: existing?.choice || null,
-                isReal: !isSimulation || Boolean(existing?.isReal)
+                avatarUrl: normalizeAvatarUrl(avatarUrl),
+                stakeCoins: coins,
+                choice: null,
+                isReal: source === 'gift',
+                isRun
             });
             document.getElementById('bet-queue-status').textContent =
-                `${isSimulation ? 'Simulation · ' : ''}@${cleanUsername} : tape 1, 2 ou 3 dans le chat.`;
+                `${isRun ? 'RUN · ' : isSimulation ? 'Simulation · ' : ''}@${cleanUsername} : le mélange démarre automatiquement, puis tapez 1, 2 ou 3.`;
             renderBetPanels();
+            if (['IDLE', 'REVEALED'].includes(state.phase) && !state.settlingBets) {
+                void startRound(true);
+            }
         }
+
+        function handleIncomingGift(username, coinCount, avatarUrl = '', isSimulation = false) {
+            handleIncomingBet(username, coinCount, avatarUrl, isSimulation ? 'simulation' : 'gift');
+        }
+
+        let betSequence = 0;
+
+        function handleWalletRun(event) {
+            const detail = event.detail && typeof event.detail === 'object' ? event.detail : {};
+            const player = detail.player && typeof detail.player === 'object' ? detail.player : {};
+            const username = player.username || player.uniqueId || player.nickname;
+            const spent = Number(detail.spent);
+            if (!username || !Number.isSafeInteger(spent) || spent < MIN_BET_COINS) {
+                console.warn('RUN Bonneteau ignoré : pseudo ou montant invalide.', detail);
+                document.getElementById('bet-queue-status').textContent =
+                    `RUN refusé : un minimum de ${MIN_BET_COINS} étoiles est requis.`;
+                return;
+            }
+            handleIncomingBet(
+                username,
+                spent,
+                player.avatarUrl || player.profilePictureUrl || player.avatarDataUri || '',
+                'run'
+            );
+        }
+
+        window.addEventListener('arcade:wallet-run', handleWalletRun);
 
         function renderBetPanels() {
             const queue = document.getElementById('bet-queue-list');
@@ -1267,7 +1294,7 @@
                     row.className = 'flex items-center justify-between gap-2 rounded-lg bg-white/5 px-2 py-1';
                     const player = document.createElement('span');
                     player.className = 'min-w-0 truncate';
-                    player.textContent = `${bet.isReal ? '' : 'Test · '}@${bet.username} · ${bet.choice ? `choix ${bet.choice}` : 'Tape 1, 2 ou 3 dans le chat'}`;
+                    player.textContent = `${bet.isRun ? 'RUN · ' : bet.isReal ? '' : 'Test · '}@${bet.username} · ${bet.choice ? `choix ${bet.choice}` : 'Tape 1, 2 ou 3 dans le chat'}`;
                     row.append(player);
                     queue.append(row);
                 }
@@ -1565,6 +1592,13 @@
             [0, 1, 2].forEach(idx => liftCup(idx, lifted));
         }
 
+        function takePendingBets(singlePlayerOnly = false) {
+            const entries = Array.from(state.pendingBets.entries());
+            const selected = singlePlayerOnly ? entries.slice(0, 1) : entries;
+            for (const [key] of selected) state.pendingBets.delete(key);
+            return new Map(selected);
+        }
+
         /**
          * MONTRER LA BILLE AVANT LE MÉLANGE
          */
@@ -1661,14 +1695,13 @@
         /**
          * LANCEMENT D'UNE MANCHE COMPLÈTE
          */
-        async function startRound() {
+        async function startRound(singlePlayerOnly = false) {
             if (!['IDLE', 'REVEALED'].includes(state.phase) || state.settlingBets) return;
             audio.init();
-            state.roundBets = new Map(Array.from(state.pendingBets, ([key, bet]) => [
+            state.roundBets = new Map(Array.from(takePendingBets(singlePlayerOnly), ([key, bet]) => [
                 key,
                 { ...bet, choice: null }
             ]));
-            state.pendingBets.clear();
             renderBetPanels();
 
             // Masquer immédiatement les chiffres 1, 2, 3 avant le mélange
@@ -1820,41 +1853,38 @@
             if (state.phase !== 'VOTING' && state.phase !== 'IDLE') return;
 
             state.phase = 'REVEALED';
+            state.settlingBets = true;
             btnShuffle.disabled = true;
 
-            syncBallPosition();
-
-            const isWin = chosenCupIndex === state.ballCupIndex;
-
-            // Soulever le gobelet choisi
-            liftCup(chosenCupIndex, true);
-            audio.playTap();
-
-            await sleep(450);
-
-            // Soulever également les autres gobelets pour montrer la vérité
-            liftAllCups(true);
-
-            if (isWin) {
-                state.wins++;
-                audio.playWin();
-                launchConfetti();
-                triggerDealerWink();
-
-                const winningSlot = state.cupSlots[chosenCupIndex] + 1;
-                bannerTitle.textContent = pickWin(winningSlot);
-            } else {
-                state.losses++;
-                audio.playLose();
-
-                const actualSlot = state.cupSlots[state.ballCupIndex] + 1;
-                bannerTitle.textContent = pickTaunt(actualSlot);
-                triggerDealerWink();
-            }
-            const winningSlot = state.cupSlots[state.ballCupIndex] + 1;
-            state.settlingBets = true;
             try {
+                syncBallPosition();
+
+                const isWin = chosenCupIndex === state.ballCupIndex;
+
+                liftCup(chosenCupIndex, true);
+                audio.playTap();
+                await sleep(450);
+                liftAllCups(true);
+
+                if (isWin) {
+                    state.wins++;
+                    audio.playWin();
+                    launchConfetti();
+                    triggerDealerWink();
+
+                    const winningSlot = state.cupSlots[chosenCupIndex] + 1;
+                    bannerTitle.textContent = pickWin(winningSlot);
+                } else {
+                    state.losses++;
+                    audio.playLose();
+
+                    const actualSlot = state.cupSlots[state.ballCupIndex] + 1;
+                    bannerTitle.textContent = pickTaunt(actualSlot);
+                    triggerDealerWink();
+                }
+                const winningSlot = state.cupSlots[state.ballCupIndex] + 1;
                 await awardWinningBets(winningSlot);
+                scheduleNudge();
             } finally {
                 state.settlingBets = false;
                 state.roundBets.clear();
@@ -1862,8 +1892,12 @@
                 btnShuffle.disabled = false;
                 renderBetPanels();
                 saveGameState();
+                if (state.pendingBets.size) {
+                    window.setTimeout(() => {
+                        if (!state.settlingBets && state.pendingBets.size) void startRound(true);
+                    }, 800);
+                }
             }
-            scheduleNudge();
         }
 
         /**
@@ -1928,9 +1962,9 @@
 
         function parseVoteFromText(text) {
             const clean = text.trim().toLowerCase();
-            if (clean === '1' || clean.includes('gobelet 1') || clean.includes('gauche') || /^1\b/.test(clean)) return 1;
-            if (clean === '2' || clean.includes('gobelet 2') || clean.includes('milieu') || clean.includes('centre') || /^2\b/.test(clean)) return 2;
-            if (clean === '3' || clean.includes('gobelet 3') || clean.includes('droite') || /^3\b/.test(clean)) return 3;
+            if (clean === '1' || clean === 'un' || clean.includes('gobelet 1') || clean.includes('gobelet un') || clean.includes('gauche') || /^1\b/.test(clean)) return 1;
+            if (clean === '2' || clean === 'deux' || clean.includes('gobelet 2') || clean.includes('gobelet deux') || clean.includes('milieu') || clean.includes('centre') || /^2\b/.test(clean)) return 2;
+            if (clean === '3' || clean === 'trois' || clean.includes('gobelet 3') || clean.includes('gobelet trois') || clean.includes('droite') || /^3\b/.test(clean)) return 3;
             return null;
         }
 
@@ -1939,7 +1973,8 @@
             if (!vote || state.phase !== 'VOTING') return;
             const key = normalizeUsernameKey(username);
             if (!key || state.voteUsers.has(key)) return;
-            const bet = state.roundBets.get(key);
+            const bet = Array.from(state.roundBets.values())
+                .find(candidate => normalizeUsernameKey(candidate.username) === key);
             if (isRealEvent && !bet) return;
             if (!isRealEvent && !state.demoMode && !bet) return;
             if (bet) {
@@ -1951,6 +1986,14 @@
             state.votes[vote]++;
             updateSlotBadges();
             renderBetPanels();
+            if (bet) {
+                const cupIndex = state.cupSlots.findIndex(slot => slot + 1 === vote);
+                if (cupIndex >= 0) {
+                    document.getElementById('bet-queue-status').textContent =
+                        `@${bet.username} a choisi le gobelet ${vote} : révélation en cours…`;
+                    void revealCup(cupIndex);
+                }
+            }
         }
 
         // Simulation d'activité naturelle des votes sur le live TikTok
@@ -2071,7 +2114,7 @@
         }
 
         function say(text) {
-            if (!state.hasReceivedRealGift || !synth || audio.muted || !text.trim()) return;
+            if (!state.hasLiveContribution || !synth || audio.muted || !text.trim()) return;
             // Si une phrase est en cours, on garde seulement la plus récente pour la suite
             if (speaking) { pendingText = text; return; }
 
@@ -2111,7 +2154,7 @@
             document.addEventListener('click', (e) => {
                 if (voiceUnlocked) return;
                 voiceUnlocked = true;
-                if (!state.hasReceivedRealGift) return;
+                if (!state.hasLiveContribution) return;
                 if (!e.target.closest('button, .cup-container')) {
                     stopVoice();
                     say(bannerTitle.textContent);
