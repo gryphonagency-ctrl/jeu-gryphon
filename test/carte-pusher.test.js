@@ -121,6 +121,77 @@ test('le bouton lâche dix pièces sans consommer le budget des cartes', () => {
     assert.match(notices.at(-1)[1], /10 pièces lâchées/);
 });
 
+test('annonce chaque carte gagnée avec le pseudo, la photo et la valeur', () => {
+    assert.match(game, /id="winner-banner" role="status" aria-live="polite"/);
+    assert.match(gameScript, /function awardCard\(q\)\{announceCardWinner\(q\)/);
+
+    const banner = { hidden: true };
+    const image = {
+        hidden: true,
+        src: '',
+        onerror: null,
+        removeAttribute(name) {
+            if (name === 'src') this.src = '';
+        }
+    };
+    const initial = { hidden: true, textContent: '' };
+    const username = { textContent: '' };
+    const card = { textContent: '' };
+    const elements = new Map([
+        ['#winner-banner', banner],
+        ['#winner-avatar-image', image],
+        ['#winner-avatar-initial', initial],
+        ['#winner-name', username],
+        ['#winner-card', card]
+    ]);
+    const timers = [];
+    const context = vm.createContext({
+        $: selector => elements.get(selector),
+        normalizedUsername: value => String(value || '').trim().replace(/^@/, ''),
+        window: { setTimeout: callback => timers.push(callback) }
+    });
+    const winnerFunctions = extractFunction('function announceCardWinner(', '\nfunction awardCard(');
+    vm.runInContext(
+        `let cardWinnerQueue = [];\nlet cardWinnerActive = false;\n${winnerFunctions}\nthis.announceCardWinner = announceCardWinner;`,
+        context
+    );
+
+    context.announceCardWinner({
+        o: '@alice',
+        avatar: { src: 'https://example.test/alice.jpg' },
+        cardValue: 150
+    });
+    context.announceCardWinner({ o: '@bob', avatar: null, cardValue: 3 });
+
+    assert.equal(banner.hidden, false);
+    assert.equal(username.textContent, '@alice');
+    assert.equal(card.textContent, '150 ⭐');
+    assert.equal(image.src, 'https://example.test/alice.jpg');
+    assert.equal(timers.length, 1, 'la deuxième annonce attend la fin de la première');
+
+    timers.shift()();
+    assert.equal(banner.hidden, false);
+    assert.equal(username.textContent, '@bob');
+    assert.equal(card.textContent, '3 ⭐');
+    assert.equal(image.hidden, true);
+    assert.equal(initial.hidden, false);
+    assert.equal(initial.textContent, 'B');
+
+    timers.shift()();
+    assert.equal(banner.hidden, true);
+});
+
+test('réduit exactement de 20 % l’épaisseur visible des pièces', () => {
+    const thicknessFunction = extractFunction('function coinThickness(', '\nfunction coin(');
+    const context = vm.createContext({});
+    vm.runInContext(`${thicknessFunction}\nthis.coinThickness = coinThickness;`, context);
+
+    for (const [scale, radius] of [[0.1, 33], [0.7, 33], [1, 44], [1.8, 44]]) {
+        const previousThickness = Math.max(4, 6.5 * scale * (radius / 22));
+        assert.ok(Math.abs(context.coinThickness(scale, radius) - previousThickness * 0.8) < 1e-12);
+    }
+});
+
 test('le script de Carte Pusher est syntaxiquement valide', () => {
     assert.ok(gameScript);
     assert.doesNotThrow(() => new vm.Script(gameScript, { filename: 'carte-pusher.js' }));
