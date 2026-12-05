@@ -295,6 +295,7 @@ const protectedRoutes = new Set([
     '/live-photo-printer-studio.html',
     '/live-photo-printer-studio-realiste.html',
     '/gryphon-zombie.html',
+    '/gryphon-box.html',
     '/zombie-unter.html',
     '/aegis-city-meteorites.html',
     '/le-rat-mutant.html',
@@ -424,6 +425,7 @@ store.grantGameAccessToExistingCreators('/pachinko-live.html');
 store.grantGameAccessToExistingCreators('/live-photo-printer-studio.html');
 store.grantGameAccessToExistingCreators('/live-photo-printer-studio-realiste.html');
 store.grantGameAccessToExistingCreators('/gryphon-zombie.html');
+store.grantGameAccessToExistingCreators('/gryphon-box.html');
 store.grantGameAccessToExistingCreators('/zombie-unter.html');
 store.grantGameAccessToExistingCreators('/aegis-city-meteorites.html');
 store.grantGameAccessToExistingCreators('/le-rat-mutant.html');
@@ -449,6 +451,7 @@ const staticGameTitles = {
     '/live-photo-printer-studio.html': 'Live Photo Printer Studio',
     '/live-photo-printer-studio-realiste.html': 'Live Photo Printer Studio réaliste',
     '/gryphon-zombie.html': 'GRYPHON ZOMBIE',
+    '/gryphon-box.html': 'Gryphon Box',
     '/zombie-unter.html': 'Zombie Unter',
     '/aegis-city-meteorites.html': 'Aegis City — Pluie de Météorites',
     '/roue-de-la-fortune-tiktok.html': 'La Roue de la Fortune',
@@ -547,6 +550,7 @@ const gameRouteIds = new Map([
     ['/live-photo-printer-studio.html', '/live-photo-printer-studio.html'],
     ['/live-photo-printer-studio-realiste.html', '/live-photo-printer-studio-realiste.html'],
     ['/gryphon-zombie.html', '/gryphon-zombie.html'],
+    ['/gryphon-box.html', '/gryphon-box.html'],
     ['/zombie-unter.html', '/zombie-unter.html'],
     ['/aegis-city-meteorites.html', '/aegis-city-meteorites.html'],
     ['/roue-de-la-fortune-tiktok.html', '/roue-de-la-fortune-tiktok.html'],
@@ -4079,6 +4083,8 @@ const server = http.createServer((req, res) => {
         ['/live-photo-printer-studio.html', [path.join(__dirname, 'live-photo-printer-studio.html'), 'text/html; charset=utf-8']],
         ['/live-photo-printer-studio-realiste.html', [path.join(__dirname, 'live-photo-printer-studio-realiste.html'), 'text/html; charset=utf-8']],
         ['/gryphon-zombie.html', [path.join(__dirname, 'gryphon-zombie.html'), 'text/html; charset=utf-8']],
+        ['/gryphon-box.html', [path.join(__dirname, 'gryphon-box.html'), 'text/html; charset=utf-8']],
+        ['/images-vitrine/gryphon-box.svg', [path.join(__dirname, 'images-vitrine', 'gryphon-box.svg'), 'image/svg+xml; charset=utf-8']],
         ['/zombie-unter.html', [path.join(__dirname, 'zombie-unter.html'), 'text/html; charset=utf-8']],
         ['/aegis-city-meteorites.html', [path.join(__dirname, 'aegis-city-meteorites.html'), 'text/html; charset=utf-8']],
         ['/roue-de-la-fortune-tiktok.html', [path.join(__dirname, 'roue-de-la-fortune-tiktok.html'), 'text/html; charset=utf-8']],
