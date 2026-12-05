@@ -223,6 +223,7 @@ const protectedRoutes = new Set([
     '/inedexd.html',
     '/gemini-code-1792321382503.js',
     '/coin-pusher-tiktok.html',
+    '/carte-pusher.html',
     '/top-3-coin-pusher.html',
     '/coin-pusher-3d-preview.html',
     '/gryphon-agency-coin-pusher-3d.html',
@@ -361,6 +362,7 @@ store.grantGameAccessToExistingCreators('/defi-des-questions.html');
 store.grantGameAccessToExistingCreators('/coin-pusher-3d-preview.html');
 store.grantGameAccessToExistingCreators('/gryphon-agency-coin-pusher-3d.html');
 store.grantGameAccessToExistingCreators('/coin-pusher-tiktok.html');
+store.grantGameAccessToExistingCreators('/carte-pusher.html');
 store.grantGameAccessToExistingCreators('/top-3-coin-pusher.html');
 store.grantGameAccessToExistingCreators('/bobo-pusher.html');
 store.grantGameAccessToExistingCreators('/coin-pusher-2000.html');
@@ -463,6 +465,7 @@ const staticGameTitles = {
     '/aquarium-tiktok-live.html': 'Aquarium Live',
     '/quartier-des-veilleurs.html': 'Le Quartier des Veilleurs',
     '/coin-pusher-tiktok.html': 'Pousse les monstres',
+    '/carte-pusher.html': 'Carte Pusher',
     '/top-3-coin-pusher.html': 'Top 3 Coin Pusher',
     '/coin-pusher-2000.html': 'Coin Pusher 2000',
     '/coin-pusher-3d-preview.html': 'Astra-Push Réacteur',
@@ -563,6 +566,7 @@ const gameRouteIds = new Map([
     ['/aquarium-tiktok-live.html', '/aquarium-tiktok-live.html'],
     ['/quartier-des-veilleurs.html', '/quartier-des-veilleurs.html'],
     ['/coin-pusher-tiktok.html', '/coin-pusher-tiktok.html'],
+    ['/carte-pusher.html', '/carte-pusher.html'],
     ['/top-3-coin-pusher.html', '/top-3-coin-pusher.html'],
     ['/coin-pusher-2000.html', '/coin-pusher-2000.html'],
     ['/coin-pusher-3d-preview.html', '/coin-pusher-3d-preview.html'],
@@ -3984,6 +3988,7 @@ const server = http.createServer((req, res) => {
         ['/inedexd.html', [path.join(__dirname, 'inedexd.html'), 'text/html; charset=utf-8']],
         ['/gemini-code-1792321382503.js', [sixBoxesScript, 'text/javascript; charset=utf-8']],
         ['/coin-pusher-tiktok.html', [coinPusherFile, 'text/html; charset=utf-8']],
+        ['/carte-pusher.html', [path.join(__dirname, 'carte-pusher.html'), 'text/html; charset=utf-8']],
         ['/top-3-coin-pusher.html', [top3CoinPusherFile, 'text/html; charset=utf-8']],
         ['/images-vitrine/top-3-coin-pusher.png', [path.join(__dirname, 'images-vitrine', 'top-3-coin-pusher.png'), 'image/png']],
         ['/coin-pusher-2000.html', [path.join(coinPusher2000Directory, 'index.html'), 'text/html; charset=utf-8']],
@@ -4133,6 +4138,7 @@ const server = http.createServer((req, res) => {
         ['/images-vitrine/quartier-des-veilleurs.png', [path.join(__dirname, 'images-vitrine', 'quartier-des-veilleurs.png'), 'image/png']],
         ['/images-vitrine/multirou-apercu.png', [path.join(__dirname, 'images-vitrine', 'multirou-apercu.png'), 'image/png']],
         ['/images-vitrine/coin-pusher.png', [path.join(__dirname, 'images-vitrine', 'coin-pusher.png'), 'image/png']],
+        ['/images-vitrine/carte-pusher.svg', [path.join(__dirname, 'images-vitrine', 'carte-pusher.svg'), 'image/svg+xml']],
         ['/images-vitrine/astra-push.png', [path.join(__dirname, 'images-vitrine', 'astra-push.png'), 'image/png']],
         ['/images-vitrine/gryphon-agency-coin-pusher-3d.png', [path.join(__dirname, 'images-vitrine', 'gryphon-agency-coin-pusher-3d.png'), 'image/png']],
         ['/images-vitrine/bobo-pusher.png', [path.join(__dirname, 'images-vitrine', 'bobo-pusher.png'), 'image/png']],
