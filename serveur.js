@@ -71,7 +71,7 @@ const creatorTikTokDefaults = Object.freeze({ griffon: 'cityhunter698' });
 function resolveCreatorTikTokUsername(owner, fallback = '') {
     const key = String(owner || '').trim().toLocaleLowerCase();
     const settingsUsername = store.getCreatorSettings(key).tiktokUsername;
-    const candidates = [settingsUsername, creatorTikTokDefaults[key], fallback];
+    const candidates = [settingsUsername, fallback, creatorTikTokDefaults[key]];
     return candidates
         .map(username => String(username || '').trim().replace(/^@/, ''))
         .find(username => /^[a-zA-Z0-9._]{1,32}$/.test(username)) || '';
