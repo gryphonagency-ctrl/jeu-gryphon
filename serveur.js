@@ -862,7 +862,7 @@ function injectArcadeScripts(html, pathname, hasArcadeGameAccess = false) {
     const presenceScript = '<script src="/arcade-presence.js" defer></script>';
     const effectsScript = pathname === '/coin-pusher-2000.html'
         ? '<script src="/arcade-effects.js?v=coin-pusher-screen-clean"></script>'
-        : '<script src="/arcade-effects.js"></script>';
+        : '<script src="/arcade-effects.js?v=griffon-custom-media"></script>';
     content = /<head\b[^>]*>/i.test(content)
         ? content.replace(/<head\b[^>]*>/i, match => `${match}${effectsScript}`)
         : /<script\b/i.test(content)
