@@ -40,7 +40,7 @@
     .step { padding: 15px; border-radius: 12px; background: #ffffff0a; }
     .step strong { color: #fff; }
     .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    select, input, button {
+    select, button {
       min-height: 44px;
       border: 1px solid #ffffff2a;
       border-radius: 10px;
@@ -48,7 +48,6 @@
       font: inherit;
     }
     select { flex: 1 1 260px; color: #fff; background: #202b49; }
-    input { flex: 1 1 160px; color: #fff; background: #202b49; }
     button { color: #071323; background: #75e1ff; font-weight: 700; cursor: pointer; }
     button.secondary { color: #fff; background: #293553; }
     button:disabled { opacity: .55; cursor: not-allowed; }
@@ -78,7 +77,7 @@
       <p class="notice">DeepFaceLive s’exécute sur votre PC Windows, pas sur Render. Le connecteur local permet à cette page de choisir un modèle installé. Seul le nom du modèle est transmis à votre PC : aucune vidéo ni image ne quitte votre ordinateur.</p>
       <div class="steps">
         <div class="step"><strong>1. Installer et lancer DeepFaceLive</strong><br><span>Suivez le guide Windows officiel. Le projet indique Windows 10, une carte graphique compatible DirectX 12, 4 Go de RAM et 32 Go ou plus de mémoire virtuelle.</span></div>
-        <div class="step"><strong>2. Connecter DeepFaceLive</strong><br><span>Au démarrage, DeepFaceLive lance le connecteur local. Ouvrez cette page avec votre compte administrateur principal et vérifiez le code d’appairage affiché dans la console locale.</span></div>
+        <div class="step"><strong>2. Connecter DeepFaceLive</strong><br><span>Au démarrage, DeepFaceLive lance automatiquement le connecteur local. Ouvrez cette page avec votre compte administrateur principal pour sélectionner un modèle.</span></div>
         <div class="step"><strong>3. Afficher le résultat</strong><br><span>OBS n’est pas nécessaire : TikTok LIVE Studio peut capturer directement la fenêtre « DeepFaceLive output ».</span></div>
       </div>
       <p>
@@ -90,7 +89,7 @@
 
     <section>
       <h2>Choisir un visage depuis Griffon Arcade</h2>
-      <p>Le connecteur communique avec Griffon Arcade par une connexion WSS sortante. Seuls les noms des modèles et les commandes de sélection sont transmis, jamais la vidéo. Choisissez votre PC puis saisissez le code à 6 caractères affiché dans la console DeepFaceLive.</p>
+      <p>Le connecteur communique avec Griffon Arcade par une connexion WSS sortante. Seuls les noms des modèles et les commandes de sélection sont transmis, jamais la vidéo. Démarrez DeepFaceLive, choisissez le PC connecté et sélectionnez un visage.</p>
       <div class="controls">
         <button id="connector-refresh" class="secondary" type="button">Connecter / actualiser</button>
         <select id="connector-device" aria-label="Ordinateur DeepFaceLive" disabled>
@@ -99,7 +98,6 @@
         <select id="connector-model" aria-label="Modèle de visage" disabled>
           <option value="">Connecteur local non détecté</option>
         </select>
-        <input id="connector-code" type="text" aria-label="Code d’appairage local" placeholder="Code local à 6 caractères" maxlength="6" autocomplete="off" autocapitalize="off" spellcheck="false" disabled>
         <button id="connector-apply" type="button" disabled>Appliquer le visage</button>
       </div>
       <p id="connector-status" role="status" aria-live="polite">Recherche du connecteur local…</p>
@@ -132,7 +130,6 @@
     const connectorRefreshButton = document.getElementById('connector-refresh');
     const connectorDeviceSelect = document.getElementById('connector-device');
     const connectorModelSelect = document.getElementById('connector-model');
-    const connectorCodeInput = document.getElementById('connector-code');
     const connectorApplyButton = document.getElementById('connector-apply');
     const connectorStatusBox = document.getElementById('connector-status');
     let activeStream = null;
@@ -172,20 +169,17 @@
         for (const connector of activeConnectors) {
           const option = document.createElement('option');
           option.value = connector.deviceId;
-          option.textContent = connector.deviceName;
+          option.textContent = `${connector.deviceName} · ${connector.deviceId.slice(0, 6)}`;
           connectorDeviceSelect.append(option);
         }
         if (previousDeviceId && activeConnectors.some(connector => connector.deviceId === previousDeviceId)) {
           connectorDeviceSelect.value = previousDeviceId;
-        } else {
-          connectorCodeInput.value = '';
         }
         connectorDeviceSelect.disabled = activeConnectors.length === 0;
         if (activeConnectors.length === 0) {
           connectorDeviceSelect.replaceChildren(new Option('Aucun connecteur DeepFaceLive actif', ''));
           connectorModelSelect.replaceChildren(new Option('Aucun modèle disponible', ''));
           connectorModelSelect.disabled = true;
-          connectorCodeInput.disabled = true;
           connectorApplyButton.disabled = true;
           setConnectorStatus('Aucun PC connecté. Démarrez DeepFaceLive et actualisez la liste.');
           return;
@@ -197,7 +191,6 @@
         connectorModelSelect.replaceChildren(new Option('Aucun modèle disponible', ''));
         connectorDeviceSelect.disabled = true;
         connectorModelSelect.disabled = true;
-        connectorCodeInput.disabled = true;
         connectorApplyButton.disabled = true;
         setConnectorStatus(error.message || 'Impossible de récupérer les connecteurs DeepFaceLive.', true);
       } finally {
@@ -212,19 +205,16 @@
       if (!connector) {
         connectorModelSelect.append(new Option('Aucun modèle disponible', ''));
         connectorModelSelect.disabled = true;
-        connectorCodeInput.disabled = true;
         connectorApplyButton.disabled = true;
         return;
       }
       if (!connector.localAvailable) {
         connectorModelSelect.append(new Option('DeepFaceLive local indisponible', ''));
         connectorModelSelect.disabled = true;
-        connectorCodeInput.disabled = true;
         connectorApplyButton.disabled = true;
         setConnectorStatus(`Connecteur ${connector.deviceName} joignable, mais DeepFaceLive local est indisponible.`, true);
         return;
       }
-      connectorCodeInput.disabled = false;
       for (const model of connector.models) {
         connectorModelSelect.append(new Option(model.name, model.id));
       }
@@ -252,14 +242,13 @@
       connectorApplyButton.disabled = !connector ||
         !connector.localAvailable ||
         !connector.models.length ||
-        connectorCodeInput.value.trim() !== connector.pairingPreview ||
         !connectorModelSelect.value;
     }
 
     async function applyConnectorModel() {
       const connector = activeConnectors.find(item => item.deviceId === connectorDeviceSelect.value);
       const modelId = connectorModelSelect.value;
-      if (!connector || !modelId || connectorCodeInput.value.trim() !== connector.pairingPreview) return;
+      if (!connector || !modelId) return;
       connectorApplyButton.disabled = true;
       setConnectorStatus('Envoi du choix à DeepFaceLive…');
       try {
@@ -270,7 +259,6 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             deviceId: connector.deviceId,
-            pairingPreview: connector.pairingPreview,
             modelId
           })
         });
@@ -423,10 +411,8 @@
     connectorRefreshButton.addEventListener('click', refreshConnector);
     connectorApplyButton.addEventListener('click', applyConnectorModel);
     connectorDeviceSelect.addEventListener('change', () => {
-      connectorCodeInput.value = '';
       updateConnectorModels();
     });
-    connectorCodeInput.addEventListener('input', updateConnectorApplyButton);
     cameraSelect.addEventListener('change', async () => {
       if (!activeStream || activeSource !== 'camera') return;
       try {

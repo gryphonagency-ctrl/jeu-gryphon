@@ -135,7 +135,6 @@ class DeepFaceLiveRelay {
             deviceId: request.deviceId,
             pairingToken: request.pairingToken,
             deviceName,
-            pairingPreview: request.pairingToken.slice(0, 6),
             models,
             localAvailable: request.localAvailable,
             selectedModelId: models.some(model => model.id === request.selectedModelId)
@@ -167,7 +166,6 @@ class DeepFaceLiveRelay {
             .filter(connector => connector.socket.readyState === this.WebSocket.OPEN)
             .map(connector => ({
                 deviceId: connector.deviceId,
-                pairingPreview: connector.pairingPreview,
                 deviceName: connector.deviceName,
                 models: connector.models,
                 localAvailable: connector.localAvailable,
@@ -177,18 +175,14 @@ class DeepFaceLiveRelay {
             }));
     }
 
-    sendSelection({ deviceId, pairingPreview, modelId }) {
+    sendSelection({ deviceId, modelId }) {
         if (typeof deviceId !== 'string' || !DEVICE_ID_PATTERN.test(deviceId) ||
-            typeof pairingPreview !== 'string' || !/^[A-Za-z0-9_-]{6}$/.test(pairingPreview) ||
             !isValidModelId(modelId)) {
             return { status: 400, body: { success: false, message: 'Paramètres de sélection invalides.' } };
         }
         const connector = this.connectors.get(deviceId);
         if (!connector || connector.socket.readyState !== this.WebSocket.OPEN) {
             return { status: 404, body: { success: false, message: 'Aucun connecteur DeepFaceLive actif sur ce PC.' } };
-        }
-        if (!safeEqual(connector.pairingPreview, pairingPreview)) {
-            return { status: 403, body: { success: false, message: 'Le code d’appairage ne correspond pas.' } };
         }
         if (!connector.localAvailable || !connector.models.some(model => model.id === modelId)) {
             return { status: 404, body: { success: false, message: 'Ce modèle n’est pas disponible sur le PC connecté.' } };

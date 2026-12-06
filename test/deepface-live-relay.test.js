@@ -57,21 +57,19 @@ test('registers a local connector and exposes only validated model metadata', ()
     assert.deepEqual(socket.sent, [{ type: 'ready' }]);
     assert.deepEqual(relay.list().map(connector => ({
         deviceId: connector.deviceId,
-        pairingPreview: connector.pairingPreview,
         models: connector.models
     })), [{
         deviceId: DEVICE_ID,
-        pairingPreview: PAIRING_TOKEN.slice(0, 6),
         models: [{ id: MODEL_ID, name: 'Irina Arty' }]
     }]);
     assert.equal('pairingToken' in relay.list()[0], false);
+    assert.equal('pairingPreview' in relay.list()[0], false);
 });
 
-test('only the paired device and installed model can receive a selection', () => {
+test('only an active connector can receive a selection for an installed model', () => {
     const { relay, socket } = connectedRelay();
     const result = relay.sendSelection({
         deviceId: DEVICE_ID,
-        pairingPreview: PAIRING_TOKEN.slice(0, 6),
         modelId: MODEL_ID
     });
 
@@ -80,22 +78,19 @@ test('only the paired device and installed model can receive a selection', () =>
     assert.equal(socket.sent[1].modelId, MODEL_ID);
 });
 
-test('rejects incorrect pairing previews, absent models, and path-like model ids', () => {
+test('rejects invalid devices, absent models, and path-like model ids', () => {
     const { relay } = connectedRelay();
 
     assert.equal(relay.sendSelection({
-        deviceId: DEVICE_ID,
-        pairingPreview: 'xxxxxx',
+        deviceId: 'invalid',
         modelId: MODEL_ID
-    }).status, 403);
+    }).status, 400);
     assert.equal(relay.sendSelection({
         deviceId: DEVICE_ID,
-        pairingPreview: PAIRING_TOKEN.slice(0, 6),
         modelId: 'other.dfm'
     }).status, 404);
     assert.equal(relay.sendSelection({
         deviceId: DEVICE_ID,
-        pairingPreview: PAIRING_TOKEN.slice(0, 6),
         modelId: '..\\other.dfm'
     }).status, 400);
 });

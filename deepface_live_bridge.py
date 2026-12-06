@@ -200,7 +200,7 @@ class GriffonBridge:
             self._relay_log.close()
             self._relay_log = None
             raise
-        print('Griffon Arcade connector code: {}'.format(self._config['pairingToken'][:6]))
+        print('Griffon Arcade connector started.')
 
     def get_status(self):
         with self._lock:

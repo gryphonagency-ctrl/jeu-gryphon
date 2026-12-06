@@ -2754,6 +2754,7 @@ const server = http.createServer((req, res) => {
             authenticated,
             configured,
             isAdmin,
+            isPrimaryAdmin: access.isPrimaryAdmin(req),
             username,
             hasSubscription,
             canUseTts,

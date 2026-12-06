@@ -116,7 +116,7 @@ function connect() {
     if (stopping) return;
     socket = new WebSocket(RELAY_URL);
     socket.addEventListener('open', () => {
-        console.log(`Griffon relay connected (${config.pairingToken.slice(0, 6)}).`);
+        console.log('Griffon Arcade relay connected.');
         readLocalStatus().then(status => {
             send({
                 type: 'hello',
