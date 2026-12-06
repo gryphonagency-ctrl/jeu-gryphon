@@ -18,6 +18,7 @@ const dbSync = require('./db-sync');
 const { createMediaAdmin } = require('./media-admin');
 const faceAvatarRig = require('./avatar-face-tracker/face-avatar-rig');
 const faceAvatarRelay = require('./face-avatar-relay');
+const DeepFaceLiveRelay = require('./deepface-live-relay');
 
 // Filet de sécurité : evite le plantage au demarrage si account-store.js / db-sync.js sont en retard sur ce fichier.
 // Ces valeurs ne servent que lorsque la vraie fonction est absente.
@@ -1709,6 +1710,37 @@ function getFaceAvatarOverlayUser(req) {
 const server = http.createServer((req, res) => {
     const requestUrl = new URL(req.url, 'http://localhost');
     const pathname = requestUrl.pathname;
+    if (pathname === '/api/deepface-live/connectors' && req.method === 'GET') {
+        if (!access.isPrimaryAdmin(req)) {
+            res.writeHead(403, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ success: false, message: 'Accès réservé à l’administrateur principal.' }));
+            return;
+        }
+        res.writeHead(200, {
+            'Cache-Control': 'no-store',
+            'Content-Type': 'application/json; charset=utf-8',
+            'X-Content-Type-Options': 'nosniff'
+        });
+        res.end(JSON.stringify({ success: true, connectors: deepFaceLiveRelay.list() }));
+        return;
+    }
+    if (pathname === '/api/deepface-live/select-model' && req.method === 'POST') {
+        if (!access.isPrimaryAdmin(req)) {
+            res.writeHead(403, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ success: false, message: 'Accès réservé à l’administrateur principal.' }));
+            return;
+        }
+        readJsonBody(req, res, body => {
+            const result = deepFaceLiveRelay.sendSelection(body);
+            res.writeHead(result.status, {
+                'Cache-Control': 'no-store',
+                'Content-Type': 'application/json; charset=utf-8',
+                'X-Content-Type-Options': 'nosniff'
+            });
+            res.end(JSON.stringify(result.body));
+        }, 2048);
+        return;
+    }
     if (pathname === '/auth/tiktok' && req.method === 'GET') {
         tiktokFreeGames.startLogin(req, res, requestUrl.searchParams.get('returnTo'));
         return;
@@ -3870,6 +3902,7 @@ const server = http.createServer((req, res) => {
         ['/', [homepageFile, 'text/html; charset=utf-8']],
         ['/confidentialite.html', [path.join(__dirname, 'confidentialite.html'), 'text/html; charset=utf-8']],
         ['/live-alerts.html', [path.join(__dirname, 'live-alerts.html'), 'text/html; charset=utf-8']],
+        ['/deepface-live.html', [path.join(__dirname, 'deepface-live.html'), 'text/html; charset=utf-8']],
         ['/live-alerts-sw.js', [path.join(__dirname, 'live-alerts-sw.js'), 'text/javascript; charset=utf-8']],
         ['/arcade-treasure-overlay.html', [path.join(__dirname, 'arcade-treasure-overlay.html'), 'text/html; charset=utf-8']],
         ['/avatar-face-tracker/app.js', [path.join(__dirname, 'avatar-face-tracker', 'app.js'), 'text/javascript; charset=utf-8']],
@@ -4371,6 +4404,12 @@ const server = http.createServer((req, res) => {
             Location: access.isAuthenticated(req) ? '/?acces=alertes' : '/?connexion=requise'
         });
         res.end();
+    } else if (route && pathname === '/deepface-live.html' && !access.isPrimaryAdmin(req)) {
+        res.writeHead(302, {
+            'Cache-Control': 'no-store',
+            Location: access.isAuthenticated(req) ? '/?acces=administrateur' : '/?connexion=requise'
+        });
+        res.end();
     } else if (route) {
         const hasArcadeGameAccess = access.canAccessGames(req);
         if (tiktokFreeGames.requiresTikTokAccess(pathname, hasArcadeGameAccess)) {
@@ -4476,6 +4515,7 @@ function readJsonBody(req, res, callback, maxBytes = 8192) {
 }
 
 const wss = new WebSocket.Server({ noServer: true, maxPayload: 512 * 1024 });
+const deepFaceLiveRelay = new DeepFaceLiveRelay(WebSocket);
 const publicPachinkoRelayGate = new PublicPachinkoRelayGate();
 const publicPachinkoSockets = new WeakSet();
 const publicPachinkoConnectedSockets = new WeakSet();
@@ -4894,6 +4934,10 @@ function sendTreasureLiveState(session, socket) {
 
 server.on('upgrade', (req, socket, head) => {
     const requestUrl = new URL(req.url, 'http://localhost');
+    if (requestUrl.pathname === '/deepface-live-connector') {
+        wss.handleUpgrade(req, socket, head, webSocket => deepFaceLiveRelay.attach(webSocket));
+        return;
+    }
     const isFreeGameRelay = requestUrl.pathname === '/free-game-live-relay';
     const freeGameRelayGameId = isFreeGameRelay ? requestUrl.searchParams.get('gameId') || '' : '';
     const freeGameRelayIdentity = isFreeGameRelay ? tiktokFreeGames.getIdentity(req) : null;
@@ -5077,6 +5121,7 @@ server.on('upgrade', (req, socket, head) => {
 });
 
 setInterval(() => {
+    deepFaceLiveRelay.pruneInactive();
     for (const [socket, owner] of overlaySockets) {
         if (!canUseCreatorOverlay(owner)) socket.terminate();
     }

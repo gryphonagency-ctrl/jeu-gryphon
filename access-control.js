@@ -205,6 +205,10 @@ function isAdmin(req) {
     return isAuthenticated(req) && isAdminUser(usernameForRequest(req));
 }
 
+function isPrimaryAdmin(req) {
+    return isAuthenticated(req) && usernameForRequest(req) === PRIMARY_ADMIN_USERNAME;
+}
+
 function canAccessGames(req, gameId) {
     if (!isAuthenticated(req)) return false;
     const username = usernameForRequest(req);
@@ -317,6 +321,7 @@ module.exports = {
     isCreatorRemoved: store.isCreatorRemoved,
     isAdminUser,
     isAdmin,
+    isPrimaryAdmin,
     isAuthenticated,
     listConfiguredUsers,
     login,
