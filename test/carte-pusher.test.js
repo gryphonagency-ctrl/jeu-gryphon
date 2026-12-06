@@ -121,6 +121,83 @@ test('le bouton lâche dix pièces sans consommer le budget des cartes', () => {
     assert.match(notices.at(-1)[1], /10 pièces lâchées/);
 });
 
+test('un cadeau normalisé par le relais ajoute tous ses jetons à la file', () => {
+    const queued = [];
+    const context = vm.createContext({
+        S: { tk: { reconnectAttempts: 0 } },
+        seenGiftIds: new Set(),
+        MAX_GIFT_COINS: 44000,
+        normalizedUsername: value => String(value || '').trim().replace(/^@/, ''),
+        queueGiftCoins: (...args) => queued.push(args),
+        badge() {},
+        tick: (...message) => assert.fail(`cadeau rejeté : ${message.join(' ')}\n`)
+    });
+    vm.runInContext(
+        `${extractFunction('function handleLiveMessage(p){', '\nfunction scheduleTikTokReconnect(')}\nthis.handleLiveMessage = handleLiveMessage;`,
+        context
+    );
+
+    context.handleLiveMessage({
+        type: 'gift',
+        gift: { messageId: 'gift-1', uniqueId: 'viewer', coinCount: 7, coinValue: 1, repeatCount: 7 }
+    });
+
+    assert.equal(queued.length, 1);
+    assert.equal(queued[0][0], 7);
+    assert.equal(queued[0][1], 'viewer');
+});
+
+test('reconnecte le relais après la fermeture inattendue du WebSocket', () => {
+    const sockets = [];
+    const timers = [];
+    class FakeWebSocket {
+        static CLOSING = 2;
+
+        constructor(url) {
+            this.url = url;
+            this.listeners = new Map();
+            this.readyState = 1;
+            sockets.push(this);
+        }
+
+        addEventListener(name, callback) {
+            this.listeners.set(name, callback);
+        }
+
+        send() {}
+    }
+
+    const context = vm.createContext({
+        S: { tk: { on: false, ws: null, username: 'livehost', reconnectTimer: null, reconnectAttempts: 0 } },
+        WebSocket: FakeWebSocket,
+        LIVE_WS_URL: 'wss://example.test',
+        $: () => ({ textContent: '' }),
+        badge() {},
+        tick() {},
+        handleLiveMessage() {},
+        setTimeout(callback, delay) {
+            const timer = { callback, delay };
+            timers.push(timer);
+            return timer;
+        },
+        clearTimeout() {},
+        console
+    });
+    vm.runInContext([
+        extractFunction('function scheduleTikTokReconnect(', '\nfunction openTikTokSocket('),
+        extractFunction('function openTikTokSocket(', '\nfunction conn('),
+        'this.openTikTokSocket = openTikTokSocket;'
+    ].join('\n'), context);
+
+    context.openTikTokSocket('livehost');
+    sockets[0].listeners.get('close')();
+
+    assert.equal(timers.length, 1);
+    assert.equal(timers[0].delay, 1000);
+    timers[0].callback();
+    assert.equal(sockets.length, 2);
+});
+
 test('annonce chaque carte gagnée avec le pseudo, la photo et la valeur', () => {
     assert.match(game, /id="winner-banner" role="status" aria-live="polite"/);
     assert.match(gameScript, /function awardCard\(q\)\{announceCardWinner\(q\)/);

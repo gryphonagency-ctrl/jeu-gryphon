@@ -109,7 +109,7 @@ const DW=900,DD=720,PMIN=200,STROKE=160;
 const TOKEN_POOL=10000,STAR_POOL=3500,CARD_VALUE_AVERAGE=5.5,MAX_GIFT_COINS=44000,MAX_ACTIVE_COINS=120,DROP_RATE=36;
 const K={gold:{r:33,v:1,top:'#ffd24a',edge:'#a8780f',ring:'#fff1b0'},silver:{r:33,v:1,top:'#dfe7ef',edge:'#7c8794',ring:'#ffffff'},ruby:{r:44,v:10,top:'#e0364f',edge:'#7d0f24',ring:'#ffb0bb'}};
 for(let n=1;n<=10;n++)K['b'+n]={r:34,v:n,top:'#ffd24a',edge:'#a8780f',ring:'#fff1b0'};
-const S={pts:0,n:0,fever:0,feverT:0,turboT:0,spd:1,ph:0,pf:PMIN,pv:0,t:0,dx:360,dxT:360,owners:{},top:'—',plq:null,tk:{on:false,ws:null}};
+const S={pts:0,n:0,fever:0,feverT:0,turboT:0,spd:1,ph:0,pf:PMIN,pv:0,t:0,dx:360,dxT:360,owners:{},top:'—',plq:null,tk:{on:false,ws:null,username:'',reconnectTimer:null,reconnectAttempts:0}};
 let coins=[],drops=[],outs=[],tray=[],sparks=[],floats=[],pendingTokens=[],dropProgress=0;
 let inventory={cycle:1,tokens: TOKEN_POOL,stars: STAR_POOL},nextTokenId=0;
 let cardWinnerQueue=[],cardWinnerActive=false;
@@ -597,7 +597,7 @@ function who(){return($('#tu').value||'').trim().replace(/^@/,'')}
 function handleLiveMessage(p){
  if(!p||typeof p!=='object')return;
  const type=String(p.type||p.action||'').toLowerCase(),d=p.data&&typeof p.data==='object'?p.data:p;
- if(type==='status'){const message=String(d.message||d.status||p.message||'');if(message)badge(message);return}
+ if(type==='status'){const message=String(d.message||d.status||p.message||'');if(message)badge(message);if(/direct tiktok connecté/i.test(message))S.tk.reconnectAttempts=0;return}
  if(type!=='gift'&&type!=='tiktok-gift')return;
  const giftData=d.gift&&typeof d.gift==='object'?d.gift:d.giftData&&typeof d.giftData==='object'?d.giftData:d;
  if(giftData.repeatEnd===false)return;
@@ -612,17 +612,26 @@ function handleLiveMessage(p){
  if(!/^[A-Za-z0-9._]{1,32}$/.test(username)){tick('TikTok','⚠️ cadeau ignoré : pseudo du joueur absent ou invalide');return}
  queueGiftCoins(count,username,{...giftData,...(userData||{})})
 }
+function scheduleTikTokReconnect(username){
+ if(S.tk.reconnectTimer||S.tk.username!==username)return;
+ const delay=Math.min(30000,1000*2**Math.min(S.tk.reconnectAttempts,5));S.tk.reconnectAttempts++;
+ badge('Relais coupé · nouvel essai dans '+Math.ceil(delay/1000)+' s');$('#tc').textContent='Déconnecter';
+ S.tk.reconnectTimer=setTimeout(()=>{S.tk.reconnectTimer=null;if(S.tk.username===username)openTikTokSocket(username)},delay)
+}
+function openTikTokSocket(username){
+ let ws;
+ try{ws=new WebSocket(LIVE_WS_URL)}catch(error){console.error('Connexion WebSocket impossible',error);badge('Connexion impossible · nouvelle tentative');scheduleTikTokReconnect(username);return}
+ S.tk.ws=ws;badge(S.tk.reconnectAttempts?'Reconnexion…':'Connexion…');
+ ws.addEventListener('open',()=>{if(S.tk.ws!==ws||S.tk.username!==username)return;try{ws.send(JSON.stringify({action:'CONNECT_TIKTOK',username}));S.tk.on=true;badge('Relais ouvert · attente de la confirmation TikTok…');$('#tc').textContent='Déconnecter';tick('TikTok','ℹ️ Relais ouvert; attente de la confirmation TikTok…')}catch(error){console.error('Envoi de la demande TikTok impossible',error);badge('Erreur de connexion');ws.close()}});
+ ws.addEventListener('message',ev=>{if(S.tk.ws!==ws)return;try{handleLiveMessage(JSON.parse(ev.data))}catch(error){console.error('Message WebSocket TikTok invalide',error)}});
+ ws.addEventListener('error',()=>{if(S.tk.ws===ws){badge('Erreur WebSocket · reconnexion…');tick('TikTok','⚠️ erreur de connexion; reconnexion automatique')}});
+ ws.addEventListener('close',()=>{if(S.tk.ws!==ws)return;S.tk.on=false;S.tk.ws=null;if(S.tk.username===username)scheduleTikTokReconnect(username);else{badge('Déconnecté');$('#tc').textContent='Connecter'}})
+}
 function conn(){
- if(S.tk.on){const ws=S.tk.ws;S.tk.on=false;S.tk.ws=null;if(ws)ws.close();badge('Déconnecté');$('#tc').textContent='Connecter';return}
+ if(S.tk.username){S.tk.username='';S.tk.on=false;if(S.tk.reconnectTimer)clearTimeout(S.tk.reconnectTimer);S.tk.reconnectTimer=null;const ws=S.tk.ws;S.tk.ws=null;if(ws&&ws.readyState<WebSocket.CLOSING)ws.close();badge('Déconnecté');$('#tc').textContent='Connecter';return}
  const username=who();
  if(!/^[A-Za-z0-9._]{1,32}$/.test(username)){badge('Identifiant invalide');$('#tu').focus();return}
- let ws;
- try{ws=new WebSocket(LIVE_WS_URL)}catch(error){console.error('Connexion WebSocket impossible',error);badge('Connexion impossible');tick('TikTok','⚠️ connexion impossible');return}
- S.tk.ws=ws;badge('Connexion…');$('#tc').textContent='Annuler';
- ws.addEventListener('open',()=>{if(S.tk.ws!==ws)return;try{ws.send(JSON.stringify({action:'CONNECT_TIKTOK',username}));S.tk.on=true;badge('En attente du live');$('#tc').textContent='Déconnecter';tick('TikTok','✅ relais connecté pour @'+username)}catch(error){console.error('Envoi de la demande TikTok impossible',error);badge('Erreur de connexion');ws.close()}});
- ws.addEventListener('message',ev=>{if(S.tk.ws!==ws)return;try{handleLiveMessage(JSON.parse(ev.data))}catch(error){console.error('Message WebSocket TikTok invalide',error)}});
- ws.addEventListener('error',()=>{if(S.tk.ws===ws){badge('Erreur WebSocket');tick('TikTok','⚠️ erreur de connexion')}});
- ws.addEventListener('close',()=>{if(S.tk.ws!==ws)return;S.tk.on=false;S.tk.ws=null;badge('Déconnecté');$('#tc').textContent='Connecter'});
+ S.tk.username=username;S.tk.reconnectAttempts=0;$('#tc').textContent='Annuler';openTikTokSocket(username)
 }
 /* ---------- Boucle ---------- */
 updateStock();let last=0;
