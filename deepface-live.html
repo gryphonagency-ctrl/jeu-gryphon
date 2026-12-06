@@ -40,7 +40,7 @@
     .step { padding: 15px; border-radius: 12px; background: #ffffff0a; }
     .step strong { color: #fff; }
     .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    select, button {
+    select, button, input[type="file"] {
       min-height: 44px;
       border: 1px solid #ffffff2a;
       border-radius: 10px;
@@ -48,21 +48,63 @@
       font: inherit;
     }
     select { flex: 1 1 260px; color: #fff; background: #202b49; }
+    input[type="file"] { flex: 1 1 260px; min-width: 0; color: #dce5f8; background: #202b49; }
     button { color: #071323; background: #75e1ff; font-weight: 700; cursor: pointer; }
     button.secondary { color: #fff; background: #293553; }
     button:disabled { opacity: .55; cursor: not-allowed; }
-    video {
+    #preview-stage {
+      display: grid;
+      width: 100%;
+      min-height: 220px;
+      margin-top: 16px;
+      overflow: hidden;
+      place-items: center;
+      border-radius: 14px;
+      background: #05070d;
+    }
+    #preview, #background-output {
       display: block;
       width: 100%;
       max-height: 70vh;
       min-height: 220px;
-      margin-top: 16px;
-      border-radius: 14px;
-      background: #05070d;
       object-fit: contain;
     }
+    #preview[hidden], #background-output[hidden] { display: none; }
     #status { min-height: 1.5em; margin-bottom: 0; }
-    #status.error, #connector-status.error { color: #ff9aab; }
+    #status.error, #connector-status.error, #background-status.error { color: #ff9aab; }
+    #background-status { min-height: 1.5em; margin-bottom: 0; }
+    #output-exit { display: none; }
+    body.output-mode { min-height: 100dvh; padding: 0; overflow: hidden; background: #000; }
+    body.output-mode main { width: 100vw; height: 100dvh; margin: 0; }
+    body.output-mode main > :not(#preview-section) { display: none; }
+    body.output-mode #preview-section {
+      position: fixed;
+      inset: 0;
+      display: block;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: #000;
+      box-shadow: none;
+    }
+    body.output-mode #preview-section > :not(#preview-stage):not(#output-exit) { display: none; }
+    body.output-mode #preview-stage { width: 100vw; height: 100dvh; min-height: 0; margin: 0; border-radius: 0; }
+    body.output-mode #preview, body.output-mode #background-output {
+      width: 100%;
+      height: 100%;
+      max-height: none;
+      min-height: 0;
+    }
+    body.output-mode #output-exit {
+      position: fixed;
+      z-index: 2;
+      top: 10px;
+      right: 10px;
+      display: block;
+      opacity: .12;
+    }
+    body.output-mode #output-exit:hover, body.output-mode #output-exit:focus-visible { opacity: 1; }
     .legal { font-size: .9rem; }
   </style>
 </head>
@@ -74,11 +116,11 @@
 
     <section>
       <h2>À savoir avant de commencer</h2>
-      <p class="notice">DeepFaceLive s’exécute sur votre PC Windows, pas sur Render. Le connecteur local permet à cette page de choisir un modèle installé. Seul le nom du modèle est transmis à votre PC : aucune vidéo ni image ne quitte votre ordinateur.</p>
+      <p class="notice">DeepFaceLive s’exécute sur ton PC Windows. La vidéo et l’image de fond restent dans le navigateur sur ton PC et ne sont pas envoyées au serveur. Le modèle de détourage MediaPipe est téléchargé pour le traitement local.</p>
       <div class="steps">
         <div class="step"><strong>1. Installer et lancer DeepFaceLive</strong><br><span>Suivez le guide Windows officiel. Le projet indique Windows 10, une carte graphique compatible DirectX 12, 4 Go de RAM et 32 Go ou plus de mémoire virtuelle.</span></div>
         <div class="step"><strong>2. Connecter DeepFaceLive</strong><br><span>Au démarrage, DeepFaceLive lance automatiquement le connecteur local. Ouvrez cette page avec votre compte administrateur principal pour sélectionner un modèle.</span></div>
-        <div class="step"><strong>3. Afficher le résultat</strong><br><span>OBS n’est pas nécessaire : TikTok LIVE Studio peut capturer directement la fenêtre « DeepFaceLive output ».</span></div>
+        <div class="step"><strong>3. Afficher le résultat</strong><br><span>Avec un fond virtuel, passe en mode sortie et capture la fenêtre Griffon Arcade dans TikTok LIVE Studio. Sans fond, tu peux capturer directement « DeepFaceLive output ». OBS n’est pas nécessaire.</span></div>
       </div>
       <p>
         <a href="https://disk.yandex.ru/d/7i5XTKIKVg5UUg" target="_blank" rel="noopener noreferrer">Version Windows officielle (Yandex)</a>
@@ -103,11 +145,13 @@
       <p id="connector-status" role="status" aria-live="polite">Recherche du connecteur local…</p>
     </section>
 
-    <section>
-      <h2>Tester la sortie sans OBS</h2>
-      <p>Le partage dépend du navigateur et peut être indisponible dans un aperçu intégré. Si nécessaire, ajoutez directement « Capture de fenêtre » dans TikTok LIVE Studio et sélectionnez « DeepFaceLive output » ; OBS n’est pas nécessaire.</p>
+    <section id="preview-section">
+      <h2>Ajouter un fond et afficher la sortie</h2>
+      <p>Choisis une image de fond sur ton PC, puis partage la fenêtre « DeepFaceLive output ». Le détourage de la personne se fait localement dans cette page. Pour le live, passe en mode sortie et demande à TikTok LIVE Studio de capturer la fenêtre Griffon Arcade (pas la fenêtre DeepFaceLive). OBS n’est pas nécessaire.</p>
       <div class="controls">
         <button id="share-window" type="button">Partager la fenêtre DeepFaceLive</button>
+        <input id="background-file" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Image de fond locale">
+        <button id="output-mode-button" class="secondary" type="button" disabled>Afficher la sortie pour TikTok LIVE Studio</button>
         <select id="camera" aria-label="Caméra à prévisualiser">
           <option value="">Autoriser l’accès pour détecter les caméras…</option>
         </select>
@@ -115,16 +159,31 @@
         <button id="stop" class="secondary" type="button" disabled>Arrêter</button>
       </div>
       <p id="status" role="status" aria-live="polite">Aucun aperçu démarré.</p>
-      <video id="preview" autoplay playsinline muted></video>
+      <p id="background-status" role="status" aria-live="polite">Choisis une image, puis partage la fenêtre de sortie DeepFaceLive pour appliquer le fond.</p>
+      <div id="preview-stage">
+        <video id="preview" autoplay playsinline muted></video>
+        <canvas id="background-output" hidden aria-label="Sortie DeepFaceLive avec fond virtuel"></canvas>
+      </div>
+      <button id="output-exit" class="secondary" type="button">Quitter le mode sortie (Échap)</button>
     </section>
 
     <p class="legal">DeepFaceLive est un projet tiers distribué sous licence GPLv3. Griffon Arcade ne fournit ni ne modifie son exécutable. N’utilisez que des visages et des médias pour lesquels vous avez l’autorisation nécessaire.</p>
   </main>
+  <script
+    src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/selfie_segmentation.js"
+    integrity="sha384-J/3LshwuX+2viPOY3En4QiZvdvlffDhZYH5MsMuLGdwcoGcYSA7EV1jXFsys0gIb"
+    crossorigin="anonymous"></script>
   <script>
     const cameraSelect = document.getElementById('camera');
     const preview = document.getElementById('preview');
+    const backgroundOutput = document.getElementById('background-output');
+    const backgroundContext = backgroundOutput.getContext('2d');
     const statusBox = document.getElementById('status');
     const shareWindowButton = document.getElementById('share-window');
+    const backgroundFileInput = document.getElementById('background-file');
+    const backgroundStatusBox = document.getElementById('background-status');
+    const outputModeButton = document.getElementById('output-mode-button');
+    const outputExitButton = document.getElementById('output-exit');
     const startCameraButton = document.getElementById('start-camera');
     const stopButton = document.getElementById('stop');
     const connectorRefreshButton = document.getElementById('connector-refresh');
@@ -136,6 +195,16 @@
     let activeSource = '';
     let activeConnectors = [];
     let refreshingConnectors = false;
+    let backgroundImage = null;
+    let backgroundImageUrl = '';
+    let selfieSegmenter = null;
+    let virtualBackgroundFrame = null;
+    let processingSegmentationFrame = false;
+    let virtualBackgroundEnabled = false;
+
+    const selfieSegmentationAssetBase =
+      'https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/';
+    const maxBackgroundImageBytes = 15 * 1024 * 1024;
 
     function setStatus(message, error = false) {
       statusBox.textContent = message;
@@ -145,6 +214,11 @@
     function setConnectorStatus(message, error = false) {
       connectorStatusBox.textContent = message;
       connectorStatusBox.classList.toggle('error', error);
+    }
+
+    function setBackgroundStatus(message, error = false) {
+      backgroundStatusBox.textContent = message;
+      backgroundStatusBox.classList.toggle('error', error);
     }
 
     async function refreshConnector() {
@@ -275,21 +349,166 @@
       }
     }
 
+    function drawBackgroundCover(context, image, width, height) {
+      const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
+      const sourceWidth = width / scale;
+      const sourceHeight = height / scale;
+      const sourceX = (image.naturalWidth - sourceWidth) / 2;
+      const sourceY = (image.naturalHeight - sourceHeight) / 2;
+      context.drawImage(
+        image,
+        sourceX,
+        sourceY,
+        sourceWidth,
+        sourceHeight,
+        0,
+        0,
+        width,
+        height
+      );
+    }
+
+    function renderVirtualBackground(results) {
+      if (!virtualBackgroundEnabled || !backgroundImage || !results.segmentationMask || !results.image) return;
+      const width = results.image.width || preview.videoWidth;
+      const height = results.image.height || preview.videoHeight;
+      if (!width || !height) return;
+      if (backgroundOutput.width !== width || backgroundOutput.height !== height) {
+        backgroundOutput.width = width;
+        backgroundOutput.height = height;
+      }
+      backgroundContext.clearRect(0, 0, width, height);
+      backgroundContext.drawImage(results.segmentationMask, 0, 0, width, height);
+      backgroundContext.globalCompositeOperation = 'source-in';
+      backgroundContext.drawImage(results.image, 0, 0, width, height);
+      backgroundContext.globalCompositeOperation = 'destination-over';
+      drawBackgroundCover(backgroundContext, backgroundImage, width, height);
+      backgroundContext.globalCompositeOperation = 'source-over';
+      preview.hidden = true;
+      backgroundOutput.hidden = false;
+    }
+
+    function stopVirtualBackground() {
+      virtualBackgroundEnabled = false;
+      if (virtualBackgroundFrame !== null) cancelAnimationFrame(virtualBackgroundFrame);
+      virtualBackgroundFrame = null;
+    }
+
+    async function processVirtualBackgroundFrame() {
+      if (!virtualBackgroundEnabled || !activeStream || activeSource !== 'window') return;
+      if (!processingSegmentationFrame && preview.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+        processingSegmentationFrame = true;
+        try {
+          await selfieSegmenter.send({ image: preview });
+        } catch (error) {
+          stopVirtualBackground();
+          preview.hidden = false;
+          backgroundOutput.hidden = true;
+          outputModeButton.disabled = true;
+          leaveOutputMode();
+          setBackgroundStatus(error.message || 'Le détourage du fond a échoué.', true);
+          return;
+        } finally {
+          processingSegmentationFrame = false;
+        }
+      }
+      if (virtualBackgroundEnabled) {
+        virtualBackgroundFrame = requestAnimationFrame(processVirtualBackgroundFrame);
+      }
+    }
+
+    async function enableVirtualBackground() {
+      if (activeSource !== 'window' || !backgroundImage) return;
+      stopVirtualBackground();
+      outputModeButton.disabled = true;
+      setBackgroundStatus('Chargement du détourage local…');
+      try {
+        if (typeof SelfieSegmentation !== 'function') {
+          throw new Error('Le module de détourage ne s’est pas chargé. Vérifie la connexion Internet puis actualise la page.');
+        }
+        if (!selfieSegmenter) {
+          selfieSegmenter = new SelfieSegmentation({
+            locateFile: file => `${selfieSegmentationAssetBase}${file}`
+          });
+          selfieSegmenter.setOptions({ modelSelection: 1 });
+          selfieSegmenter.onResults(renderVirtualBackground);
+          await selfieSegmenter.initialize();
+        }
+        virtualBackgroundEnabled = true;
+        outputModeButton.disabled = false;
+        setBackgroundStatus('Fond virtuel actif. Passe en mode sortie, puis capture la fenêtre Griffon Arcade dans TikTok LIVE Studio.');
+        virtualBackgroundFrame = requestAnimationFrame(processVirtualBackgroundFrame);
+      } catch (error) {
+        virtualBackgroundEnabled = false;
+        outputModeButton.disabled = true;
+        setBackgroundStatus(error.message || 'Impossible de démarrer le détourage local.', true);
+      }
+    }
+
+    async function chooseBackgroundImage() {
+      const file = backgroundFileInput.files && backgroundFileInput.files[0];
+      if (!file) return;
+      const supportedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+      if (!supportedTypes.includes(file.type)) {
+        setBackgroundStatus('Choisis une image PNG, JPG ou WebP.', true);
+        backgroundFileInput.value = '';
+        return;
+      }
+      if (file.size < 1 || file.size > maxBackgroundImageBytes) {
+        setBackgroundStatus('L’image doit peser moins de 15 Mo.', true);
+        backgroundFileInput.value = '';
+        return;
+      }
+      const imageUrl = URL.createObjectURL(file);
+      const image = new Image();
+      try {
+        image.src = imageUrl;
+        await image.decode();
+        if (image.naturalWidth > 8192 || image.naturalHeight > 8192 ||
+            image.naturalWidth * image.naturalHeight > 40000000) {
+          throw new Error('Choisis une image de moins de 40 mégapixels.');
+        }
+        const previousImageUrl = backgroundImageUrl;
+        backgroundImage = image;
+        backgroundImageUrl = imageUrl;
+        if (previousImageUrl) URL.revokeObjectURL(previousImageUrl);
+        if (activeSource === 'window') {
+          await enableVirtualBackground();
+        } else {
+          setBackgroundStatus(`Image « ${file.name} » chargée localement. Partage ensuite la fenêtre DeepFaceLive.`);
+        }
+      } catch (error) {
+        URL.revokeObjectURL(imageUrl);
+        setBackgroundStatus(error.message || 'Cette image ne peut pas être ouverte.', true);
+      } finally {
+        backgroundFileInput.value = '';
+      }
+    }
+
+    function enterOutputMode() {
+      if (!virtualBackgroundEnabled) return;
+      document.body.classList.add('output-mode');
+    }
+
+    function leaveOutputMode() {
+      document.body.classList.remove('output-mode');
+    }
+
     function mediaErrorMessage(error, source) {
       const name = error && error.name || '';
       const detail = error && error.message || '';
 
       if (source === 'window') {
         if (name === 'NotAllowedError' || /request is not allowed|permission denied/i.test(detail)) {
-          return 'Le navigateur a refusé le partage d’écran. Autorisez-le pour cette page, ou ajoutez « Capture de fenêtre » dans TikTok LIVE Studio et choisissez « DeepFaceLive output ».';
+          return 'Le navigateur a refusé le partage de fenêtre. Autorise-le pour cette page, puis choisis « DeepFaceLive output ».';
         }
         if (name === 'NotSupportedError' || /not supported/i.test(detail)) {
-          return 'Ce navigateur intégré ne prend pas en charge le partage de fenêtre. Utilisez Firefox ou Chrome, ou capturez directement « DeepFaceLive output » dans TikTok LIVE Studio.';
+          return 'Ce navigateur intégré ne prend pas en charge le partage de fenêtre, nécessaire au fond virtuel. Utilise un navigateur compatible.';
         }
         if (name === 'AbortError') {
-          return 'Le partage a été annulé. Relancez-le et choisissez « DeepFaceLive output ».';
+          return 'Le partage a été annulé. Relance-le et choisis « DeepFaceLive output ».';
         }
-        return detail || 'Impossible de partager la fenêtre. Utilisez « Capture de fenêtre » dans TikTok LIVE Studio.';
+        return detail || 'Impossible de partager la fenêtre DeepFaceLive.';
       }
 
       if (name === 'NotReadableError' || /device in use|could not start video source/i.test(detail)) {
@@ -328,15 +547,20 @@
     }
 
     function stopPreview() {
+      stopVirtualBackground();
       if (activeStream) {
         for (const track of activeStream.getTracks()) track.stop();
         activeStream = null;
       }
       preview.srcObject = null;
+      preview.hidden = false;
+      backgroundOutput.hidden = true;
       activeSource = '';
+      document.body.classList.remove('output-mode');
       shareWindowButton.disabled = false;
       startCameraButton.disabled = false;
       stopButton.disabled = true;
+      outputModeButton.disabled = true;
       setStatus('Aperçu arrêté.');
     }
 
@@ -356,7 +580,13 @@
       shareWindowButton.disabled = true;
       startCameraButton.disabled = true;
       stopButton.disabled = false;
+      outputModeButton.disabled = true;
       setStatus(message);
+      if (source === 'window' && backgroundImage) {
+        void enableVirtualBackground();
+      } else if (source === 'window') {
+        setBackgroundStatus('Fenêtre DeepFaceLive partagée. Choisis une image pour remplacer le décor.');
+      }
       for (const track of activeStream.getVideoTracks()) {
         track.addEventListener('ended', () => {
           if (activeStream && activeStream.getVideoTracks().includes(track)) stopPreview();
@@ -408,6 +638,14 @@
       }
     });
     stopButton.addEventListener('click', stopPreview);
+    backgroundFileInput.addEventListener('change', chooseBackgroundImage);
+    outputModeButton.addEventListener('click', enterOutputMode);
+    outputExitButton.addEventListener('click', leaveOutputMode);
+    window.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && document.body.classList.contains('output-mode')) {
+        leaveOutputMode();
+      }
+    });
     connectorRefreshButton.addEventListener('click', refreshConnector);
     connectorApplyButton.addEventListener('click', applyConnectorModel);
     connectorDeviceSelect.addEventListener('change', () => {
@@ -424,6 +662,9 @@
     });
     window.addEventListener('beforeunload', () => {
       if (activeStream) for (const track of activeStream.getTracks()) track.stop();
+      stopVirtualBackground();
+      if (selfieSegmenter) void selfieSegmenter.close();
+      if (backgroundImageUrl) URL.revokeObjectURL(backgroundImageUrl);
     });
     navigator.mediaDevices?.addEventListener?.('devicechange', () => {
       refreshCameras(cameraSelect.value).catch(error => setStatus(error.message, true));
@@ -431,7 +672,7 @@
     const canShareWindow = Boolean(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
     if (!canShareWindow) {
       shareWindowButton.disabled = true;
-      setStatus('Le partage de fenêtre n’est pas pris en charge par ce navigateur intégré. Utilisez « Capture de fenêtre » dans TikTok LIVE Studio et choisissez « DeepFaceLive output ».', true);
+      setStatus('Le partage de fenêtre n’est pas pris en charge ; le fond virtuel ne peut pas être activé dans ce navigateur.', true);
     }
     refreshCameras().catch(error => {
       if (canShareWindow) setStatus(mediaErrorMessage(error, 'camera'), true);
