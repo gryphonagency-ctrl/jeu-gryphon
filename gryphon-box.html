@@ -1992,6 +1992,53 @@
 
         // ==================== VIDÉO CADEAU (cadeau exact de 100 pièces) ====================
         let giftVideoAudioBlocked = false;
+        let pendingPlayerChoiceAnnouncement = '';
+
+        function isGiftMediaPlaying() {
+            return ['giftVideo', 'giftVideoAudio'].some(id => {
+                const media = document.getElementById(id);
+                return media && !media.paused && !media.ended;
+            });
+        }
+
+        function trySpeakPendingPlayerChoice() {
+            if (!pendingPlayerChoiceAnnouncement || isGiftMediaPlaying()) return;
+
+            const speech = window.speechSynthesis;
+            const Utterance = window.SpeechSynthesisUtterance;
+            if (!speech || typeof Utterance !== 'function') {
+                console.error('Annonce du choix impossible : la synthèse vocale est indisponible.');
+                addLiveLog('⚠️ Annonce vocale indisponible dans ce navigateur.');
+                pendingPlayerChoiceAnnouncement = '';
+                return;
+            }
+
+            const playerName = pendingPlayerChoiceAnnouncement;
+            pendingPlayerChoiceAnnouncement = '';
+            const utterance = new Utterance(`${playerName}, c'est à ton tour de choisir ta boîte. Écris le numéro d'une boîte de 1 à 12 dans le chat du direct.`);
+            utterance.lang = 'fr-FR';
+            utterance.rate = 0.95;
+            utterance.onerror = event => {
+                if (event.error === 'canceled' || event.error === 'interrupted') return;
+                console.error('Annonce vocale du choix impossible :', event.error);
+                addLiveLog('⚠️ L’annonce vocale du choix n’a pas pu être lue.');
+            };
+            speech.speak(utterance);
+        }
+
+        function announcePlayerChoice(playerName) {
+            pendingPlayerChoiceAnnouncement = cleanTikTokUsername(playerName) || 'Joueur';
+            trySpeakPendingPlayerChoice();
+        }
+
+        function stopPlayerChoiceSpeechForVideo() {
+            const speech = window.speechSynthesis;
+            if (!speech || (!speech.speaking && !speech.pending)) return;
+            if (gameState.phase === 'PLAYER_CHOICE' && gameState.realTurn && gameState.activePlayer) {
+                pendingPlayerChoiceAnnouncement = gameState.activePlayer;
+            }
+            speech.cancel();
+        }
 
         function playGiftVideo() {
             const v = document.getElementById('giftVideo');
@@ -2000,6 +2047,7 @@
                 addLiveLog('⚠️ Lecture cadeau impossible : vidéo ou piste audio manquante.');
                 return;
             }
+            stopPlayerChoiceSpeechForVideo();
             v.currentTime = 0;
             v.volume = 0;
             v.muted = true;
@@ -2012,6 +2060,7 @@
                     if (error.name !== 'AbortError') {
                         console.warn('Lecture de la vidéo cadeau bloquée par le navigateur :', error);
                     }
+                    trySpeakPendingPlayerChoice();
                 });
             }
             const audioPlayback = audio.play();
@@ -2025,6 +2074,7 @@
                         addLiveLog('⚠️ Le navigateur bloque le son automatique. Cliquez sur « Tester la vidéo » dans la régie pour autoriser le son avant le live.');
                     }
                     giftVideoAudioBlocked = true;
+                    trySpeakPendingPlayerChoice();
                 });
             }
         }
@@ -2039,17 +2089,23 @@
             const audio = document.getElementById('giftVideoAudio');
             if (!v || !audio) return;
             v.addEventListener('play', () => { giftPlaying = true; });
-            v.addEventListener('pause', () => { giftPlaying = false; });
+            v.addEventListener('pause', () => {
+                giftPlaying = false;
+                trySpeakPendingPlayerChoice();
+            });
             v.addEventListener('ended', () => {
                 giftPlaying = false;
                 audio.pause();
                 audio.currentTime = 0;
                 v.pause();
                 v.currentTime = 0;
+                trySpeakPendingPlayerChoice();
             });
+            audio.addEventListener('pause', trySpeakPendingPlayerChoice);
             audio.addEventListener('ended', () => {
                 v.pause();
                 v.currentTime = 0;
+                trySpeakPendingPlayerChoice();
             });
             v.addEventListener('loadedmetadata', () => { v.currentTime = 0.01; });  // affiche une image dès le chargement
             v.addEventListener('click', () => { addLiveLog('▶️ Vidéo lancée manuellement (clic).'); playGiftVideo(); });
@@ -2637,6 +2693,9 @@
                 }
             }
 
+            if (segment.type === 'PLAYER_CHOICE' && gameState.realTurn) {
+                announcePlayerChoice(player);
+            }
             renderBoxes();
             return segment.type === 'PLAYER_CHOICE' || segment.type === 'HOST_CHOICE';
         }

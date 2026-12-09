@@ -10,8 +10,12 @@ const inlineScriptEnd = gameHtml.indexOf('</script>', inlineScriptStart);
 const inlineScript = gameHtml.slice(inlineScriptStart + '<script>'.length, inlineScriptEnd);
 const layoutStart = inlineScript.indexOf('function syncWheelLayoutControls()');
 const layoutEnd = inlineScript.indexOf('function renderGiftQueue()', layoutStart);
+const saveStart = inlineScript.indexOf('function saveGameState()');
+const restoreStart = inlineScript.indexOf('function restoreSavedGameState()', saveStart);
+const restoreEnd = inlineScript.indexOf('// STRICTEMENT 3 SEGMENTS', restoreStart);
 assert.ok(inlineScriptStart >= 0 && inlineScriptEnd > inlineScriptStart);
 assert.ok(layoutStart >= 0 && layoutEnd > layoutStart);
+assert.ok(saveStart >= 0 && restoreStart > saveStart && restoreEnd > restoreStart);
 
 function createLayoutHarness() {
     const elements = new Map();
@@ -194,4 +198,51 @@ test('wheel can be dragged in placement mode and saves its new position', () => 
     assert.equal(harness.getSaves(), 1);
     assert.equal(harness.context.wheelDragState, null);
     assert.equal(harness.stageClasses.has('is-dragging'), false);
+});
+
+test('custom wheel placement survives saving and reloading the game', () => {
+    const storedValues = new Map();
+    const storage = {
+        getItem: key => storedValues.get(key) || null,
+        setItem: (key, value) => storedValues.set(key, value)
+    };
+    const setupPersistence = context => {
+        context.GAME_SAVE_KEY = 'gryphon-box-test';
+        context.boxes = Array.from({ length: 12 }, (_, index) => ({
+            id: index + 1,
+            stars: index,
+            opened: false,
+            winner: null
+        }));
+        context.gameState = {
+            ...context.gameState,
+            drawCount: 1,
+            changedSlotsCount: 12,
+            spinSpeed: 100,
+            soundEnabled: true,
+            wheelSoundVolume: 80,
+            giftVideoVolume: 100
+        };
+        context.localStorage = storage;
+        context.console = console;
+        vm.runInNewContext(
+            inlineScript.slice(saveStart, restoreStart) + inlineScript.slice(restoreStart, restoreEnd),
+            context
+        );
+    };
+
+    const original = createLayoutHarness();
+    setupPersistence(original.context);
+    original.context.updateWheelLayout('x', '23');
+    original.context.updateWheelLayout('y', '74');
+    original.context.updateWheelLayout('size', '560');
+
+    const reloaded = createLayoutHarness();
+    setupPersistence(reloaded.context);
+    assert.equal(vm.runInNewContext('restoreSavedGameState()', reloaded.context), true);
+    reloaded.context.initWheelLayout();
+
+    assert.deepEqual({ ...reloaded.context.wheelLayout }, { x: 23, y: 74, size: 560 });
+    assert.equal(reloaded.stageStyles['--wheel-left'], '351.5px');
+    assert.equal(reloaded.stageStyles['--wheel-top'], '336px');
 });
