@@ -294,6 +294,8 @@ function createMediaAdmin({
     canManage,
     canManageCarousel = canManage,
     canManageUser,
+    isAdminUser = () => false,
+    canUseGriffon = () => false,
     onOverlayRevoke,
     onOverlayUsernameChange = () => {},
     getTikTokUsername = () => '',
@@ -768,6 +770,9 @@ function createMediaAdmin({
         if (body.action === 'set-alert') {
             const event = typeof body.event === 'string' ? body.event.trim().toLowerCase().replace(/ /g, '_') : '';
             if (!EVENT_PATTERN.test(event)) throw fail('Nom d’évènement invalide (lettres, chiffres, _ ou -).');
+            if (event === 'comment_griffon' && !isAdminUser(owner)) {
+                throw fail('L’alerte Griffon est réservée aux comptes administrateur.', 403);
+            }
             const pick = (value, kind) => {
                 if (!value) return null;
                 const file = index.files.find(item => item.id === value);
@@ -853,6 +858,7 @@ function createMediaAdmin({
         const index = readIndex(owner);
         const source = carouselOnly ? index.carouselAlerts : index.alerts;
         for (const [event, alert] of Object.entries(source)) {
+            if (event === 'comment_griffon' && !isAdminUser(owner)) continue;
             alerts[event] = {
                 audioUrl: alert.audio ? `/media-files/${owner}/${alert.audio}` : null,
                 imageUrl: alert.image ? `/media-files/${owner}/${alert.image}` : null,
@@ -934,6 +940,7 @@ function createMediaAdmin({
             const alerts = {};
             try {
                 for (const [event, alert] of Object.entries(readIndex(owner).alerts)) {
+                    if (event === 'comment_griffon' && !canUseGriffon(req, owner)) continue;
                     alerts[event] = {
                         audioUrl: alert.audio ? `/media-files/${owner}/${alert.audio}` : null,
                         imageUrl: alert.image ? `/media-files/${owner}/${alert.image}` : null,
@@ -982,12 +989,17 @@ function createMediaAdmin({
         if (req.method === 'GET') {
             try {
                 const index = readIndex(user);
+                const mayUseGriffon = !carouselOnly && canUseGriffon(req, user);
                 send(res, 200, {
                     user,
                     files: index.files
                         .filter(file => !carouselOnly || file.kind === 'audio' || file.kind === 'video')
                         .map(file => publicFile(user, file)),
-                    alerts: carouselOnly ? index.carouselAlerts : index.alerts,
+                    alerts: carouselOnly
+                        ? index.carouselAlerts
+                        : Object.fromEntries(Object.entries(index.alerts).filter(([event]) =>
+                            event !== 'comment_griffon' || mayUseGriffon)),
+                    canUseGriffon: mayUseGriffon,
                     giftCatalog: carouselOnly ? index.giftCatalog : [],
                     overlayToolOrder: carouselOnly ? undefined : index.overlayToolOrder,
                     persistent,

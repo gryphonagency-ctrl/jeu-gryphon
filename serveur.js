@@ -1502,6 +1502,8 @@ const handleMedia = createMediaAdmin({
     canManage: canManageMedia,
     canManageCarousel: req => access.isAuthenticated(req),
     canManageUser: username => canUseCreatorOverlay(username),
+    isAdminUser: username => access.isAdminUser(username),
+    canUseGriffon: (req, owner) => access.isAdmin(req) && access.isAdminUser(owner),
     onOverlayRevoke: username => closeCreatorMediaOverlaySockets(username),
     onOverlayUsernameChange: (username, tiktokUsername) => {
         const previousUsername = store.getCreatorSettings(username).tiktokUsername || '';
