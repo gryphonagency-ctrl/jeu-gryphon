@@ -2639,7 +2639,10 @@ const server = http.createServer((req, res) => {
         res.end(JSON.stringify({
             owner,
             username: getTreasureOverlayTikTokUsername(owner),
-            enabled: settings.arcadeTreasureChestEnabled === true,
+            enabled: true,
+            visible: settings.arcadeTreasureOverlayVisible !== undefined
+                ? settings.arcadeTreasureOverlayVisible
+                : settings.arcadeTreasureChestEnabled !== false,
             resetAt: Number.isSafeInteger(settings.arcadeTreasureGiftResetAt)
                 ? settings.arcadeTreasureGiftResetAt
                 : 0,
@@ -2773,6 +2776,11 @@ const server = http.createServer((req, res) => {
             arcadeTreasureChestEnabled: username
                 ? creatorSettings.arcadeTreasureChestEnabled === true
                 : false,
+            arcadeTreasureOverlayVisible: username
+                ? creatorSettings.arcadeTreasureOverlayVisible !== undefined
+                    ? creatorSettings.arcadeTreasureOverlayVisible
+                    : creatorSettings.arcadeTreasureChestEnabled !== false
+                : false,
             arcadeTreasureLayoutEditing: username
                 ? creatorSettings.arcadeTreasureLayoutEditing === true
                 : false,
@@ -2799,10 +2807,12 @@ const server = http.createServer((req, res) => {
         readJsonBody(req, res, body => {
             const hasBigGiftSetting = Object.prototype.hasOwnProperty.call(body, 'arcadeBigGiftOverlayEnabled');
             const hasTreasureSetting = Object.prototype.hasOwnProperty.call(body, 'arcadeTreasureChestEnabled');
+            const hasTreasureVisibilitySetting = Object.prototype.hasOwnProperty.call(body, 'arcadeTreasureOverlayVisible');
             const hasTreasureLayoutEditingSetting = Object.prototype.hasOwnProperty.call(body, 'arcadeTreasureLayoutEditing');
-            if ((!hasBigGiftSetting && !hasTreasureSetting && !hasTreasureLayoutEditingSetting) ||
+            if ((!hasBigGiftSetting && !hasTreasureSetting && !hasTreasureVisibilitySetting && !hasTreasureLayoutEditingSetting) ||
                 (hasBigGiftSetting && typeof body.arcadeBigGiftOverlayEnabled !== 'boolean') ||
                 (hasTreasureSetting && typeof body.arcadeTreasureChestEnabled !== 'boolean') ||
+                (hasTreasureVisibilitySetting && typeof body.arcadeTreasureOverlayVisible !== 'boolean') ||
                 (hasTreasureLayoutEditingSetting && typeof body.arcadeTreasureLayoutEditing !== 'boolean')) {
                 res.writeHead(400, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
                 res.end(JSON.stringify({ message: 'Le réglage des overlays est invalide.' }));
@@ -2819,7 +2829,9 @@ const server = http.createServer((req, res) => {
             }
             if (hasTreasureSetting) {
                 store.setCreatorArcadeTreasureChestEnabled(username, body.arcadeTreasureChestEnabled);
-                if (!body.arcadeTreasureChestEnabled) closeTreasureOverlaySockets(username);
+            }
+            if (hasTreasureVisibilitySetting) {
+                store.setCreatorArcadeTreasureOverlayVisible(username, body.arcadeTreasureOverlayVisible);
             }
             if (hasTreasureLayoutEditingSetting) {
                 store.setCreatorTreasureLayoutEditing(username, body.arcadeTreasureLayoutEditing);
@@ -2828,6 +2840,7 @@ const server = http.createServer((req, res) => {
             const result = {};
             if (hasBigGiftSetting) result.arcadeBigGiftOverlayEnabled = body.arcadeBigGiftOverlayEnabled;
             if (hasTreasureSetting) result.arcadeTreasureChestEnabled = body.arcadeTreasureChestEnabled;
+            if (hasTreasureVisibilitySetting) result.arcadeTreasureOverlayVisible = body.arcadeTreasureOverlayVisible;
             if (hasTreasureLayoutEditingSetting) result.arcadeTreasureLayoutEditing = body.arcadeTreasureLayoutEditing;
             res.end(JSON.stringify(result));
         });
@@ -5069,7 +5082,6 @@ server.on('upgrade', (req, socket, head) => {
         : null;
     const canUseTreasureOverlay = Boolean(treasureSettings &&
         hasTreasureOverlayAccess(treasureOverlayOwner) &&
-        treasureSettings.arcadeTreasureChestEnabled === true &&
         getTreasureOverlayTikTokUsername(treasureOverlayOwner));
     const isTtsControlRequest = requestUrl.pathname === '/live-tts-control';
     const overlay = requestUrl.pathname === '/media-overlay-relay'
@@ -5177,9 +5189,7 @@ setInterval(() => {
             activeOverlay?.owner?.toLowerCase() !== connection.owner) socket.terminate();
     }
     for (const [socket, owner] of treasureOverlaySocketOwners) {
-        const settings = store.getCreatorSettings(owner);
-        if (settings.arcadeTreasureChestEnabled !== true ||
-            !getTreasureOverlayTikTokUsername(owner) ||
+        if (!getTreasureOverlayTikTokUsername(owner) ||
             !hasTreasureOverlayAccess(owner)) socket.terminate();
     }
 }, 30_000).unref();
@@ -5784,17 +5794,13 @@ wss.on('connection', (socket, req) => {
         }
         if (request.action !== 'CONNECT_TIKTOK') return;
 
-        const treasureSettings = treasureOverlayOwner
-            ? store.getCreatorSettings(treasureOverlayOwner)
-            : null;
         const requestedUsername = treasureOverlayOwner
             ? getTreasureOverlayTikTokUsername(treasureOverlayOwner)
             : String(request.username || '').trim().replace(/^@/, '');
-        if (treasureOverlayOwner &&
-            (treasureSettings?.arcadeTreasureChestEnabled !== true || !requestedUsername)) {
+        if (treasureOverlayOwner && !requestedUsername) {
             socket.send(JSON.stringify({
                 type: 'STATUS',
-                message: 'Le coffre est désactivé ou son pseudo TikTok est manquant.'
+                message: 'Le pseudo TikTok du live est manquant.'
             }));
             socket.terminate();
             return;

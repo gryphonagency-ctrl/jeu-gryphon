@@ -187,6 +187,7 @@
                     settings.owner || '',
                     settings.username || ''
                 );
+                setTreasureOverlayVisible(settings.visible === true);
                 resetTreasureGiftsFromServer(settings.resetAt);
                 applyTreasureLayout();
                 return;
@@ -634,13 +635,17 @@
         if (location.pathname === '/arcade-treasure-overlay.html') {
             if (treasureStage) treasureStage.remove();
             treasureStage = null;
-            window.dispatchEvent(new CustomEvent('arcade:gingerbread-enabled', {
-                detail: { enabled: treasureChestEnabled }
-            }));
             return;
         }
         if (treasureStage) treasureStage.remove();
         treasureStage = null;
+    }
+
+    function setTreasureOverlayVisible(visible) {
+        if (location.pathname !== '/arcade-treasure-overlay.html') return;
+        window.dispatchEvent(new CustomEvent('arcade:gingerbread-visibility', {
+            detail: { visible: visible === true }
+        }));
     }
 
     function setTreasureLayout(layout) {
@@ -798,7 +803,9 @@
             if (event.key === 'ga-arcade-treasure-setting') {
                 const setting = JSON.parse(event.newValue);
                 if (setting.username && setting.username.toLowerCase() === treasureOwner.toLowerCase()) {
-                    setTreasureChestEnabled(setting.enabled, setting.username, treasureSourceUsername);
+                    setTreasureOverlayVisible(
+                        typeof setting.visible === 'boolean' ? setting.visible : setting.enabled
+                    );
                 }
             } else if (event.key === TREASURE_LAYOUT_STORAGE_KEY) {
                 const setting = JSON.parse(event.newValue);
@@ -1484,7 +1491,7 @@
 
     window.ArcadeEffects = {
         config, paperPlane, giftBurst, fireworks, setSound, handleMessage: handle,
-        setTreasureChestEnabled,
+        setTreasureChestEnabled, setTreasureOverlayVisible,
         simulateShare: () => handle({ type: 'share', shareData: { messageId: '' } }),
         simulateBigGift: (username, coins) => handle({ type: 'gift', gift: { messageId: '', uniqueId: username || 'spectateur', coinCount: coins || config.bigGiftCoins } }),
         simulateLevelUp: (username, level = 2) => handle({
