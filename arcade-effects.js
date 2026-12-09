@@ -749,70 +749,23 @@
         treasureGiftItems.push(item);
         treasureGiftCount += safeCount;
         saveTreasureGifts();
-        if (location.pathname === '/arcade-treasure-overlay.html') {
-            const coins = Number(gift.coinCount) ||
-                (Number(gift.coinValue ?? gift.diamondCount ?? gift.diamonds) || 0) *
-                (Number(gift.repeatCount) || 1);
-            const safeCoins = Number.isFinite(coins) && coins > 0
-                ? Math.min(Number.MAX_SAFE_INTEGER, Math.floor(coins))
-                : 1;
-            window.dispatchEvent(new CustomEvent('arcade:gingerbread-gift', {
-                detail: {
-                    user: String(gift.uniqueId || gift.username || gift.nickname || 'Spectateur').slice(0, 32),
-                    gift: 'gift',
-                    label: item.name || 'Cadeau TikTok',
-                    count: safeCount,
-                    coins: safeCoins,
-                    imageUrl: item.imageUrl,
-                    giftSize: treasureLayout.giftSize
-                }
-            }));
-            return;
-        }
-        ensureTreasureStage();
-        renderTreasureGifts();
-        const items = treasureStage && treasureStage.querySelector('.ae-treasure-gifts');
-        const bounds = treasureZoneBounds();
-        const animatedSlots = new Set();
-        const slots = treasurePileSlots(bounds);
-        const firstSlot = (treasureGiftCount - safeCount) % slots.length;
-        const animatedCount = Math.min(safeCount, slots.length);
-        for (let offset = 0; offset < animatedCount; offset++) {
-            animatedSlots.add((firstSlot + offset) % slots.length);
-        }
-        let animationIndex = 0;
-        for (const slotIndex of animatedSlots) {
-            const giftElement = items && items.querySelector(`[data-pile-slot="${slotIndex}"]`);
-            if (!giftElement || typeof giftElement.animate !== 'function') continue;
-            giftElement.getAnimations().forEach(animation => animation.cancel());
-            const fallDistance = Math.max(180, window.innerHeight * 0.55);
-            const drift = slots[slotIndex].x + slots[slotIndex].width / 2 -
-                (bounds ? bounds.left + bounds.width / 2 : window.innerWidth / 2);
-            giftElement.animate([
-                {
-                    transform: `translate(${-drift}px, ${-fallDistance}px) rotate(0deg) scale(.55)`,
-                    opacity: 0,
-                    offset: 0,
-                    easing: 'cubic-bezier(.2,.7,.25,1)'
-                },
-                {
-                    transform: `translate(${drift * 0.08}px, 6px) rotate(${drift < 0 ? -9 : 9}deg) scale(1.05)`,
-                    opacity: 1,
-                    offset: 0.86,
-                    easing: 'cubic-bezier(.3,.7,.25,1)'
-                },
-                {
-                    transform: 'translate(0, 0) rotate(0deg) scale(1)',
-                    opacity: 1,
-                    offset: 1,
-                    easing: 'cubic-bezier(.3,.7,.25,1)'
-                }
-            ], {
-                duration: 850 + Math.random() * 250,
-                delay: Math.min(animationIndex++ * 55, 650),
-                fill: 'none'
-            });
-        }
+        const coins = Number(gift.coinCount) ||
+            (Number(gift.coinValue ?? gift.diamondCount ?? gift.diamonds) || 0) *
+            (Number(gift.repeatCount) || 1);
+        const safeCoins = Number.isFinite(coins) && coins > 0
+            ? Math.min(Number.MAX_SAFE_INTEGER, Math.floor(coins))
+            : 1;
+        window.dispatchEvent(new CustomEvent('arcade:gingerbread-gift', {
+            detail: {
+                user: String(gift.uniqueId || gift.username || gift.nickname || 'Spectateur').slice(0, 32),
+                gift: 'gift',
+                label: item.name || 'Cadeau TikTok',
+                count: safeCount,
+                coins: safeCoins,
+                imageUrl: item.imageUrl,
+                giftSize: treasureLayout.giftSize
+            }
+        }));
     }
 
     window.addEventListener('storage', event => {
