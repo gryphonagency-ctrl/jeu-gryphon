@@ -3,7 +3,7 @@
  *  - partage du live      -> petit avion en papier discret
  *  - gros cadeau (>= 100) -> bulle et feu d'artifice, réglables par compte
  *  - niveau Fan Club      -> média personnalisé plein écran, dans tous les jeux
- *  - cadeau reçu           -> son visuel réel est ajouté au coffre activable par compte
+ *  - cadeau reçu           -> tombe dans Maison Overlay, activable par compte
  * Le script écoute les WebSocket TikTok de la page : aucun jeu n'a besoin d'être modifié.
  */
 (function () {
@@ -162,12 +162,12 @@
         try {
             if (location.pathname === '/arcade-treasure-overlay.html') {
                 const token = new URLSearchParams(location.search).get('token');
-                if (!token) throw new Error('Le lien du coffre au trésor ne contient pas de jeton.');
+                if (!token) throw new Error('Le lien de Maison Overlay ne contient pas de jeton.');
                 const response = await fetch(
                     `/api/arcade-treasure-overlay-status?token=${encodeURIComponent(token)}`,
                     { credentials: 'same-origin', cache: 'no-store' }
                 );
-                if (!response.ok) throw new Error(`Overlay coffre HTTP ${response.status}`);
+                if (!response.ok) throw new Error(`Maison Overlay HTTP ${response.status}`);
                 const settings = await response.json();
                 if (!treasureDragActive && !treasureLayoutSaving) setTreasureLayout(settings.layout);
                 const sessionResponse = await fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' });
@@ -293,7 +293,7 @@
     }
     window.addEventListener('resize', resizeCanvas);
 
-    /* ---------- coffre au trésor ---------- */
+    /* ---------- Maison Overlay ---------- */
     const TREASURE_STORAGE_PREFIX = 'ga-arcade-treasure-gifts:';
     const TREASURE_LAYOUT_STORAGE_KEY = 'ga-arcade-treasure-layout';
     const TREASURE_EDIT_STORAGE_KEY = 'ga-arcade-treasure-layout-edit';
@@ -365,7 +365,7 @@
             return setting?.enabled === true &&
                 String(setting.username || '').toLowerCase() === treasureOwner.toLowerCase();
         } catch (error) {
-            console.warn('Le mode de déplacement du coffre ne peut pas être lu :', error.message);
+            console.warn('Le mode de déplacement de la zone cadeaux ne peut pas être lu :', error.message);
             return false;
         }
     }
@@ -524,6 +524,9 @@
         seenTreasureGifts.clear();
         saveTreasureGifts();
         renderTreasureGifts();
+        if (location.pathname === '/arcade-treasure-overlay.html') {
+            window.dispatchEvent(new CustomEvent('arcade:gingerbread-reset'));
+        }
     }
 
     function resetTreasureGiftsFromServer(resetAt) {
@@ -536,6 +539,9 @@
         seenTreasureGifts.clear();
         saveTreasureGifts();
         renderTreasureGifts();
+        if (location.pathname === '/arcade-treasure-overlay.html') {
+            window.dispatchEvent(new CustomEvent('arcade:gingerbread-reset'));
+        }
     }
 
     window.addEventListener('arcade:treasure-reset', event => {
@@ -543,7 +549,8 @@
     });
 
     function handleTreasureLiveState(data) {
-        if (!treasureChestEnabled ||
+        if (location.pathname !== '/arcade-treasure-overlay.html' ||
+            !treasureChestEnabled ||
             !treasureSourceUsername ||
             String(data.sourceTikTokUsername || '').trim().replace(/^@/, '').toLocaleLowerCase() !== treasureSourceUsername) return;
         if (data.type === 'LIVE_END') {
@@ -589,7 +596,7 @@
                 .filter(gift => gift.imageUrl || gift.name);
             treasureGiftItems = gifts;
         } catch (error) {
-            console.warn('Les cadeaux du coffre local ne peuvent pas être lus :', error.message);
+            console.warn('Les cadeaux de Maison Overlay ne peuvent pas être lus localement :', error.message);
             treasureGiftItems = [];
             treasureGiftCount = 0;
             treasureGiftResetAt = Date.now();
@@ -608,7 +615,7 @@
                 serverResetAt: treasureGiftServerResetAt
             }));
         } catch (error) {
-            console.warn('Les cadeaux du coffre ne peuvent pas être sauvegardés localement :', error.message);
+            console.warn('Les cadeaux de Maison Overlay ne peuvent pas être sauvegardés localement :', error.message);
         }
     }
 
@@ -624,13 +631,16 @@
             readTreasureGifts(nextOwner);
         }
         treasureChestEnabled = nextEnabled;
-        if (!treasureChestEnabled) {
+        if (location.pathname === '/arcade-treasure-overlay.html') {
             if (treasureStage) treasureStage.remove();
             treasureStage = null;
+            window.dispatchEvent(new CustomEvent('arcade:gingerbread-enabled', {
+                detail: { enabled: treasureChestEnabled }
+            }));
             return;
         }
-        if (!treasureStage || !treasureStage.isConnected) ensureTreasureStage();
-        applyTreasureLayout();
+        if (treasureStage) treasureStage.remove();
+        treasureStage = null;
     }
 
     function setTreasureLayout(layout) {
@@ -653,7 +663,7 @@
             body: JSON.stringify({ layout })
         }).then(async response => {
             const result = await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(result.message || 'Impossible d’enregistrer la position du coffre.');
+            if (!response.ok) throw new Error(result.message || 'Impossible d’enregistrer la position de la zone cadeaux.');
             setTreasureLayout(result.layout);
             localStorage.setItem(TREASURE_LAYOUT_STORAGE_KEY, JSON.stringify({
                 username: treasureOwner,
@@ -661,7 +671,7 @@
                 updatedAt: Date.now()
             }));
         }).catch(error => {
-            console.warn('La position du coffre n’a pas pu être enregistrée :', error.message);
+            console.warn('La position de la zone cadeaux n’a pas pu être enregistrée :', error.message);
         }).finally(() => {
             treasureLayoutSaving = false;
         });
@@ -710,7 +720,8 @@
     }
 
     function addTreasureGift(gift, sourceUsername) {
-        if (!treasureChestEnabled ||
+        if (location.pathname !== '/arcade-treasure-overlay.html' ||
+            !treasureChestEnabled ||
             !treasureSourceUsername ||
             String(sourceUsername || '').toLocaleLowerCase() !== treasureSourceUsername) return;
         const messageId = gift.messageId && `treasure:${gift.messageId}`;
@@ -738,6 +749,26 @@
         treasureGiftItems.push(item);
         treasureGiftCount += safeCount;
         saveTreasureGifts();
+        if (location.pathname === '/arcade-treasure-overlay.html') {
+            const coins = Number(gift.coinCount) ||
+                (Number(gift.coinValue ?? gift.diamondCount ?? gift.diamonds) || 0) *
+                (Number(gift.repeatCount) || 1);
+            const safeCoins = Number.isFinite(coins) && coins > 0
+                ? Math.min(Number.MAX_SAFE_INTEGER, Math.floor(coins))
+                : 1;
+            window.dispatchEvent(new CustomEvent('arcade:gingerbread-gift', {
+                detail: {
+                    user: String(gift.uniqueId || gift.username || gift.nickname || 'Spectateur').slice(0, 32),
+                    gift: 'gift',
+                    label: item.name || 'Cadeau TikTok',
+                    count: safeCount,
+                    coins: safeCoins,
+                    imageUrl: item.imageUrl,
+                    giftSize: treasureLayout.giftSize
+                }
+            }));
+            return;
+        }
         ensureTreasureStage();
         renderTreasureGifts();
         const items = treasureStage && treasureStage.querySelector('.ae-treasure-gifts');
@@ -805,7 +836,7 @@
                     renderTreasureGifts();
                 }
             } catch (error) {
-                console.warn('La remise à zéro du coffre reçue est invalide :', error.message);
+                console.warn('La remise à zéro de Maison Overlay reçue est invalide :', error.message);
             }
             return;
         }
@@ -825,7 +856,7 @@
                 applyTreasureLayout();
             }
         } catch (error) {
-            console.warn('Mise à jour du coffre reçue dans un format invalide :', error.message);
+            console.warn('Mise à jour de Maison Overlay reçue dans un format invalide :', error.message);
         }
     });
 

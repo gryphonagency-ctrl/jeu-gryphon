@@ -3,13 +3,59 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Overlay coffre au trésor · Griffon Arcade</title>
+    <title>Maison Overlay · Griffon Arcade</title>
     <style>
         html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; }
+        #gingerbread-house { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; pointer-events: none; visibility: hidden; }
     </style>
     <script src="/arcade-effects.js"></script>
 </head>
 <body>
+    <iframe id="gingerbread-house" title="Maison Overlay transparente"></iframe>
+    <script>
+        (() => {
+            const houseFrame = document.getElementById('gingerbread-house');
+            const pendingGifts = [];
+            let houseReady = false;
+            window.addEventListener('arcade:gingerbread-enabled', event => {
+                houseFrame.style.visibility = event.detail?.enabled === true ? 'visible' : 'hidden';
+            });
+            function sendHouseMessage(message) {
+                if (houseReady && houseFrame.contentWindow) {
+                    houseFrame.contentWindow.postMessage(message, location.origin);
+                }
+            }
+            window.addEventListener('arcade:gingerbread-gift', event => {
+                if (!event.detail || typeof event.detail !== 'object') return;
+                if (!houseReady) {
+                    if (pendingGifts.length >= 200) pendingGifts.shift();
+                    pendingGifts.push(event.detail);
+                    return;
+                }
+                sendHouseMessage({ type: 'GA_GINGERBREAD_GIFT', gift: event.detail });
+            });
+            window.addEventListener('arcade:gingerbread-reset', () => {
+                pendingGifts.length = 0;
+                sendHouseMessage({ type: 'GA_GINGERBREAD_RESET' });
+            });
+            window.addEventListener('message', event => {
+                if (event.source !== houseFrame.contentWindow ||
+                    event.origin !== location.origin ||
+                    event.data?.type !== 'GA_GINGERBREAD_READY') return;
+                houseReady = true;
+                for (const gift of pendingGifts.splice(0)) {
+                    sendHouseMessage({ type: 'GA_GINGERBREAD_GIFT', gift });
+                }
+            });
+            fetch('/maison-en-pain-epices-overlay.txt', { cache: 'no-store' })
+                .then(response => {
+                    if (!response.ok) throw new Error(`Maison Overlay HTTP ${response.status}`);
+                    return response.text();
+                })
+                .then(source => { houseFrame.srcdoc = source; })
+                .catch(error => console.error('Impossible de charger Maison Overlay :', error));
+        })();
+    </script>
     <script>
         (() => {
             const token = new URLSearchParams(location.search).get('token');
@@ -27,7 +73,7 @@
                         window.ArcadeEffects.setTreasureChestEnabled(false, '', '');
                         return;
                     }
-                    if (!response.ok) throw new Error(`Overlay coffre HTTP ${response.status}`);
+                    if (!response.ok) throw new Error(`Maison Overlay HTTP ${response.status}`);
                     settings = await response.json();
                     window.ArcadeEffects.setTreasureChestEnabled(
                         settings.enabled === true,
@@ -38,7 +84,7 @@
                         detail: { resetAt: settings.resetAt }
                     }));
                 } catch (error) {
-                    console.warn('Impossible de vérifier le lien du coffre :', error.message);
+                    console.warn('Impossible de vérifier le lien de Maison Overlay :', error.message);
                     retryTimer = setTimeout(connect, 15000);
                     return;
                 }
@@ -60,7 +106,7 @@
                             }));
                         }
                     } catch (error) {
-                        console.warn('Commande du coffre reçue dans un format invalide :', error.message);
+                        console.warn('Commande de Maison Overlay reçue dans un format invalide :', error.message);
                     }
                 });
                 socket.addEventListener('close', () => {
