@@ -17,7 +17,8 @@ function createTreasureSettingsStore() {
     vm.runInNewContext(
         `${source.slice(start, end)}; globalThis.treasureSettingsStore = {
             setCreatorArcadeTreasureChestEnabled,
-            setCreatorArcadeTreasureOverlayVisible
+            setCreatorArcadeTreasureOverlayVisible,
+            setCreatorArcadeTreasureOverlayScale
         };`,
         context
     );
@@ -40,4 +41,14 @@ test('treasure visibility can be changed independently and rejects non-booleans'
 
     assert.equal(store.creatorSettings.alice.arcadeTreasureOverlayVisible, false);
     assert.throws(() => setCreatorArcadeTreasureOverlayVisible('alice', 'false'), /must be a boolean/i);
+});
+
+test('game overlay scale accepts 1 percent and rejects values outside the slider range', () => {
+    const { store, setCreatorArcadeTreasureOverlayScale } = createTreasureSettingsStore();
+
+    setCreatorArcadeTreasureOverlayScale('alice', 1);
+
+    assert.equal(store.creatorSettings.alice.arcadeTreasureOverlayScale, 1);
+    assert.throws(() => setCreatorArcadeTreasureOverlayScale('alice', 0), /integer from 1 to 100/i);
+    assert.throws(() => setCreatorArcadeTreasureOverlayScale('alice', 101), /integer from 1 to 100/i);
 });

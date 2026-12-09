@@ -10,15 +10,19 @@ test("le serveur n’injecte pas les overlays dans la télévision mais les cons
     const start = server.indexOf("function injectArcadeScripts(");
     const end = server.indexOf("\nfunction normalizeAdminDashboardLayout", start);
     assert.ok(start >= 0 && end > start);
-    const inject = runInNewContext(`(${server.slice(start, end).trim()})`);
+    const inject = runInNewContext(`(${server.slice(start, end).trim()})`, {
+        tiktokFreeGames: { requiresTikTokAccess: () => false }
+    });
     const screen = read("../../coin-pusher-2000/views/index.html");
     assert.equal(inject(screen, "/coin-pusher-2000/views/index.html"), screen);
-    const game = inject("<html><head></head><body></body></html>", "/coin-pusher-2000.html");
-    assert.match(game, /src="\/arcade-effects\.js\?v=coin-pusher-screen-clean"/);
+    const game = inject("<html><head></head><body></body></html>", "/coin-pusher-2000.html", false, true);
+    assert.match(game, /window\.__ARCADE_GAME_PAGE__=true/);
+    assert.match(game, /src="\/arcade-effects\.js\?v=coin-pusher-screen-clean-maison-scale"/);
     assert.match(game, /src="\/arcade-stars\.js"/);
     assert.match(game, /src="\/arcade-presence\.js"/);
-    assert.match(inject("<html><head></head><body></body></html>", "/autre-jeu.html"), /src="\/arcade-effects\.js"/);
-    assert.equal((server.match(/injectArcadeScripts\(content\.toString\('utf8'\), pathname\)/g) || []).length, 2);
+    assert.match(inject("<html><head></head><body></body></html>", "/autre-jeu.html"), /src="\/arcade-effects\.js(?:\?[^"]*)?"/);
+    assert.equal((server.match(/injectArcadeScripts\(content\.toString\('utf8'\), pathname/g) || []).length, 2);
+    assert.match(server, /injectArcadeScripts\(content\.toString\('utf8'\), pathname, true, true\)/);
 });
 
 test("la vidéo masque les éléments de démonstration et le filtre de la télévision", () => {

@@ -833,7 +833,7 @@ function getPublicTikTokPlayer(player, owner) {
     };
 }
 
-function injectArcadeScripts(html, pathname, hasArcadeGameAccess = false) {
+function injectArcadeScripts(html, pathname, hasArcadeGameAccess = false, isGamePage = false) {
     if (pathname === '/coin-pusher-2000/views/index.html' || pathname === '/confidentialite.html') return html;
     const insertBeforeDocumentEnd = (content, script) => {
         // Le premier </body> peut appartenir a un document embarque dans un script.
@@ -864,14 +864,17 @@ function injectArcadeScripts(html, pathname, hasArcadeGameAccess = false) {
     );
     const walletScript = '<script src="/arcade-stars.js" defer></script>';
     const presenceScript = '<script src="/arcade-presence.js" defer></script>';
+    const gameOverlayScript = isGamePage
+        ? '<script>window.__ARCADE_GAME_PAGE__=true;</script>'
+        : '';
     const effectsScript = pathname === '/coin-pusher-2000.html'
-        ? '<script src="/arcade-effects.js?v=coin-pusher-screen-clean"></script>'
-        : '<script src="/arcade-effects.js?v=griffon-custom-media"></script>';
+        ? '<script src="/arcade-effects.js?v=coin-pusher-screen-clean-maison-scale"></script>'
+        : '<script src="/arcade-effects.js?v=griffon-custom-media-maison-scale"></script>';
     content = /<head\b[^>]*>/i.test(content)
-        ? content.replace(/<head\b[^>]*>/i, match => `${match}${effectsScript}`)
+        ? content.replace(/<head\b[^>]*>/i, match => `${match}${gameOverlayScript}${effectsScript}`)
         : /<script\b/i.test(content)
-            ? content.replace(/<script\b/i, `${effectsScript}$&`)
-            : insertBeforeDocumentEnd(content, effectsScript);
+            ? content.replace(/<script\b/i, `${gameOverlayScript}${effectsScript}$&`)
+            : insertBeforeDocumentEnd(content, `${gameOverlayScript}${effectsScript}`);
     if (!/<script\b[^>]*src=["']\/arcade-stars\.js["']/i.test(content)) {
         content = /<head\b[^>]*>/i.test(content)
             ? content.replace(/<head\b[^>]*>/i, match => `${match}${walletScript}`)
@@ -2781,6 +2784,9 @@ const server = http.createServer((req, res) => {
                     ? creatorSettings.arcadeTreasureOverlayVisible
                     : creatorSettings.arcadeTreasureChestEnabled !== false
                 : false,
+            arcadeTreasureOverlayScale: Number.isInteger(creatorSettings.arcadeTreasureOverlayScale)
+                ? creatorSettings.arcadeTreasureOverlayScale
+                : 16,
             arcadeTreasureLayoutEditing: username
                 ? creatorSettings.arcadeTreasureLayoutEditing === true
                 : false,
@@ -2808,11 +2814,16 @@ const server = http.createServer((req, res) => {
             const hasBigGiftSetting = Object.prototype.hasOwnProperty.call(body, 'arcadeBigGiftOverlayEnabled');
             const hasTreasureSetting = Object.prototype.hasOwnProperty.call(body, 'arcadeTreasureChestEnabled');
             const hasTreasureVisibilitySetting = Object.prototype.hasOwnProperty.call(body, 'arcadeTreasureOverlayVisible');
+            const hasTreasureScaleSetting = Object.prototype.hasOwnProperty.call(body, 'arcadeTreasureOverlayScale');
             const hasTreasureLayoutEditingSetting = Object.prototype.hasOwnProperty.call(body, 'arcadeTreasureLayoutEditing');
-            if ((!hasBigGiftSetting && !hasTreasureSetting && !hasTreasureVisibilitySetting && !hasTreasureLayoutEditingSetting) ||
+            if ((!hasBigGiftSetting && !hasTreasureSetting && !hasTreasureVisibilitySetting && !hasTreasureScaleSetting && !hasTreasureLayoutEditingSetting) ||
                 (hasBigGiftSetting && typeof body.arcadeBigGiftOverlayEnabled !== 'boolean') ||
                 (hasTreasureSetting && typeof body.arcadeTreasureChestEnabled !== 'boolean') ||
                 (hasTreasureVisibilitySetting && typeof body.arcadeTreasureOverlayVisible !== 'boolean') ||
+                (hasTreasureScaleSetting &&
+                    (!Number.isInteger(body.arcadeTreasureOverlayScale) ||
+                        body.arcadeTreasureOverlayScale < 1 ||
+                        body.arcadeTreasureOverlayScale > 100)) ||
                 (hasTreasureLayoutEditingSetting && typeof body.arcadeTreasureLayoutEditing !== 'boolean')) {
                 res.writeHead(400, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
                 res.end(JSON.stringify({ message: 'Le réglage des overlays est invalide.' }));
@@ -2833,6 +2844,9 @@ const server = http.createServer((req, res) => {
             if (hasTreasureVisibilitySetting) {
                 store.setCreatorArcadeTreasureOverlayVisible(username, body.arcadeTreasureOverlayVisible);
             }
+            if (hasTreasureScaleSetting) {
+                store.setCreatorArcadeTreasureOverlayScale(username, body.arcadeTreasureOverlayScale);
+            }
             if (hasTreasureLayoutEditingSetting) {
                 store.setCreatorTreasureLayoutEditing(username, body.arcadeTreasureLayoutEditing);
             }
@@ -2841,6 +2855,7 @@ const server = http.createServer((req, res) => {
             if (hasBigGiftSetting) result.arcadeBigGiftOverlayEnabled = body.arcadeBigGiftOverlayEnabled;
             if (hasTreasureSetting) result.arcadeTreasureChestEnabled = body.arcadeTreasureChestEnabled;
             if (hasTreasureVisibilitySetting) result.arcadeTreasureOverlayVisible = body.arcadeTreasureOverlayVisible;
+            if (hasTreasureScaleSetting) result.arcadeTreasureOverlayScale = body.arcadeTreasureOverlayScale;
             if (hasTreasureLayoutEditingSetting) result.arcadeTreasureLayoutEditing = body.arcadeTreasureLayoutEditing;
             res.end(JSON.stringify(result));
         });
@@ -4395,7 +4410,7 @@ const server = http.createServer((req, res) => {
                 'Cache-Control': 'no-store',
                 'Content-Type': 'text/html; charset=utf-8'
             });
-            res.end(injectArcadeScripts(content.toString('utf8'), pathname));
+            res.end(injectArcadeScripts(content.toString('utf8'), pathname, true, true));
         });
         return;
     }
@@ -4534,7 +4549,7 @@ const server = http.createServer((req, res) => {
             }
             res.writeHead(200, headers);
             res.end(contentType.startsWith('text/html;')
-                ? injectArcadeScripts(content.toString('utf8'), pathname, hasArcadeGameAccess)
+                ? injectArcadeScripts(content.toString('utf8'), pathname, hasArcadeGameAccess, gameRouteIds.has(pathname))
                 : content);
         });
     } else {

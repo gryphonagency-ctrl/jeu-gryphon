@@ -200,6 +200,10 @@ function readStore() {
                     typeof settings.arcadeTreasureChestEnabled !== 'boolean') ||
                 (settings.arcadeTreasureOverlayVisible !== undefined &&
                     typeof settings.arcadeTreasureOverlayVisible !== 'boolean') ||
+                (settings.arcadeTreasureOverlayScale !== undefined &&
+                    (!Number.isInteger(settings.arcadeTreasureOverlayScale) ||
+                        settings.arcadeTreasureOverlayScale < 1 ||
+                        settings.arcadeTreasureOverlayScale > 100)) ||
                 (settings.arcadeTreasureLayoutEditing !== undefined &&
                     typeof settings.arcadeTreasureLayoutEditing !== 'boolean') ||
                 (settings.arcadeTreasureTikTokUsername !== undefined &&
@@ -990,6 +994,18 @@ function setCreatorArcadeTreasureOverlayVisible(username, visible) {
     });
 }
 
+function setCreatorArcadeTreasureOverlayScale(username, scale) {
+    if (!Number.isInteger(scale) || scale < 1 || scale > 100) {
+        throw new TypeError('Arcade treasure overlay scale must be an integer from 1 to 100.');
+    }
+    updateStore(store => {
+        const key = username.toLowerCase();
+        const settings = store.creatorSettings[key] || {};
+        settings.arcadeTreasureOverlayScale = scale;
+        store.creatorSettings[key] = settings;
+    });
+}
+
 function setCreatorTreasureLayoutEditing(username, enabled) {
     if (typeof enabled !== 'boolean') throw new TypeError('Treasure layout editing setting must be a boolean.');
     updateStore(store => {
@@ -1682,6 +1698,7 @@ module.exports = {
     setCreatorArcadeBigGiftOverlayEnabled,
     setCreatorArcadeTreasureChestEnabled,
     setCreatorArcadeTreasureOverlayVisible,
+    setCreatorArcadeTreasureOverlayScale,
     setCreatorTreasureLayoutEditing,
     setCreatorTreasureOverlaySettings,
     resetCreatorTreasureGifts,
