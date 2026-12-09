@@ -869,13 +869,10 @@
                         <p>Fond transparent : chaque cadeau TikTok reçu tombe par le toit et rebondit à l’intérieur de la maison. Les cadeaux restent affichés pendant le live et sont effacés à sa fin. La source fonctionne aussi pendant un Live Match.</p>
                         <label for="creator-treasure-gift-size">Taille des cadeaux dans la maison <output id="creator-treasure-gift-size-value">72 px</output></label>
                         <input id="creator-treasure-gift-size" type="range" min="24" max="144" step="4" value="72" aria-label="Taille des cadeaux dans Maison Overlay">
-                        <label for="creator-treasure-overlay-scale">Taille de Maison Overlay dans les jeux <output id="creator-treasure-overlay-scale-value">16 %</output></label>
-                        <input id="creator-treasure-overlay-scale" type="range" min="1" max="100" step="1" value="16" aria-label="Taille de Maison Overlay dans les jeux">
                         <div class="creator-overlay-options">
-                            <label><input id="creator-treasure-overlay" type="checkbox"> Afficher Maison Overlay sur le lien copié</label>
+                            <label><input id="creator-treasure-overlay" type="checkbox"> Activer Maison Overlay</label>
                         </div>
-                        <button id="creator-treasure-overlay-save" class="button button-secondary" type="button">Enregistrer l’affichage</button>
-                        <p>Masquer la maison ne désactive ni ne supprime le lien copié dans TikTok LIVE Studio.</p>
+                        <button id="creator-treasure-overlay-save" class="button button-secondary" type="button">Enregistrer Maison Overlay</button>
                         <button id="creator-treasure-overlay-reset" class="button button-secondary" type="button">Vider les cadeaux de la maison</button>
                         <p id="creator-treasure-overlay-status" class="checkout-status" role="status" aria-live="polite"></p>
                         <label for="creator-treasure-tiktok-username">Pseudo TikTok du live (sans @)</label>
@@ -2675,8 +2672,6 @@
             treasureStatus: document.getElementById('creator-treasure-overlay-status'),
             treasureGiftSize: document.getElementById('creator-treasure-gift-size'),
             treasureGiftSizeValue: document.getElementById('creator-treasure-gift-size-value'),
-            treasureOverlayScale: document.getElementById('creator-treasure-overlay-scale'),
-            treasureOverlayScaleValue: document.getElementById('creator-treasure-overlay-scale-value'),
             treasureTikTokUsername: document.getElementById('creator-treasure-tiktok-username'),
             treasureLinkCreate: document.getElementById('creator-treasure-overlay-link-create'),
             treasureUrl: document.getElementById('creator-treasure-overlay-url'),
@@ -2892,13 +2887,11 @@
                 overlayCard.faceAvatarLinkCreate.disabled = true;
             }
             overlayCard.account = session.username || null;
-            overlayCard.treasureEffect.checked = session.arcadeTreasureOverlayVisible === true;
+            overlayCard.treasureEffect.checked = session.arcadeTreasureChestEnabled === true;
             overlayCard.treasureTikTokUsername.value = session.arcadeTreasureTikTokUsername || '';
             overlayCard.treasureLayout = session.arcadeTreasureLayout || { x: 50, y: 82, width: 38, giftSize: 72 };
             overlayCard.treasureGiftSize.value = overlayCard.treasureLayout.giftSize || 72;
             overlayCard.treasureGiftSizeValue.value = `${overlayCard.treasureGiftSize.value} px`;
-            overlayCard.treasureOverlayScale.value = session.arcadeTreasureOverlayScale || 16;
-            overlayCard.treasureOverlayScaleValue.value = `${overlayCard.treasureOverlayScale.value} %`;
             overlayCard.treasureUrl.value = session.arcadeTreasureOverlayToken
                 ? `${location.origin}/arcade-treasure-overlay.html?token=${encodeURIComponent(session.arcadeTreasureOverlayToken)}`
                 : '';
@@ -3109,29 +3102,24 @@
             overlayCard.treasureEffectSave.disabled = true;
             overlayCard.treasureStatus.className = 'checkout-status';
             try {
-                const visible = overlayCard.treasureEffect.checked;
-                const scale = Number(overlayCard.treasureOverlayScale.value);
+                const enabled = overlayCard.treasureEffect.checked;
                 const response = await fetch('/api/arcade-effects-settings', {
                     method: 'POST',
                     credentials: 'same-origin',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        arcadeTreasureOverlayVisible: visible,
-                        arcadeTreasureOverlayScale: scale
-                    })
+                    body: JSON.stringify({ arcadeTreasureChestEnabled: enabled })
                 });
                 const result = await response.json().catch(() => ({}));
                 if (!response.ok) throw new Error(result.message || 'Impossible d’enregistrer Maison Overlay.');
                 try {
                     localStorage.setItem('ga-arcade-treasure-setting', JSON.stringify({
                         username: overlayCard.account,
-                        visible: result.arcadeTreasureOverlayVisible,
-                        scale: result.arcadeTreasureOverlayScale,
+                        enabled: result.arcadeTreasureChestEnabled,
                         updatedAt: Date.now()
                     }));
-                    overlayCard.treasureStatus.textContent = visible
-                        ? `Maison Overlay affichée ; taille dans les jeux : ${scale} %. Le lien reste actif et copiable.`
-                        : `Maison Overlay masquée sur le lien ; taille dans les jeux : ${scale} %.`;
+                    overlayCard.treasureStatus.textContent = enabled
+                        ? 'Maison Overlay activée : les cadeaux tombent dans la maison.'
+                        : 'Maison Overlay désactivée.';
                 } catch (error) {
                     console.warn('Maison Overlay est enregistrée, mais la mise à jour des autres onglets a échoué.', error);
                     overlayCard.treasureStatus.textContent = 'Réglages enregistrés. Recharge les jeux déjà ouverts pour les appliquer.';
@@ -3176,9 +3164,6 @@
         });
         overlayCard.treasureGiftSize.addEventListener('input', () => {
             overlayCard.treasureGiftSizeValue.value = `${overlayCard.treasureGiftSize.value} px`;
-        });
-        overlayCard.treasureOverlayScale.addEventListener('input', () => {
-            overlayCard.treasureOverlayScaleValue.value = `${overlayCard.treasureOverlayScale.value} %`;
         });
         overlayCard.treasureGiftSize.addEventListener('change', async () => {
             overlayCard.treasureGiftSize.disabled = true;

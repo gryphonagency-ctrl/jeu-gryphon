@@ -33,7 +33,6 @@
     let treasureGiftItems = [];
     let treasureGiftResetAt = 0;
     let treasureGiftServerResetAt = 0;
-    let treasureOverlayScale = 16;
     let mediaAlertPlaying = false;
     let mediaAlertVideo = null;
     let mediaAlertImage = null;
@@ -41,7 +40,6 @@
     let mediaAlertUnlockButton = null;
     let treasureLayout = { x: 50, y: 82, width: 38, giftSize: 72 };
     let treasureStage = null;
-    let treasureGameOverlayFrame = null;
     let layer = null, canvas = null, ctx = null, particles = [], raf = 0;
     let overlaySettingsRefreshInFlight = false;
     let accessExpiryAt = NaN;
@@ -189,7 +187,6 @@
                     settings.owner || '',
                     settings.username || ''
                 );
-                setTreasureOverlayVisible(settings.visible === true);
                 resetTreasureGiftsFromServer(settings.resetAt);
                 applyTreasureLayout();
                 return;
@@ -203,13 +200,10 @@
                 session.canAccessGames === true &&
                 session.arcadeBigGiftOverlayEnabled === true;
             setTreasureChestEnabled(
-                session.authenticated === true && Boolean(session.arcadeTreasureOverlayToken),
+                session.authenticated === true && session.arcadeTreasureChestEnabled === true,
                 session.username || '',
-                session.arcadeTreasureTikTokUsername || session.tiktokUsername || '',
-                session.arcadeTreasureOverlayToken || '',
-                session.arcadeTreasureOverlayScale
+                session.arcadeTreasureTikTokUsername || session.tiktokUsername || ''
             );
-            setTreasureOverlayScale(session.arcadeTreasureOverlayScale);
             setTreasureEditPermission(session.authenticated === true);
             treasureEditingEnabled = session.authenticated === true &&
                 session.arcadeTreasureLayoutEditing === true;
@@ -625,7 +619,7 @@
         }
     }
 
-    function setTreasureChestEnabled(enabled, owner, sourceUsername = '', token = '', scale = 16) {
+    function setTreasureChestEnabled(enabled, owner, sourceUsername = '') {
         const nextOwner = String(owner || '');
         treasureSourceUsername = String(sourceUsername || '').trim().replace(/^@/, '').toLocaleLowerCase();
         const ownerChanged = nextOwner.toLowerCase() !== treasureOwner.toLowerCase();
@@ -637,65 +631,16 @@
             readTreasureGifts(nextOwner);
         }
         treasureChestEnabled = nextEnabled;
-        if (window.__ARCADE_GAME_PAGE__ === true) {
-            if (treasureChestEnabled && token) {
-                ensureTreasureGameOverlay(token);
-                setTreasureOverlayScale(scale);
-            } else {
-                removeTreasureGameOverlay();
-            }
-        } else {
-            removeTreasureGameOverlay();
-        }
         if (location.pathname === '/arcade-treasure-overlay.html') {
             if (treasureStage) treasureStage.remove();
             treasureStage = null;
+            window.dispatchEvent(new CustomEvent('arcade:gingerbread-enabled', {
+                detail: { enabled: treasureChestEnabled }
+            }));
             return;
         }
         if (treasureStage) treasureStage.remove();
         treasureStage = null;
-    }
-
-    function ensureTreasureGameOverlay(token) {
-        if (!treasureGameOverlayFrame) {
-            treasureGameOverlayFrame = document.createElement('iframe');
-            treasureGameOverlayFrame.title = 'Maison Overlay dans le jeu';
-            treasureGameOverlayFrame.setAttribute('aria-hidden', 'true');
-            treasureGameOverlayFrame.style.cssText =
-                'position:fixed;top:0;left:50%;width:100vw;height:100vh;border:0;' +
-                'background:transparent;pointer-events:none;z-index:2147483000;' +
-                'transform-origin:top center;';
-            (document.body || document.documentElement).appendChild(treasureGameOverlayFrame);
-        }
-        const source = `/arcade-treasure-overlay.html?token=${encodeURIComponent(token)}&display=game`;
-        if (treasureGameOverlayFrame.dataset.source !== source) {
-            treasureGameOverlayFrame.dataset.source = source;
-            treasureGameOverlayFrame.src = source;
-        }
-        setTreasureOverlayScale(treasureOverlayScale);
-    }
-
-    function removeTreasureGameOverlay() {
-        if (treasureGameOverlayFrame) treasureGameOverlayFrame.remove();
-        treasureGameOverlayFrame = null;
-    }
-
-    function setTreasureOverlayScale(scale) {
-        treasureOverlayScale = Number.isInteger(scale)
-            ? Math.max(1, Math.min(100, scale))
-            : 16;
-        if (treasureGameOverlayFrame) {
-            treasureGameOverlayFrame.style.transform =
-                `translateX(-50%) scale(${treasureOverlayScale / 100})`;
-        }
-    }
-
-    function setTreasureOverlayVisible(visible) {
-        if (location.pathname !== '/arcade-treasure-overlay.html') return;
-        const gameDisplay = new URLSearchParams(location.search).get('display') === 'game';
-        window.dispatchEvent(new CustomEvent('arcade:gingerbread-visibility', {
-            detail: { visible: gameDisplay || visible === true }
-        }));
     }
 
     function setTreasureLayout(layout) {
@@ -804,23 +749,70 @@
         treasureGiftItems.push(item);
         treasureGiftCount += safeCount;
         saveTreasureGifts();
-        const coins = Number(gift.coinCount) ||
-            (Number(gift.coinValue ?? gift.diamondCount ?? gift.diamonds) || 0) *
-            (Number(gift.repeatCount) || 1);
-        const safeCoins = Number.isFinite(coins) && coins > 0
-            ? Math.min(Number.MAX_SAFE_INTEGER, Math.floor(coins))
-            : 1;
-        window.dispatchEvent(new CustomEvent('arcade:gingerbread-gift', {
-            detail: {
-                user: String(gift.uniqueId || gift.username || gift.nickname || 'Spectateur').slice(0, 32),
-                gift: 'gift',
-                label: item.name || 'Cadeau TikTok',
-                count: safeCount,
-                coins: safeCoins,
-                imageUrl: item.imageUrl,
-                giftSize: treasureLayout.giftSize
-            }
-        }));
+        if (location.pathname === '/arcade-treasure-overlay.html') {
+            const coins = Number(gift.coinCount) ||
+                (Number(gift.coinValue ?? gift.diamondCount ?? gift.diamonds) || 0) *
+                (Number(gift.repeatCount) || 1);
+            const safeCoins = Number.isFinite(coins) && coins > 0
+                ? Math.min(Number.MAX_SAFE_INTEGER, Math.floor(coins))
+                : 1;
+            window.dispatchEvent(new CustomEvent('arcade:gingerbread-gift', {
+                detail: {
+                    user: String(gift.uniqueId || gift.username || gift.nickname || 'Spectateur').slice(0, 32),
+                    gift: 'gift',
+                    label: item.name || 'Cadeau TikTok',
+                    count: safeCount,
+                    coins: safeCoins,
+                    imageUrl: item.imageUrl,
+                    giftSize: treasureLayout.giftSize
+                }
+            }));
+            return;
+        }
+        ensureTreasureStage();
+        renderTreasureGifts();
+        const items = treasureStage && treasureStage.querySelector('.ae-treasure-gifts');
+        const bounds = treasureZoneBounds();
+        const animatedSlots = new Set();
+        const slots = treasurePileSlots(bounds);
+        const firstSlot = (treasureGiftCount - safeCount) % slots.length;
+        const animatedCount = Math.min(safeCount, slots.length);
+        for (let offset = 0; offset < animatedCount; offset++) {
+            animatedSlots.add((firstSlot + offset) % slots.length);
+        }
+        let animationIndex = 0;
+        for (const slotIndex of animatedSlots) {
+            const giftElement = items && items.querySelector(`[data-pile-slot="${slotIndex}"]`);
+            if (!giftElement || typeof giftElement.animate !== 'function') continue;
+            giftElement.getAnimations().forEach(animation => animation.cancel());
+            const fallDistance = Math.max(180, window.innerHeight * 0.55);
+            const drift = slots[slotIndex].x + slots[slotIndex].width / 2 -
+                (bounds ? bounds.left + bounds.width / 2 : window.innerWidth / 2);
+            giftElement.animate([
+                {
+                    transform: `translate(${-drift}px, ${-fallDistance}px) rotate(0deg) scale(.55)`,
+                    opacity: 0,
+                    offset: 0,
+                    easing: 'cubic-bezier(.2,.7,.25,1)'
+                },
+                {
+                    transform: `translate(${drift * 0.08}px, 6px) rotate(${drift < 0 ? -9 : 9}deg) scale(1.05)`,
+                    opacity: 1,
+                    offset: 0.86,
+                    easing: 'cubic-bezier(.3,.7,.25,1)'
+                },
+                {
+                    transform: 'translate(0, 0) rotate(0deg) scale(1)',
+                    opacity: 1,
+                    offset: 1,
+                    easing: 'cubic-bezier(.3,.7,.25,1)'
+                }
+            ], {
+                duration: 850 + Math.random() * 250,
+                delay: Math.min(animationIndex++ * 55, 650),
+                fill: 'none'
+            });
+        }
     }
 
     window.addEventListener('storage', event => {
@@ -853,10 +845,7 @@
             if (event.key === 'ga-arcade-treasure-setting') {
                 const setting = JSON.parse(event.newValue);
                 if (setting.username && setting.username.toLowerCase() === treasureOwner.toLowerCase()) {
-                    setTreasureOverlayVisible(
-                        typeof setting.visible === 'boolean' ? setting.visible : setting.enabled
-                    );
-                    if (Number.isInteger(setting.scale)) setTreasureOverlayScale(setting.scale);
+                    setTreasureChestEnabled(setting.enabled, setting.username, treasureSourceUsername);
                 }
             } else if (event.key === TREASURE_LAYOUT_STORAGE_KEY) {
                 const setting = JSON.parse(event.newValue);
@@ -1542,7 +1531,7 @@
 
     window.ArcadeEffects = {
         config, paperPlane, giftBurst, fireworks, setSound, handleMessage: handle,
-        setTreasureChestEnabled, setTreasureOverlayVisible, setTreasureOverlayScale,
+        setTreasureChestEnabled,
         simulateShare: () => handle({ type: 'share', shareData: { messageId: '' } }),
         simulateBigGift: (username, coins) => handle({ type: 'gift', gift: { messageId: '', uniqueId: username || 'spectateur', coinCount: coins || config.bigGiftCoins } }),
         simulateLevelUp: (username, level = 2) => handle({

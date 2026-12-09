@@ -198,12 +198,6 @@ function readStore() {
                     typeof settings.arcadeBigGiftOverlayEnabled !== 'boolean') ||
                 (settings.arcadeTreasureChestEnabled !== undefined &&
                     typeof settings.arcadeTreasureChestEnabled !== 'boolean') ||
-                (settings.arcadeTreasureOverlayVisible !== undefined &&
-                    typeof settings.arcadeTreasureOverlayVisible !== 'boolean') ||
-                (settings.arcadeTreasureOverlayScale !== undefined &&
-                    (!Number.isInteger(settings.arcadeTreasureOverlayScale) ||
-                        settings.arcadeTreasureOverlayScale < 1 ||
-                        settings.arcadeTreasureOverlayScale > 100)) ||
                 (settings.arcadeTreasureLayoutEditing !== undefined &&
                     typeof settings.arcadeTreasureLayoutEditing !== 'boolean') ||
                 (settings.arcadeTreasureTikTokUsername !== undefined &&
@@ -979,29 +973,6 @@ function setCreatorArcadeTreasureChestEnabled(username, enabled) {
         const key = username.toLowerCase();
         const settings = store.creatorSettings[key] || {};
         settings.arcadeTreasureChestEnabled = enabled;
-        settings.arcadeTreasureOverlayVisible = enabled;
-        store.creatorSettings[key] = settings;
-    });
-}
-
-function setCreatorArcadeTreasureOverlayVisible(username, visible) {
-    if (typeof visible !== 'boolean') throw new TypeError('Arcade treasure overlay visibility must be a boolean.');
-    updateStore(store => {
-        const key = username.toLowerCase();
-        const settings = store.creatorSettings[key] || {};
-        settings.arcadeTreasureOverlayVisible = visible;
-        store.creatorSettings[key] = settings;
-    });
-}
-
-function setCreatorArcadeTreasureOverlayScale(username, scale) {
-    if (!Number.isInteger(scale) || scale < 1 || scale > 100) {
-        throw new TypeError('Arcade treasure overlay scale must be an integer from 1 to 100.');
-    }
-    updateStore(store => {
-        const key = username.toLowerCase();
-        const settings = store.creatorSettings[key] || {};
-        settings.arcadeTreasureOverlayScale = scale;
         store.creatorSettings[key] = settings;
     });
 }
@@ -1697,8 +1668,6 @@ module.exports = {
     getCreatorAvatarOverlayOwner,
     setCreatorArcadeBigGiftOverlayEnabled,
     setCreatorArcadeTreasureChestEnabled,
-    setCreatorArcadeTreasureOverlayVisible,
-    setCreatorArcadeTreasureOverlayScale,
     setCreatorTreasureLayoutEditing,
     setCreatorTreasureOverlaySettings,
     resetCreatorTreasureGifts,
