@@ -67,6 +67,8 @@ const adminDashboardWidgetIds = [
 const configuredMaxTikTokSessions = Number(process.env.MAX_TIKTOK_SESSIONS);
 const maxTikTokSessions = Number.isSafeInteger(configuredMaxTikTokSessions) &&
     configuredMaxTikTokSessions > 0 ? configuredMaxTikTokSessions : 25;
+const expiredManualAccountsHandled = new Set();
+const expiredSubscriptionAccountsHandled = new Set();
 const creatorTikTokDefaults = Object.freeze({ griffon: 'cityhunter698' });
 
 function resolveCreatorTikTokUsername(owner, fallback = '') {
@@ -762,6 +764,7 @@ function normalizeProgressOverlaySettings(settings, current) {
 
 function isManualAccountExpired(account, now = Date.now()) {
     if (account?.accessMode !== 'MANUAL' || account.accessExpiresAt === undefined) return false;
+    if (access.hasActiveSubscription(account, now)) return false;
     const expiresAt = Date.parse(account.accessExpiresAt);
     return !Number.isFinite(expiresAt) || expiresAt <= now;
 }
@@ -2740,6 +2743,7 @@ const server = http.createServer((req, res) => {
             isAdmin,
             username,
             hasSubscription,
+            accessExpiresAt,
             canUseTts,
             canAccessGames,
             creatorSettings,
@@ -2757,6 +2761,8 @@ const server = http.createServer((req, res) => {
             isPrimaryAdmin: access.isPrimaryAdmin(req),
             username,
             hasSubscription,
+            accessExpiresAt,
+            serverNow: Date.now(),
             canUseTts,
             canAccessGames,
             arcadeBigGiftOverlayEnabled: username
@@ -3140,16 +3146,52 @@ const server = http.createServer((req, res) => {
                     const password = typeof body.password === 'string' ? body.password : '';
                     const durationDays = Number(body.durationDays);
                     if (!/^[a-zA-Z0-9._@-]{1,64}$/.test(username) ||
-                        access.isAdminUser(username) ||
-                        access.hasConfiguredUser(username) ||
-                        store.getAccount(username)) {
+                        access.isAdminUser(username)) {
                         throw invalidAdminInput('Choisis un identifiant valide qui n’est pas déjà utilisé.');
-                    }
-                    if (password.length < 12 || password.length > 256) {
-                        throw invalidAdminInput('Le mot de passe doit contenir de 12 à 256 caractères.');
                     }
                     if (!Number.isSafeInteger(durationDays) || durationDays < 1 || durationDays > 3650) {
                         throw invalidAdminInput('La durée d’accès doit être un nombre entier de 1 à 3 650 jours.');
+                    }
+                    const existingAccount = store.getAccount(username);
+                    if (existingAccount) {
+                        if (existingAccount.accessMode !== 'MANUAL' &&
+                            access.hasActiveSubscription(existingAccount)) {
+                            throw invalidAdminInput('Ce compte a un abonnement actif. Gère son accès dans sa fiche membre.');
+                        }
+                        const renewed = store.grantManualAccess(username, durationDays);
+                        if (!renewed) {
+                            throw invalidAdminInput('Impossible de réactiver ce compte.');
+                        }
+                        store.setCreatorServiceAccess(username, 'games', true);
+                        store.setCreatorServiceAccess(username, 'tts', true);
+                        access.revokeUserSessions(username);
+                        res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
+                        res.end(JSON.stringify({
+                            success: true,
+                            username,
+                            ...renewed,
+                            renewed: true
+                        }));
+                        return;
+                    }
+
+                    if (access.hasConfiguredUser(username)) {
+                        store.restoreCreatorAccess(username);
+                        store.setCreatorServiceAccess(username, 'games', true);
+                        store.setCreatorServiceAccess(username, 'tts', true);
+                        access.revokeUserSessions(username);
+                        res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
+                        res.end(JSON.stringify({
+                            success: true,
+                            username,
+                            accessExpiresAt: null,
+                            configuredAccount: true
+                        }));
+                        return;
+                    }
+
+                    if (password.length < 12 || password.length > 256) {
+                        throw invalidAdminInput('Le mot de passe doit contenir de 12 à 256 caractères.');
                     }
                     const salt = crypto.randomBytes(16).toString('hex');
                     const createdAt = new Date();
@@ -5137,17 +5179,6 @@ setInterval(() => {
             !getTreasureOverlayTikTokUsername(owner) ||
             !hasTreasureOverlayAccess(owner)) socket.terminate();
     }
-    for (const [username, account] of store.listAccounts()) {
-        if (!account.subscriptionId || access.hasActiveSubscription(account)) continue;
-        closeAuthenticatedSockets(username);
-        closeCreatorTikTokOverlaySockets(username);
-        closeTtsControlSockets(username);
-        const source = store.getAccountLiveTts(username);
-        if (source) closeLiveTtsSockets(source.username);
-        for (const [clientId, session] of applicationPresence) {
-            if (session.username.toLowerCase() === username) applicationPresence.delete(clientId);
-        }
-    }
 }, 30_000).unref();
 
 const sessions = new Map();
@@ -5953,7 +5984,7 @@ server.requestTimeout = 15 * 60 * 1000;
 server.listen(port, '0.0.0.0', () => {
     restoreStarsFromSeed();
     dbSync.startBackups();
-    sweepExpiredManualAccounts();
+    sweepExpiredAccess();
     if (!centralTikTokSessionKey) {
         console.error('Surveillance TikTok centrale désactivée : LIVE_ALERT_TIKTOK_USERNAME est invalide.');
     } else {
@@ -5961,11 +5992,11 @@ server.listen(port, '0.0.0.0', () => {
     }
     setInterval(() => {
         try {
-            sweepExpiredManualAccounts();
+            sweepExpiredAccess();
         } catch (error) {
-            console.error('Échec du nettoyage des comptes expirés :', error);
+            console.error('Échec de la suspension des comptes expirés :', error);
         }
-    }, 60_000).unref();
+    }, 1_000).unref();
     console.log(`Serveur lancé sur le port ${port}`);
     if (!access.hasUsers) {
         console.warn('Accès aux jeux fermé : configure au moins un compte dans GAME_USERS_JSON.');
@@ -5989,11 +6020,12 @@ function restoreStarsFromSeed() {
 
 function sweepExpiredManualAccounts(now = Date.now()) {
     for (const [username, account] of store.listAccounts()) {
-        if (account.accessMode !== 'MANUAL') continue;
-        if (account.accessExpiresAt === undefined) continue;
-        const expiresAt = Date.parse(account.accessExpiresAt || '');
-        if (Number.isFinite(expiresAt) && expiresAt > now) continue;
-        const removedSources = store.removeCreator(username);
+        if (!isManualAccountExpired(account, now)) {
+            expiredManualAccountsHandled.delete(username);
+            continue;
+        }
+        if (expiredManualAccountsHandled.has(username)) continue;
+        expiredManualAccountsHandled.add(username);
         access.revokeUserSessions(username);
         for (const [clientId, session] of applicationPresence) {
             if (session.username.toLowerCase() === username) applicationPresence.delete(clientId);
@@ -6001,8 +6033,35 @@ function sweepExpiredManualAccounts(now = Date.now()) {
         closeAuthenticatedSockets(username);
         closeTtsControlSockets(username);
         closeTreasureOverlaySockets(username);
-        if (removedSources.ttsSource) closeLiveTtsSockets(removedSources.ttsSource.username);
-        if (removedSources.legacyTtsSource) closeLiveTtsSockets(removedSources.legacyTtsSource.username);
-        console.info(`Compte manuel ${username} et ses accès supprimés après expiration.`);
+        closeCreatorTikTokOverlaySockets(username);
+        const ttsSource = store.getAccountLiveTts(username);
+        if (ttsSource) closeLiveTtsSockets(ttsSource.username);
+        console.info(`Accès du compte manuel ${username} suspendu après expiration; ses réglages et liens sont conservés.`);
     }
+}
+
+function sweepExpiredSubscriptionAccounts(now = Date.now()) {
+    for (const [username, account] of store.listAccounts()) {
+        if (!account.subscriptionId || access.hasActiveSubscription(account, now) ||
+            account.accessMode === 'MANUAL') {
+            expiredSubscriptionAccountsHandled.delete(username);
+            continue;
+        }
+        if (expiredSubscriptionAccountsHandled.has(username)) continue;
+        expiredSubscriptionAccountsHandled.add(username);
+        access.revokeUserSessions(username);
+        for (const [clientId, session] of applicationPresence) {
+            if (session.username.toLowerCase() === username) applicationPresence.delete(clientId);
+        }
+        closeAuthenticatedSockets(username);
+        closeCreatorTikTokOverlaySockets(username);
+        closeTtsControlSockets(username);
+        const source = store.getAccountLiveTts(username);
+        if (source) closeLiveTtsSockets(source.username);
+    }
+}
+
+function sweepExpiredAccess(now = Date.now()) {
+    sweepExpiredManualAccounts(now);
+    sweepExpiredSubscriptionAccounts(now);
 }

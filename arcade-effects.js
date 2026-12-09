@@ -42,6 +42,119 @@
     let treasureStage = null;
     let layer = null, canvas = null, ctx = null, particles = [], raf = 0;
     let overlaySettingsRefreshInFlight = false;
+    let accessExpiryAt = NaN;
+    let accessExpiryUsername = '';
+    let accessExpiryServerOffset = 0;
+    let accessExpiryDismissedKey = '';
+    let accessExpiryAlert = null;
+
+    function ensureAccessExpiryAlert() {
+        if (accessExpiryAlert && accessExpiryAlert.isConnected) return accessExpiryAlert;
+        if (!document.getElementById('arcade-access-expiry-style')) {
+            const style = document.createElement('style');
+            style.id = 'arcade-access-expiry-style';
+            style.textContent = `
+#arcade-access-expiry-alert{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:18px;pointer-events:none}
+#arcade-access-expiry-alert[hidden]{display:none!important}
+#arcade-access-expiry-card{position:relative;width:min(620px,100%);box-sizing:border-box;padding:30px 28px 26px;border:2px solid rgba(255,204,0,.82);border-radius:20px;background:linear-gradient(145deg,rgba(23,28,47,.98),rgba(8,15,32,.98));box-shadow:0 24px 80px rgba(0,0,0,.68),0 0 42px rgba(255,190,40,.22);color:#fff;text-align:center;pointer-events:auto;font-family:Arial,sans-serif}
+#arcade-access-expiry-card h2{margin:0 34px 12px;color:#ffe08a;font-size:clamp(21px,4vw,30px);line-height:1.2}
+#arcade-access-expiry-countdown{display:block;margin:10px 0;color:#fff;font-size:clamp(28px,6vw,46px);font-weight:900;line-height:1.1}
+#arcade-access-expiry-copy{margin:0 auto 20px;max-width:490px;color:#e3e7f2;font-size:clamp(14px,2.4vw,17px);line-height:1.6}
+#arcade-access-expiry-contact{display:inline-flex;min-height:46px;align-items:center;justify-content:center;padding:0 20px;border:1px solid #fff36b;border-radius:12px;background:#fffc00;color:#171717;font-size:14px;font-weight:900;text-decoration:none}
+#arcade-access-expiry-contact:focus-visible,#arcade-access-expiry-close:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#arcade-access-expiry-close{position:absolute;top:10px;right:12px;width:36px;height:36px;border:1px solid rgba(255,255,255,.25);border-radius:50%;background:rgba(255,255,255,.08);color:#fff;font:700 23px/1 Arial,sans-serif;cursor:pointer}
+@media(max-width:480px){#arcade-access-expiry-card{padding:27px 19px 21px;border-radius:16px}}
+@media(prefers-reduced-motion:reduce){#arcade-access-expiry-alert{scroll-behavior:auto}}`;
+            document.head.appendChild(style);
+        }
+
+        const alert = document.createElement('div');
+        alert.id = 'arcade-access-expiry-alert';
+        alert.hidden = true;
+        alert.setAttribute('role', 'status');
+        alert.setAttribute('aria-live', 'polite');
+        const card = document.createElement('section');
+        card.id = 'arcade-access-expiry-card';
+        const close = document.createElement('button');
+        close.id = 'arcade-access-expiry-close';
+        close.type = 'button';
+        close.setAttribute('aria-label', 'Fermer le rappel jusqu’à la prochaine page');
+        close.textContent = '×';
+        close.addEventListener('click', () => {
+            accessExpiryDismissedKey = `${accessExpiryUsername}:${accessExpiryAt}`;
+            alert.hidden = true;
+        });
+        const heading = document.createElement('h2');
+        heading.id = 'arcade-access-expiry-heading';
+        const countdown = document.createElement('strong');
+        countdown.id = 'arcade-access-expiry-countdown';
+        const copy = document.createElement('p');
+        copy.id = 'arcade-access-expiry-copy';
+        const contact = document.createElement('a');
+        contact.id = 'arcade-access-expiry-contact';
+        contact.href = 'https://www.snapchat.com/add/gryphonagency';
+        contact.target = '_blank';
+        contact.rel = 'noreferrer';
+        contact.textContent = 'Me contacter sur Snapchat';
+        card.append(close, heading, countdown, copy, contact);
+        alert.appendChild(card);
+        (document.body || document.documentElement).appendChild(alert);
+        accessExpiryAlert = alert;
+        return alert;
+    }
+
+    function renderAccessExpiryWarning() {
+        if (!Number.isFinite(accessExpiryAt)) {
+            if (accessExpiryAlert) accessExpiryAlert.hidden = true;
+            return;
+        }
+        const now = Date.now() + accessExpiryServerOffset;
+        const remaining = accessExpiryAt - now;
+        const isExpired = remaining <= 0;
+        if (!isExpired && remaining > 24 * 60 * 60 * 1000) {
+            if (accessExpiryAlert) accessExpiryAlert.hidden = true;
+            return;
+        }
+        const key = `${accessExpiryUsername}:${accessExpiryAt}`;
+        if (key === accessExpiryDismissedKey) {
+            if (accessExpiryAlert) accessExpiryAlert.hidden = true;
+            return;
+        }
+        const remainingHours = Math.ceil(remaining / (60 * 60 * 1000));
+        const alert = ensureAccessExpiryAlert();
+        alert.querySelector('#arcade-access-expiry-heading').textContent = isExpired
+            ? 'Ton accès à Griffon Arcade a expiré'
+            : 'Ton accès à Griffon Arcade arrive à expiration';
+        alert.querySelector('#arcade-access-expiry-countdown').textContent = isExpired
+            ? 'Accès expiré'
+            : remaining < 60 * 60 * 1000
+                ? 'Moins d’une heure'
+                : `${remainingHours} heure${remainingHours === 1 ? '' : 's'} restante${remainingHours === 1 ? '' : 's'}`;
+        alert.querySelector('#arcade-access-expiry-copy').textContent = isExpired
+            ? 'Tes jeux et overlays ne sont plus accessibles. Contacte-moi pour réactiver ton accès.'
+            : 'Après ce délai, tes jeux et overlays ne seront plus accessibles. Contacte-moi avant l’échéance pour renouveler ton accès.';
+        alert.hidden = false;
+    }
+
+    function updateAccessExpiryWarning(session) {
+        if (session.authenticated === true) {
+            const expiry = Date.parse(session.accessExpiresAt || '');
+            if (!Number.isFinite(expiry)) {
+                accessExpiryAt = NaN;
+                accessExpiryUsername = '';
+                renderAccessExpiryWarning();
+                return;
+            }
+            accessExpiryAt = expiry;
+            accessExpiryUsername = String(session.username || '');
+            const serverNow = Number(session.serverNow);
+            accessExpiryServerOffset = Number.isFinite(serverNow) ? serverNow - Date.now() : 0;
+        } else if (!Number.isFinite(accessExpiryAt) || accessExpiryAt > Date.now() + accessExpiryServerOffset) {
+            accessExpiryAt = NaN;
+            accessExpiryUsername = '';
+        }
+        renderAccessExpiryWarning();
+    }
 
     async function refreshOverlaySettings() {
         if (overlaySettingsRefreshInFlight || document.hidden) return;
@@ -60,6 +173,7 @@
                 const sessionResponse = await fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' });
                 if (!sessionResponse.ok) throw new Error(`Session HTTP ${sessionResponse.status}`);
                 const session = await sessionResponse.json();
+                updateAccessExpiryWarning(session);
                 setTreasureEditPermission(
                     session.authenticated === true &&
                     String(session.username || '').toLowerCase() === String(settings.owner || '').toLowerCase()
@@ -80,6 +194,7 @@
             const response = await fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' });
             if (!response.ok) throw new Error(`Session HTTP ${response.status}`);
             const session = await response.json();
+            updateAccessExpiryWarning(session);
             bigGiftFireworksEnabled = session.isAdmin !== true;
             bigGiftOverlayEnabled = session.authenticated === true &&
                 session.canAccessGames === true &&
@@ -107,6 +222,7 @@
     window.setInterval(() => {
         void refreshOverlaySettings();
     }, 30000);
+    window.setInterval(renderAccessExpiryWarning, 60000);
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) void refreshOverlaySettings();
     });

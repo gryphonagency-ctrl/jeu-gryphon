@@ -57,7 +57,8 @@ function isAuthenticated(req) {
     const administrator = isAdminUser(session.username);
     if (administrator) return true;
     const data = store.getSessionData(session.username);
-    if (data.creatorRemoved || (session.storeBacked && !data.account) || data.userRevoked) {
+    if (data.creatorRemoved || (session.storeBacked && !data.account) || data.userRevoked ||
+        hasExpiredAccess(data.account)) {
         sessions.delete(token);
         return false;
     }
@@ -88,6 +89,7 @@ function getSessionContext(req) {
             isAdmin: false,
             username: '',
             hasSubscription: false,
+            accessExpiresAt: null,
             canUseTts: false,
             canAccessGames: false,
             creatorSettings: {},
@@ -101,7 +103,8 @@ function getSessionContext(req) {
     const data = store.getSessionData(username);
     if ((!administrator && data.creatorRemoved) ||
         (session.storeBacked && !administrator && !data.account) ||
-        (!administrator && data.userRevoked)) {
+        (!administrator && data.userRevoked) ||
+        (!administrator && hasExpiredAccess(data.account, now))) {
         sessions.delete(token);
         return {
             authenticated: false,
@@ -109,6 +112,7 @@ function getSessionContext(req) {
             isAdmin: false,
             username: '',
             hasSubscription: false,
+            accessExpiresAt: null,
             canUseTts: false,
             canAccessGames: false,
             creatorSettings: {},
@@ -119,12 +123,8 @@ function getSessionContext(req) {
 
     const activeSubscription = hasActiveSubscription(data.account, now);
     const roomSettings = data.creatorSettings;
-    const manualAccessExpiresAt = data.account?.accessMode === 'MANUAL'
-        ? Date.parse(data.account.accessExpiresAt || '')
-        : NaN;
     const manualAccessExpired = data.account?.accessMode === 'MANUAL' &&
-        data.account.accessExpiresAt !== undefined &&
-        (!Number.isFinite(manualAccessExpiresAt) || manualAccessExpiresAt <= now);
+        hasExpiredAccess(data.account, now);
     const canUseRoom = administrator || (!manualAccessExpired &&
         (data.account?.accessMode === 'MANUAL' ||
             hasConfiguredUser(username) ||
@@ -136,6 +136,7 @@ function getSessionContext(req) {
         isAdmin: administrator,
         username,
         hasSubscription: activeSubscription,
+        accessExpiresAt: getAccessExpiresAt(data.account, now),
         canUseTts: canUseCreatorServiceFromData(username, 'tts', data, now),
         canAccessGames: canUseCreatorServiceFromData(username, 'games', data, now),
         creatorSettings: data.creatorSettings,
@@ -166,10 +167,7 @@ function canUseCreatorServiceFromData(username, service, data, now = Date.now())
     if (isAdminUser(username)) return true;
     if (data.creatorRemoved || data.userRevoked) return false;
     if (data.account?.accessMode === 'MANUAL') {
-        if (data.account.accessExpiresAt !== undefined) {
-            const accessExpiresAt = Date.parse(data.account.accessExpiresAt);
-            if (!Number.isFinite(accessExpiresAt) || accessExpiresAt <= now) return false;
-        }
+        if (hasExpiredAccess(data.account, now)) return false;
         return data.serviceRevocations[service] !== true &&
             data.serviceAccess[service] === true;
     }
@@ -186,6 +184,29 @@ function hasActiveSubscription(account, now = Date.now()) {
     if (!Number.isFinite(paidAt)) return false;
     const duration = account.plan === 'annuel' ? 365 : 30;
     return now < paidAt + duration * 24 * 60 * 60 * 1000;
+}
+
+function hasExpiredAccess(account, now = Date.now()) {
+    if (account?.accessMode === 'MANUAL' && hasActiveSubscription(account, now)) {
+        return false;
+    }
+    if (account?.accessMode === 'MANUAL' && account.accessExpiresAt !== undefined) {
+        const accessExpiresAt = Date.parse(account.accessExpiresAt);
+        return !Number.isFinite(accessExpiresAt) || accessExpiresAt <= now;
+    }
+    return Boolean(account?.subscriptionId) && !hasActiveSubscription(account, now);
+}
+
+function getAccessExpiresAt(account, now = Date.now()) {
+    if (account?.accessMode === 'MANUAL' && !hasActiveSubscription(account, now)) {
+        const manualExpiry = Date.parse(account.accessExpiresAt || '');
+        return Number.isFinite(manualExpiry) ? new Date(manualExpiry).toISOString() : null;
+    }
+    if (!account?.subscriptionId) return null;
+    const paidAt = Date.parse(account.lastPaymentAt || account.createdAt || '');
+    if (!Number.isFinite(paidAt)) return null;
+    const duration = account.plan === 'annuel' ? 365 : 30;
+    return new Date(paidAt + duration * 24 * 60 * 60 * 1000).toISOString();
 }
 
 function hasConfiguredUser(username) {
@@ -247,7 +268,8 @@ function login(username, password, req, res) {
         const providedHash = crypto.scryptSync(providedPassword, storedAccount.salt, 64);
         const storedHash = Buffer.from(storedAccount.passwordHash, 'hex');
         matches = (administrator || (
-            !store.isUserRevoked(normalizedUsername))) &&
+            !store.isUserRevoked(normalizedUsername) &&
+            !hasExpiredAccess(storedAccount, now))) &&
             storedHash.length === providedHash.length &&
             crypto.timingSafeEqual(providedHash, storedHash);
     } else if (configuredPassword !== undefined) {
@@ -271,7 +293,8 @@ function login(username, password, req, res) {
 
     loginAttempts.delete(clientKey);
     const token = crypto.randomBytes(32).toString('hex');
-    const manualSession = storedAccount?.accessMode === 'MANUAL';
+    const manualSession = storedAccount?.accessMode === 'MANUAL' &&
+        !hasActiveSubscription(storedAccount, now);
     const manualAccessExpiry = Date.parse(storedAccount?.accessExpiresAt || '');
     const sessionDurationMs = manualSession
         ? Number.isFinite(manualAccessExpiry)

@@ -1336,14 +1336,14 @@
                     </div>
                     <div class="admin-card live-sessions-card" data-admin-only>
                         <h3>🔒 Membres et accès aux jeux</h3>
-                        <p>Un seul endroit pour ajouter un membre (compte sans abonnement, supprimé à l’échéance) avec les jeux autorisés, puis ajouter ou retirer des jeux, verrouiller ou révoquer son accès. Un abonné actif a accès à tous les jeux pendant sa période payée.</p>
+                        <p>Un seul endroit pour ajouter un membre avec les jeux autorisés, puis ajouter ou retirer des jeux, verrouiller ou révoquer son accès. À l’échéance, l’accès est suspendu mais les réglages et liens d’overlay sont conservés pour une éventuelle réactivation.</p>
                         <form id="partner-form" class="creator-tts-manager">
-                            <h4>Ajouter un membre</h4>
-                            <label class="field"><span class="field-label">Identifiant (ex. gryphon.games)</span><input id="partner-username" required maxlength="64" pattern="[-A-Za-z0-9._@]+" autocomplete="off"></label>
-                            <label class="field"><span class="field-label">Mot de passe initial (12 caractères minimum)</span><input id="partner-password" type="password" required minlength="12" maxlength="256" autocomplete="new-password"></label>
+                            <h4>Ajouter ou réactiver un membre</h4>
+                            <label class="field"><span class="field-label">Identifiant (ex. gryphon.games)</span><input id="partner-username" required maxlength="64" pattern="[A-Za-z0-9._@\-]+" autocomplete="off"></label>
+                            <label class="field"><span class="field-label">Mot de passe (requis uniquement pour un nouveau compte)</span><input id="partner-password" type="password" minlength="12" maxlength="256" autocomplete="new-password"></label>
                             <label class="field"><span class="field-label">Durée d’accès (jours)</span><input id="partner-duration" type="number" required min="1" max="3650" step="1" value="365"></label>
                             <div id="partner-new-games" class="partner-games"></div>
-                            <button class="button button-primary" type="submit">Créer le compte et donner l’accès</button>
+                            <button class="button button-primary" type="submit">Créer ou réactiver l’accès</button>
                         </form>
                         <div id="partner-list" class="partner-list"><p>Aucun partenaire.</p></div>
                         <p id="partner-status" class="checkout-status" role="status" aria-live="polite"></p>
@@ -4309,7 +4309,7 @@
                 return;
             }
             submit.disabled = true;
-            setPartnerStatus('Création de l’accès…');
+            setPartnerStatus('Création ou réactivation de l’accès…');
             try {
                 const username = document.getElementById('partner-username').value;
                 const created = await submitCreatorAction({
@@ -4318,13 +4318,21 @@
                     password: document.getElementById('partner-password').value,
                     durationDays: Number(document.getElementById('partner-duration').value)
                 });
-                await submitCreatorAction({ action: 'game-access', accountUsername: created.username, gameIds });
+                if (!created.renewed && !created.configuredAccount) {
+                    await submitCreatorAction({ action: 'game-access', accountUsername: created.username, gameIds });
+                }
                 partnerForm.reset();
                 delete partnerList.dataset.dirty;
                 partnerNewGames.replaceChildren();
                 delete partnerNewGames.dataset.ready;
                 await refreshCreatorAdmin();
-                setPartnerStatus(`Accès donné à ${created.username} jusqu’au ${new Date(created.accessExpiresAt).toLocaleDateString('fr-FR')}.`, 'success');
+                if (created.configuredAccount) {
+                    setPartnerStatus(`Accès rétabli pour le compte existant ${created.username}. Son mot de passe est conservé.`, 'success');
+                } else if (created.renewed) {
+                    setPartnerStatus(`Accès réactivé pour ${created.username} jusqu’au ${new Date(created.accessExpiresAt).toLocaleDateString('fr-FR')}. Son mot de passe, ses réglages et ses liens d’overlay sont conservés.`, 'success');
+                } else {
+                    setPartnerStatus(`Accès donné à ${created.username} jusqu’au ${new Date(created.accessExpiresAt).toLocaleDateString('fr-FR')}.`, 'success');
+                }
             } catch (error) {
                 setPartnerStatus(error.message || 'Impossible de créer cet accès.', 'error');
             } finally {

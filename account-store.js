@@ -739,6 +739,15 @@ function setUserRevoked(username, revoked) {
     });
 }
 
+function restoreCreatorAccess(username) {
+    updateStore(store => {
+        const key = username.toLowerCase();
+        delete store.removedUsers[key];
+        delete store.revokedUsers[key];
+        delete store.revokedTtsLinks[key];
+    });
+}
+
 function removeCreator(username) {
     return updateStore(store => {
         const key = username.toLowerCase();
@@ -1338,6 +1347,36 @@ function createManualAccount(username, account) {
     });
 }
 
+function grantManualAccess(username, durationDays, now = new Date()) {
+    if (!Number.isSafeInteger(durationDays) || durationDays < 1 || durationDays > 3650 ||
+        !(now instanceof Date) || !Number.isFinite(now.getTime())) return null;
+
+    return updateStore(store => {
+        const key = username.toLowerCase();
+        const account = store.users[key];
+        if (!account) return null;
+
+        const currentExpiry = account.accessMode === 'MANUAL'
+            ? Date.parse(account.accessExpiresAt || '')
+            : NaN;
+        const renewalStartsAt = Number.isFinite(currentExpiry) && currentExpiry > now.getTime()
+            ? currentExpiry
+            : now.getTime();
+        const accessExpiresAt = new Date(
+            renewalStartsAt + durationDays * 24 * 60 * 60 * 1000
+        ).toISOString();
+        account.accessMode = 'MANUAL';
+        account.accessExpiresAt = accessExpiresAt;
+        account.durationDays = durationDays;
+        account.updatedAt = now.toISOString();
+        delete store.removedUsers[key];
+        delete store.revokedUsers[key];
+        delete store.revokedTtsLinks[key];
+
+        return { durationDays, accessExpiresAt };
+    });
+}
+
 function hasAccounts() {
     return Object.keys(readStore().users).length > 0;
 }
@@ -1594,6 +1633,7 @@ module.exports = {
     getLiveTtsSource,
     isUserRevoked,
     isCreatorRemoved,
+    restoreCreatorAccess,
     isCreatorServiceEnabled,
     isCreatorGameAllowed,
     listGames,
@@ -1647,6 +1687,7 @@ module.exports = {
     setFreeGameDefaultLimitMinutes,
     setTikTokFreeGamePlayerAccess,
     createManualAccount,
+    grantManualAccess,
     reserveCheckout,
     savePlans,
     setSubscriptionStatus,
