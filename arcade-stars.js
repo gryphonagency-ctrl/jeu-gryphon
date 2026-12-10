@@ -283,9 +283,11 @@
         }
     });
 
+    const isTreasurePreview = new URLSearchParams(location.search).get('treasurePreview') === '1';
     // Badge réservé à l'administrateur : total des étoiles dues à tous les joueurs.
     let owedBadge;
     async function refreshOwedTotal() {
+        if (isTreasurePreview) return;
         try {
             const response = await fetch('/api/tiktok-stars/leaderboard?scope=total', {
                 credentials: 'same-origin',
@@ -305,9 +307,11 @@
             // Hors connexion ou non administrateur : rien à afficher.
         }
     }
-    window.addEventListener('DOMContentLoaded', refreshOwedTotal);
-    window.addEventListener('arcade:wallet', () => window.setTimeout(refreshOwedTotal, 800));
-    window.setInterval(refreshOwedTotal, 30000);
+    if (!isTreasurePreview) {
+        window.addEventListener('DOMContentLoaded', refreshOwedTotal);
+        window.addEventListener('arcade:wallet', () => window.setTimeout(refreshOwedTotal, 800));
+        window.setInterval(refreshOwedTotal, 30000);
+    }
 
     const style = document.createElement('style');
     style.textContent = `
