@@ -3952,6 +3952,7 @@ const server = http.createServer((req, res) => {
         ['/arcade-treasure-overlay.html', [path.join(__dirname, 'arcade-treasure-overlay.html'), 'text/html; charset=utf-8']],
         ['/overlay-maison-hantee.html', [path.join(__dirname, 'overlay-maison-hantee.html'), 'text/html; charset=utf-8']],
         ['/overlay-traineau-pere-noel.html', [path.join(__dirname, 'overlay-traineau-pere-noel.html'), 'text/html; charset=utf-8']],
+        ['/overlay-gryphon-agency.html', [path.join(__dirname, 'overlay-gryphon-agency.html'), 'text/html; charset=utf-8']],
         ['/maison-en-pain-epices-preview.html', [path.join(__dirname, 'maison-en-pain-epices-overlay.txt'), 'text/html; charset=utf-8']],
         ['/maison-en-pain-epices-overlay.txt', [path.join(__dirname, 'maison-en-pain-epices-overlay.txt'), 'text/plain; charset=utf-8']],
         ['/avatar-face-tracker/app.js', [path.join(__dirname, 'avatar-face-tracker', 'app.js'), 'text/javascript; charset=utf-8']],
