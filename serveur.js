@@ -3793,6 +3793,21 @@ const server = http.createServer((req, res) => {
         res.end(JSON.stringify({ active, username: active ? source.username : null }));
         return;
     }
+    if (pathname === '/api/live-sessions' && req.method === 'GET') {
+        const liveSessions = [...sessions.values()]
+            .filter(session => session.isLive === true &&
+                session.clients.size > 0 &&
+                /^[a-zA-Z0-9._]{1,32}$/.test(session.username))
+            .map(session => ({ username: session.username }))
+            .sort((left, right) => left.username.localeCompare(right.username, 'fr', { sensitivity: 'base' }));
+        res.writeHead(200, {
+            'Cache-Control': 'no-store',
+            'Content-Type': 'application/json; charset=utf-8',
+            'X-Content-Type-Options': 'nosniff'
+        });
+        res.end(JSON.stringify({ sessions: liveSessions }));
+        return;
+    }
     if (pathname === '/api/admin/live-sessions' && req.method === 'GET') {
         if (!access.isAuthenticated(req) || !access.isAdmin(req)) {
             res.writeHead(403, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });

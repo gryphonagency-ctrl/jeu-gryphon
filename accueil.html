@@ -397,6 +397,15 @@
         .live-sessions-table .admin-actions { flex-wrap: nowrap; }
         .live-sessions-table .button { min-height: 34px; padding: 7px 10px; white-space: nowrap; font-size: 10px; }
         .live-sessions-table .button:disabled { cursor: not-allowed; opacity: .55; }
+        .public-live-status { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+        .public-live-status.error { color: #ff9a9a; }
+        .public-live-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,260px),1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+        .public-live-card { min-width: 0; border: 1px solid rgba(85,240,163,.38); border-radius: 12px; background: linear-gradient(135deg,rgba(16,54,49,.8),rgba(8,18,42,.9)); }
+        .public-live-card a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: 13px 15px; color: var(--ink); text-decoration: none; }
+        .public-live-card a:hover { background: rgba(85,240,163,.08); }
+        .public-live-username { overflow-wrap: anywhere; font-size: 16px; font-weight: 800; }
+        .public-live-badge { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 7px; color: #8dffc2; font-size: 10px; font-weight: 900; letter-spacing: .08em; }
+        .public-live-badge::before { width: 8px; height: 8px; border-radius: 50%; background: #55f0a3; box-shadow: 0 0 10px rgba(85,240,163,.75); content: ""; }
         .room-status { display: inline-flex; align-items: center; gap: 7px; font-weight: 850; }
         .room-status::before { width: 8px; height: 8px; border-radius: 50%; background: #8b8d98; content: ""; }
         .room-status.online::before { background: #55f0a3; box-shadow: 0 0 10px rgba(85,240,163,.65); }
@@ -1483,6 +1492,7 @@
             </a>
             <div class="nav-links">
                 <a href="#jeux">Les jeux</a>
+                <a href="#lives-en-cours">Lives en cours</a>
                 <a href="#abonnements">Abonnements</a>
                 <a href="#faq">FAQ</a>
                 <a class="nav-login" href="#connexion">Connexion ↗</a>
@@ -1563,6 +1573,15 @@
                 <div class="hero-floating-chip hero-chip-top"><i aria-hidden="true"></i> Les cadeaux font avancer la partie</div>
                 <div class="hero-floating-chip hero-chip-bottom"><strong>LIVE</strong><span>Le public joue avec toi</span></div>
             </div>
+        </section>
+
+        <section id="lives-en-cours" class="section wrap public-live-directory" aria-labelledby="public-live-title">
+            <div class="section-heading">
+                <div><p class="kicker blue-kicker">TikTok LIVE</p><h2 id="public-live-title">Créateurs en direct</h2></div>
+                <p class="section-intro">Découvre les créateurs actuellement en live et connectés à Griffon Arcade. Cette liste publique s’actualise automatiquement.</p>
+            </div>
+            <p id="public-live-status" class="public-live-status" role="status" aria-live="polite">Recherche des directs connectés…</p>
+            <ul id="public-live-list" class="public-live-list" aria-label="Créateurs TikTok en direct"></ul>
         </section>
 
         <section id="atouts" class="section wrap atouts" aria-labelledby="atouts-title">
@@ -3616,6 +3635,8 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
         const liveTtsRevoke = document.getElementById('live-tts-revoke');
         const liveSessionsList = document.getElementById('live-sessions-list');
         const liveSessionsStatus = document.getElementById('live-sessions-status');
+        const publicLiveList = document.getElementById('public-live-list');
+        const publicLiveStatus = document.getElementById('public-live-status');
         const adminSection = document.getElementById('administration');
         const adminOverlaySection = document.getElementById('admin-overlays');
         const creatorOverlaysSection = document.getElementById('creator-overlays');
@@ -3734,6 +3755,7 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
         let paypalSdkPromise;
         let paypalConfigurationPromise;
         let liveSessionsRefreshTimer;
+        let publicLiveRefreshInProgress = false;
         let starsLeaderboardRefreshTimer;
         let liveAdminRefreshInProgress = false;
         let starsRefreshInProgress = false;
@@ -7711,6 +7733,49 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
             liveSessionsStatus.textContent = error.message || 'Impossible de charger les lives.';
         }
 
+        async function refreshPublicLiveSessions() {
+            if (publicLiveRefreshInProgress) return;
+            publicLiveRefreshInProgress = true;
+            try {
+                const response = await fetch('/api/live-sessions', { cache: 'no-store' });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.message || 'Impossible de charger les lives.');
+                if (!Array.isArray(result.sessions) ||
+                    result.sessions.some(session =>
+                        !session || typeof session.username !== 'string' ||
+                        !/^[a-zA-Z0-9._]{1,32}$/.test(session.username))) {
+                    throw new Error('La liste publique des lives reçue est invalide.');
+                }
+                const items = result.sessions.map(session => {
+                    const item = document.createElement('li');
+                    const link = document.createElement('a');
+                    const username = document.createElement('span');
+                    const badge = document.createElement('span');
+                    item.className = 'public-live-card';
+                    link.href = `https://www.tiktok.com/@${encodeURIComponent(session.username)}/live`;
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                    username.className = 'public-live-username';
+                    username.textContent = `@${session.username}`;
+                    badge.className = 'public-live-badge';
+                    badge.textContent = 'EN DIRECT';
+                    link.append(username, badge);
+                    item.append(link);
+                    return item;
+                });
+                publicLiveList.replaceChildren(...items);
+                publicLiveStatus.className = 'public-live-status';
+                publicLiveStatus.textContent = result.sessions.length
+                    ? `${result.sessions.length} créateur${result.sessions.length === 1 ? '' : 's'} en direct · liste actualisée automatiquement.`
+                    : 'Aucun créateur connecté à un live TikTok pour le moment.';
+            } catch (error) {
+                publicLiveStatus.className = 'public-live-status error';
+                publicLiveStatus.textContent = error.message || 'Impossible de charger les lives.';
+            } finally {
+                publicLiveRefreshInProgress = false;
+            }
+        }
+
         async function refreshLiveSessions() {
             const response = await fetch('/api/admin/live-sessions', { credentials: 'same-origin' });
             const result = await response.json();
@@ -9358,6 +9423,10 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
             loginStatus.className = 'login-status error';
             loginStatus.textContent = error.message;
         });
+        void refreshPublicLiveSessions();
+        window.setInterval(() => {
+            if (!document.hidden) void refreshPublicLiveSessions();
+        }, 30000);
         loadGameCatalog().finally(() => {
             ensureGameLaunchLinks();
             updateGameLaunchVisibility();
