@@ -447,6 +447,10 @@
         .creator-voice-panel { position: static; align-self: start; border-color: rgba(85,240,163,.28); background: linear-gradient(155deg,rgba(85,240,163,.09),rgba(0,0,0,.16)); }
         .creator-voice-panel > strong { font-size: 18px; }
         .creator-voice-username { color: #8bffc2; font-size: 14px; font-weight: 900; }
+        .creator-voice-choice { display: grid; gap: 6px; margin: 14px 0; color: #c9d6f2; font-size: 12px; font-weight: 800; }
+        .creator-voice-choice select { width: min(100%,300px); min-height: 40px; padding: 8px 12px; border: 1px solid rgba(85,240,163,.38); border-radius: 10px; background: #081329; color: #fff; font: inherit; }
+        .creator-voice-choice-status { margin: 0 0 12px !important; font-size: 11px !important; }
+        .creator-voice-choice-status[data-state="error"] { color: #ffb5a6 !important; }
         .creator-voice-actions { display: grid; gap: 9px; }
         .creator-voice-actions .button { width: 100%; }
         .creator-stars-card { grid-column: 1 / -1; min-width: 0; align-self: start; }
@@ -1227,12 +1231,12 @@
                             <strong>🎆 Feu d’artifice</strong>
                             <p>Un lien privé à ajouter comme source navigateur dans OBS ou TikTok LIVE Studio : alertes, sons, vidéos et feux d’artifice, avec tous les jeux.</p>
                         </div>
-                        <p>Le feu d’artifice et son seuil ci-dessous s’appliquent aussi aux liens Maison Overlay. L’effet cadeau intégré aux jeux reste indépendant (seuil de 100 pièces).</p>
+                        <p>Le feu d’artifice et son seuil ci-dessous s’appliquent aussi aux liens Maison Overlay. L’effet cadeau des jeux reste indépendant (seuil de 100 pièces).</p>
                         <div class="creator-overlay-options">
                             <label><input id="creator-game-gift-overlay" type="checkbox" checked> Activer l’effet cadeau interactif dans les jeux</label>
                         </div>
                         <button id="creator-game-gift-overlay-save" class="button button-secondary" type="button">Enregistrer ce réglage</button>
-                        <p id="creator-game-gift-overlay-admin-note" hidden>Pour ce compte administrateur, la bulle reste disponible mais le feu d’artifice des cadeaux de 100 pièces et plus est masqué. Le réglage des autres comptes n’est pas modifié.</p>
+                        <p id="creator-game-gift-overlay-admin-note" hidden>Pour ce compte administrateur, la bulle reste disponible mais le feu d’artifice des cadeaux de 100 pièces et plus dans les jeux est masqué. Les liens Maison Overlay gardent leur réglage indépendant.</p>
                         <div class="creator-overlay-options creator-overlay-fire-settings">
                             <label><input id="creator-overlay-fire" type="checkbox" checked> Feu d’artifice sur les overlays</label>
                             <label>dès <input id="creator-overlay-threshold" type="number" min="1" max="100000" value="10"> pièces</label>
@@ -1434,6 +1438,15 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
                     <strong id="creator-voice-heading">TTS automatique du live</strong>
                     <span id="creator-voice-username" class="creator-voice-username">Aucun pseudo TikTok associé</span>
                     <p>La voix se connecte automatiquement quand ton live est connecté dans l’application. Tu peux la déconnecter ici; elle restera coupée jusqu’à la fin de ce live.</p>
+                    <label class="creator-voice-choice" for="creator-voice-gender">
+                        Voix de lecture
+                        <select id="creator-voice-gender" aria-describedby="creator-voice-choice-status">
+                            <option value="auto">Automatique</option>
+                            <option value="female">Voix féminine</option>
+                            <option value="male">Voix masculine</option>
+                        </select>
+                    </label>
+                    <p id="creator-voice-choice-status" class="creator-voice-choice-status" role="status" aria-live="polite" data-state="">Automatique utilise la voix française par défaut du navigateur.</p>
                     <div class="creator-voice-actions">
                         <button id="creator-voice-disable" class="button button-danger" type="button" disabled>Déconnecter le TTS</button>
                     </div>
@@ -2962,8 +2975,11 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
         const creatorTtsCopy = document.getElementById('creator-tts-copy');
         const creatorTtsStatus = document.getElementById('creator-tts-status');
         const creatorVoiceUsername = document.getElementById('creator-voice-username');
+        const creatorVoiceGenderSelect = document.getElementById('creator-voice-gender');
+        const creatorVoiceChoiceStatus = document.getElementById('creator-voice-choice-status');
         const creatorVoiceDisable = document.getElementById('creator-voice-disable');
         const creatorVoiceStatus = document.getElementById('creator-voice-status');
+        const creatorVoicePreferenceStorageKey = 'griffon-creator-tts-voice-gender';
         const creatorList = document.getElementById('creator-list');
         const activeTtsList = document.getElementById('active-tts-list');
         const ttsAccessList = document.getElementById('tts-access-list');
@@ -3050,6 +3066,15 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
         let creatorVoiceQueue = [];
         let creatorVoiceSpeaking = false;
         let activeCreatorVoiceUsername = '';
+
+        try {
+            const savedCreatorVoiceGender = localStorage.getItem(creatorVoicePreferenceStorageKey);
+            if (['auto', 'female', 'male'].includes(savedCreatorVoiceGender)) {
+                creatorVoiceGenderSelect.value = savedCreatorVoiceGender;
+            }
+        } catch (error) {
+            console.warn('Impossible de charger la préférence de voix TTS.', error);
+        }
 
         function isAuthPage() {
             return ['#etoiles', '#salons', '#autorisations'].includes(window.location.hash);
@@ -4985,6 +5010,71 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
             creatorVoiceStatus.dataset.state = state;
         }
 
+        function normalizeCreatorVoiceLabel(value) {
+            return String(value || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLocaleLowerCase('fr-FR');
+        }
+
+        function creatorVoiceMatchesGender(voice, gender) {
+            const explicitGender = String(voice.gender || '').toLocaleLowerCase();
+            if (explicitGender === gender ||
+                explicitGender === (gender === 'female' ? 'feminine' : 'masculine')) return true;
+
+            const label = normalizeCreatorVoiceLabel(`${voice.name || ''} ${voice.voiceURI || ''}`);
+            const genderPattern = gender === 'female'
+                ? /(^|[^a-z])(?:female|femme|woman|girl|hortense|denise|julie|virginie|audrey|claire|celine|lea|lucie|amelie|aurelie|juliette|camille|sophie|manon|marie|chloe|helene|alice|paulina)(?=$|[^a-z])/
+                : /(^|[^a-z])(?:male|homme|man|boy|henri|paul|thomas|nicolas|francis|alain|remy|felix|david|antoine|luc|yann|maxime|pierre|olivier|arnaud|jean|kevin|tanguy|bruno|bernard|jacques|guillaume|mathieu|raphael)(?=$|[^a-z])/;
+            return genderPattern.test(label);
+        }
+
+        function getCreatorVoiceForGender(gender) {
+            if (!('speechSynthesis' in window)) return null;
+            const voices = window.speechSynthesis.getVoices();
+            return voices.find(voice =>
+                String(voice.lang || '').toLowerCase().replace('_', '-').startsWith('fr') &&
+                creatorVoiceMatchesGender(voice, gender)
+            ) || null;
+        }
+
+        function updateCreatorVoiceChoiceStatus() {
+            if (!('speechSynthesis' in window)) {
+                creatorVoiceGenderSelect.disabled = true;
+                creatorVoiceChoiceStatus.dataset.state = 'error';
+                creatorVoiceChoiceStatus.textContent = 'La synthèse vocale n’est pas prise en charge par ce navigateur.';
+                return;
+            }
+
+            creatorVoiceGenderSelect.disabled = false;
+            const gender = creatorVoiceGenderSelect.value;
+            if (gender === 'auto') {
+                creatorVoiceChoiceStatus.dataset.state = '';
+                creatorVoiceChoiceStatus.textContent = 'Automatique utilise la voix française par défaut du navigateur.';
+                return;
+            }
+
+            const voice = getCreatorVoiceForGender(gender);
+            if (!voice) {
+                creatorVoiceChoiceStatus.dataset.state = 'error';
+                creatorVoiceChoiceStatus.textContent = `Aucune voix française ${gender === 'female' ? 'féminine' : 'masculine'} reconnue dans ce navigateur. La voix automatique sera utilisée jusqu’à ce qu’une voix correspondante soit disponible.`;
+                return;
+            }
+            creatorVoiceChoiceStatus.dataset.state = '';
+            creatorVoiceChoiceStatus.textContent = `Voix ${gender === 'female' ? 'féminine' : 'masculine'} sélectionnée : ${voice.name}.`;
+        }
+
+        creatorVoiceGenderSelect.addEventListener('change', () => {
+            try {
+                localStorage.setItem(creatorVoicePreferenceStorageKey, creatorVoiceGenderSelect.value);
+            } catch (error) {
+                console.warn('Impossible de mémoriser la préférence de voix TTS.', error);
+            }
+            updateCreatorVoiceChoiceStatus();
+        });
+        window.speechSynthesis?.addEventListener?.('voiceschanged', updateCreatorVoiceChoiceStatus);
+        updateCreatorVoiceChoiceStatus();
+
         async function refreshCreatorVoiceLiveState() {
             const response = await fetch('/api/account/live-tts', { credentials: 'same-origin' });
             const result = await response.json();
@@ -5043,6 +5133,15 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
             utterance.lang = 'fr-FR';
             utterance.rate = 1;
             utterance.pitch = 1;
+            const selectedVoice = creatorVoiceGenderSelect.value === 'auto'
+                ? null
+                : getCreatorVoiceForGender(creatorVoiceGenderSelect.value);
+            if (selectedVoice) {
+                utterance.voice = selectedVoice;
+                utterance.lang = selectedVoice.lang || 'fr-FR';
+            } else if (creatorVoiceGenderSelect.value !== 'auto') {
+                updateCreatorVoiceChoiceStatus();
+            }
             utterance.onend = () => {
                 creatorVoiceSpeaking = false;
                 speakCreatorVoiceNext();

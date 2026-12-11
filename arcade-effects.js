@@ -38,6 +38,7 @@
     let treasureEditingEnabled = false;
     let treasureDragActive = false;
     let treasureLayoutSaving = false;
+    let overlayFireworkLoadPromise = null;
     let treasureGiftCount = 0;
     let treasureGiftItems = [];
     let treasureGiftResetAt = 0;
@@ -190,9 +191,7 @@
                 treasureEditingEnabled = session.authenticated === true &&
                     session.arcadeTreasureLayoutEditing === true;
                 bigGiftOverlayEnabled = settings.enabled === true;
-                bigGiftFireworksEnabled = settings.enabled === true &&
-                    session.isAdmin !== true &&
-                    treasureFireworksEnabled;
+                bigGiftFireworksEnabled = settings.enabled === true && treasureFireworksEnabled;
                 setTreasureChestEnabled(
                     settings.enabled === true,
                     settings.owner || '',
@@ -1040,6 +1039,36 @@
         }
     }
 
+    async function loadOverlayFirework() {
+        if (window.OverlayFirework && typeof window.OverlayFirework.launch === 'function') {
+            return window.OverlayFirework;
+        }
+        if (!overlayFireworkLoadPromise) {
+            overlayFireworkLoadPromise = new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = '/overlay-firework.js';
+                script.async = true;
+                script.addEventListener('load', () => {
+                    if (window.OverlayFirework && typeof window.OverlayFirework.launch === 'function') {
+                        resolve(window.OverlayFirework);
+                    } else {
+                        reject(new Error('Le moteur de feu d’artifice ne s’est pas initialisé.'));
+                    }
+                }, { once: true });
+                script.addEventListener('error', () => {
+                    reject(new Error('Impossible de charger le moteur de feu d’artifice.'));
+                }, { once: true });
+                (document.head || document.documentElement).appendChild(script);
+            });
+        }
+        try {
+            return await overlayFireworkLoadPromise;
+        } catch (error) {
+            overlayFireworkLoadPromise = null;
+            throw error;
+        }
+    }
+
     function giftBurst(options) {
         ensureLayer();
         const name = String((options && (options.username || options.nickname)) || '');
@@ -1072,11 +1101,21 @@
             { transform: `translate(0,${travel}px) scale(1.1)`, opacity: 1, offset: 1 }
         ], { duration: 3400, easing: 'ease-out', fill: 'forwards' });
         animation.onfinish = () => {
-            const rect = orb.getBoundingClientRect();
             bubble.remove();
             if (liveBubbles.get(key) === orb) liveBubbles.delete(key);
             if (!options || options.fireworks !== false) {
-                fireworks(rect.left + rect.width / 2, rect.top + rect.height / 2, true);
+                void loadOverlayFirework().then(overlayFirework => {
+                    overlayFirework.launch({
+                        name,
+                        giftId: options && options.giftId,
+                        giftName: options && options.giftName,
+                        imageUrl: options && options.imageUrl,
+                        avatarUrl: url,
+                        volume: config.sound ? Math.min(1, config.volume) * 0.3 : 0
+                    });
+                }).catch(error => {
+                    console.warn('Impossible de lancer le feu d’artifice du cadeau :', error.message);
+                });
             }
         };
     }
@@ -1436,10 +1475,21 @@
             const coins = Number(gift.coinCount) || (Number(gift.coinValue ?? gift.diamondCount ?? gift.diamonds) || 0) * (Number(gift.repeatCount) || 1);
             if (!bigGiftOverlayEnabled || coins < config.bigGiftCoins ||
                 !firstSeen(gift.messageId && 'gift:' + gift.messageId)) return;
-            const name = gift.uniqueId || gift.username || gift.nickname || '';
+            const name = gift.nickname || gift.uniqueId || gift.username || '';
+            const avatarUrl = gift.avatarDataUri ||
+                avatars.get(String(gift.uniqueId || '').toLowerCase()) ||
+                avatars.get(String(gift.username || '').toLowerCase()) ||
+                avatars.get(String(gift.nickname || '').toLowerCase()) ||
+                (Array.isArray(gift.avatarUrls) &&
+                    gift.avatarUrls.find(url => typeof url === 'string' && /^https?:\/\//i.test(url))) ||
+                gift.avatarUrl ||
+                '';
             giftBurst({
                 username: name,
-                avatarUrl: gift.avatarDataUri || gift.avatarUrl || '',
+                avatarUrl,
+                giftId: gift.giftId,
+                giftName: gift.giftName || gift.name || '',
+                imageUrl: gift.giftImageUrl || gift.giftImageUrls?.[0] || '',
                 fireworks: bigGiftFireworksEnabled
             });
         } else if (data.type === 'viewer' && data.viewer) {

@@ -56,7 +56,31 @@ test('Maison Overlay links apply the adjustable gift threshold and fireworks set
     assert.match(arcadeEffects, /const treasureGiftThreshold = Number\.isSafeInteger\(requestedTreasureThreshold\)[\s\S]*?: 10;/);
     assert.match(arcadeEffects, /if \(treasureOverlayPage\) config\.bigGiftCoins = treasureGiftThreshold;/);
     assert.match(arcadeEffects, /bigGiftOverlayEnabled = settings\.enabled === true;/);
-    assert.match(arcadeEffects, /bigGiftFireworksEnabled = settings\.enabled === true &&\s*session\.isAdmin !== true &&\s*treasureFireworksEnabled;/);
+    assert.match(arcadeEffects, /bigGiftFireworksEnabled = settings\.enabled === true && treasureFireworksEnabled;/);
+    assert.match(arcadeEffects, /bigGiftFireworksEnabled = session\.isAdmin !== true;/);
+});
+
+test('live gift fireworks use the overlay renderer, with the Maison threshold set to 10 coins', () => {
+    assert.match(arcadeEffects, /const config = \{ bigGiftCoins: 100,/);
+    assert.match(arcadeEffects, /if \(treasureOverlayPage\) config\.bigGiftCoins = treasureGiftThreshold;/);
+    assert.match(arcadeEffects, /const treasureGiftThreshold = Number\.isSafeInteger\(requestedTreasureThreshold\)[\s\S]*?\? requestedTreasureThreshold\s*: 10;/);
+    assert.match(arcadeEffects, /async function loadOverlayFirework\(\)/);
+    assert.match(arcadeEffects, /overlayFirework\.launch\(\{[\s\S]*?giftId: options && options\.giftId,[\s\S]*?giftName: options && options\.giftName,[\s\S]*?imageUrl: options && options\.imageUrl/);
+    assert.match(arcadeEffects, /giftBurst\(\{[\s\S]*?giftId: gift\.giftId,[\s\S]*?giftName: gift\.giftName \|\| gift\.name/);
+    assert.match(overlayRenderer, /window\.OverlayFirework\.launch\(/);
+    assert.doesNotMatch(arcadeEffects, /fireworks\(rect\.left \+ rect\.width \/ 2/);
+});
+
+test('creator TTS offers and applies a saved male or female French voice choice', () => {
+    const voicePanel = homepage.match(/<aside class="admin-card creator-voice-panel"[\s\S]*?<\/aside>/)?.[0] || '';
+
+    assert.match(voicePanel, /<select id="creator-voice-gender"/);
+    assert.match(voicePanel, /<option value="female">Voix féminine<\/option>/);
+    assert.match(voicePanel, /<option value="male">Voix masculine<\/option>/);
+    assert.match(homepage, /localStorage\.setItem\(creatorVoicePreferenceStorageKey, creatorVoiceGenderSelect\.value\)/);
+    assert.match(homepage, /function getCreatorVoiceForGender\(gender\)/);
+    assert.match(homepage, /utterance\.voice = selectedVoice/);
+    assert.match(homepage, /window\.speechSynthesis\?\.addEventListener\?\.\('voiceschanged', updateCreatorVoiceChoiceStatus\)/);
 });
 
 test('live widgets are presented as animated cards with per-widget links', () => {
