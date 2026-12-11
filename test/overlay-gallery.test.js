@@ -90,7 +90,7 @@ test('live widgets are presented as animated cards with per-widget links', () =>
 
     assert.deepEqual(modes, [
         'alerts', 'likes', 'chat', 'leaderboard', 'stats', 'timer', 'wheel', 'carousel',
-        'voice-mask', 'face-avatar', 'progress', 'fireworks'
+        'voice-mask', 'face-avatar', 'live-goal', 'sub-goal', 'fireworks'
     ]);
     for (const [, , card] of cards) {
         assert.match(card, /class="creator-widget-preview"><iframe[^>]+(?:overlay-preview\.html|masques-vocaux\.html|avatar-face-tracker\/index\.html|progress-overlay\.html)/);
@@ -105,6 +105,24 @@ test('live widgets are presented as animated cards with per-widget links', () =>
     assert.match(gallery, /data-widget-mask/);
     assert.match(gallery, /data-open-voice-mask/);
     assert.match(gallery, /data-open-face-avatar-studio/);
+    assert.match(gallery, /data-widget-mode="live-goal"[\s\S]*?goal=live/);
+    assert.match(gallery, /data-widget-mode="sub-goal"[\s\S]*?goal=sub/);
+    assert.doesNotMatch(gallery, /data-widget-mode="progress"/);
+});
+
+test('Live Goal and Sub Goal links display independent progress bars', () => {
+    assert.match(homepage, /id="creator-progress-live-url"/);
+    assert.match(homepage, /id="creator-progress-sub-url"/);
+    assert.match(progressPage, /<h1 class="widget-title">Live Goal<\/h1>/);
+    assert.match(progressPage, /<h2 class="widget-title">Sub Goal<\/h2>/);
+    assert.match(homepage, /progressLinks:\s*\{\s*live:\s*\{/);
+    assert.match(homepage, /url\.searchParams\.set\('goal', goal\)/);
+    assert.match(homepage, /mode === 'live-goal' \? 'live' : 'sub'/);
+    assert.match(homepage, /progress-overlay\.html\?token=\$\{encodeURIComponent\(token\)\}&goal=\$\{params\.get\('goal'\)\}&statut=0/);
+    assert.doesNotMatch(homepage, /id="creator-progress-url"/);
+    assert.match(progressPage, /const goalMode = \['live', 'sub'\]\.includes\(requestedGoal\) \? requestedGoal : 'all';/);
+    assert.match(progressPage, /element\.hidden = !selectedGoal \|\| \(!enabled && !editMode\);/);
+    assert.match(progressPage, /if \(goalMode !== 'sub'\) enqueueLikeAvatars/);
 });
 
 test('Maison Overlay cards use the same compact responsive size as widget cards', () => {
