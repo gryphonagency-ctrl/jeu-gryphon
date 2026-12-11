@@ -33,6 +33,10 @@
         .eyebrow { margin: 0 0 10px; color: #79e7ff; font-size: 10px; font-weight: 900; letter-spacing: .18em; text-transform: uppercase; }
         h1 { margin: 0; font-size: clamp(24px, 7vw, 34px); letter-spacing: -.05em; }
         .description { margin: 12px 0 22px; color: #b7c5dc; font-size: 13px; line-height: 1.7; }
+        .voice-choice { display: grid; gap: 7px; margin-bottom: 8px; color: #d7e2f2; font-size: 12px; font-weight: 800; }
+        .voice-choice select { width: 100%; min-height: 42px; padding: 8px 11px; border: 1px solid rgba(143,190,255,.28); border-radius: 10px; background: #10172a; color: #f5f8ff; font: inherit; }
+        .voice-choice-status { min-height: 18px; margin: 0 0 15px; color: #90a3c0; font-size: 11px; line-height: 1.5; }
+        .voice-choice-status[data-state="error"] { color: #ff9a9a; }
         .status { display: flex; align-items: center; gap: 10px; min-height: 48px; margin-bottom: 16px; padding: 12px 14px; border: 1px solid rgba(143, 190, 255, .18); border-radius: 12px; background: rgba(255, 255, 255, .035); color: #c5d3e9; font-size: 12px; }
         .status::before { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; background: #f6bd4b; content: ""; box-shadow: 0 0 12px currentColor; }
         .status[data-state="connected"]::before { background: #52e6a4; }
@@ -54,6 +58,13 @@
         <p class="eyebrow">Source audio · TikTok Live</p>
         <h1>Lecture vocale du chat</h1>
         <p class="description">Cette source se connecte directement au live configuré, lit les commentaires en français et remercie les nouveaux abonnés. Elle fonctionne indépendamment des jeux.</p>
+        <label class="voice-choice" for="voice-choice">
+            Voix de lecture
+            <select id="voice-choice" disabled>
+                <option value="">Chargement des voix…</option>
+            </select>
+        </label>
+        <p id="voice-choice-status" class="voice-choice-status" role="status" aria-live="polite">Chargement des voix disponibles…</p>
         <div id="status" class="status" role="status" aria-live="polite">Connexion au relais TikTok…</div>
         <div class="voice-controls" role="group" aria-label="Commandes de la voix">
             <button id="enable-voice" class="button" type="button" aria-pressed="false">Activer la voix</button>
@@ -72,6 +83,9 @@
             const disableVoice = document.getElementById('disable-voice');
             const liveUsername = document.getElementById('live-username');
             const queueCount = document.getElementById('queue-count');
+            const voiceSelect = document.getElementById('voice-choice');
+            const voiceChoiceStatus = document.getElementById('voice-choice-status');
+            const voiceStorageKey = 'griffon-tts-voice-id';
             const token = window.location.pathname.split('/').pop();
             const queue = [];
             const MAX_QUEUE_LENGTH = 12;
@@ -87,6 +101,10 @@
             let voiceEnabled = false;
             let isSpeaking = false;
             let droppedMessages = 0;
+            let speechRequest = null;
+            let audioPlayer = null;
+            let audioObjectUrl = '';
+            let defaultVoice = 'vivienne';
 
             function setStatus(message, state = '') {
                 status.textContent = message;
@@ -97,7 +115,99 @@
                 queueCount.textContent = String(queue.length + (isSpeaking ? 1 : 0));
             }
 
-            function speakNext() {
+            function updateVoiceChoiceStatus(state = '') {
+                voiceChoiceStatus.dataset.state = state;
+                const selectedOption = voiceSelect.selectedOptions[0];
+                voiceChoiceStatus.textContent = selectedOption
+                    ? `Voix sélectionnée : ${selectedOption.textContent}.`
+                    : 'Aucune voix TTS sélectionnée.';
+            }
+
+            async function loadVoiceOptions() {
+                try {
+                    let response;
+                    try {
+                        response = await fetch('/api/tts/voices', { cache: 'no-store' });
+                    } catch {
+                        response = await fetch('/voices-catalog.json', { cache: 'no-store' });
+                    }
+                    if (!response.ok) response = await fetch('/voices-catalog.json', { cache: 'no-store' });
+                    if (!response.ok) throw new Error('Impossible de charger le catalogue des voix.');
+                    const catalog = await response.json();
+                    if (!Array.isArray(catalog.voices) || !catalog.voices.length ||
+                        !catalog.voices.some(voice => voice.id === catalog.defaultVoice)) {
+                        throw new Error('Le catalogue des voix est invalide.');
+                    }
+                    defaultVoice = catalog.defaultVoice;
+                    const browserVoice = new Option('Voix du navigateur (automatique)', 'browser');
+                    browserVoice.disabled = !('speechSynthesis' in window);
+                    const neuralVoices = document.createElement('optgroup');
+                    neuralVoices.label = 'Voix neurales';
+                    catalog.voices.forEach(voice => neuralVoices.append(new Option(voice.label, voice.id)));
+                    voiceSelect.replaceChildren(browserVoice, neuralVoices);
+                    let savedVoice = '';
+                    try {
+                        savedVoice = localStorage.getItem(voiceStorageKey) || '';
+                    } catch (error) {
+                        console.warn('Impossible de lire la préférence de voix TTS.', error);
+                    }
+                    voiceSelect.value = [...voiceSelect.options].some(option => option.value === savedVoice)
+                        ? savedVoice
+                        : defaultVoice;
+                    voiceSelect.disabled = false;
+                    updateVoiceChoiceStatus();
+                } catch (error) {
+                    voiceSelect.disabled = true;
+                    updateVoiceChoiceStatus('error');
+                    voiceChoiceStatus.textContent = 'Impossible de charger les voix TTS. Actualise la source pour réessayer.';
+                    console.error('Échec du chargement des voix TTS :', error);
+                }
+            }
+
+            voiceSelect.addEventListener('change', () => {
+                try {
+                    localStorage.setItem(voiceStorageKey, voiceSelect.value);
+                } catch (error) {
+                    console.warn('Impossible de mémoriser la préférence de voix TTS.', error);
+                }
+                updateVoiceChoiceStatus();
+            });
+
+            function speakWithBrowser(message) {
+                if (!('speechSynthesis' in window)) {
+                    queue.length = 0;
+                    isSpeaking = false;
+                    updateQueueCount();
+                    setStatus('La voix sélectionnée a échoué et aucune voix de secours n’est disponible.', 'error');
+                    return;
+                }
+                const utterance = new SpeechSynthesisUtterance(message);
+                utterance.lang = 'fr-FR';
+                utterance.rate = 1;
+                utterance.pitch = 1;
+                utterance.onend = () => {
+                    isSpeaking = false;
+                    updateQueueCount();
+                    speakNext();
+                };
+                utterance.onerror = event => {
+                    queue.length = 0;
+                    isSpeaking = false;
+                    updateQueueCount();
+                    console.error('Erreur de synthèse vocale :', event.error);
+                    setStatus('La voix du navigateur a rencontré une erreur.', 'error');
+                };
+                window.speechSynthesis.speak(utterance);
+            }
+
+            function releaseAudio(audio, objectUrl) {
+                if (audioPlayer !== audio) return;
+                audioPlayer = null;
+                audioObjectUrl = '';
+                URL.revokeObjectURL(objectUrl);
+            }
+
+            async function speakNext() {
                 if (!voiceEnabled || isSpeaking || !queue.length) {
                     updateQueueCount();
                     return;
@@ -105,21 +215,61 @@
                 const message = queue.shift();
                 isSpeaking = true;
                 updateQueueCount();
-                const utterance = new SpeechSynthesisUtterance(message);
-                utterance.lang = 'fr-FR';
-                utterance.rate = 1;
-                utterance.pitch = 1;
-                utterance.onend = () => {
-                    isSpeaking = false;
-                    speakNext();
-                };
-                utterance.onerror = event => {
-                    isSpeaking = false;
-                    console.error('Erreur de synthèse vocale :', event.error);
-                    setStatus('La voix du navigateur a rencontré une erreur.', 'error');
-                    speakNext();
-                };
-                window.speechSynthesis.speak(utterance);
+                const voiceId = voiceSelect.value || defaultVoice;
+                if (voiceId === 'browser') {
+                    speakWithBrowser(message);
+                    return;
+                }
+
+                const controller = new AbortController();
+                speechRequest = controller;
+                let audioPlaybackFailed = false;
+                try {
+                    const response = await fetch('/api/tts/speak', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ voiceId, text: message, token }),
+                        signal: controller.signal
+                    });
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    const objectUrl = URL.createObjectURL(await response.blob());
+                    if (!voiceEnabled || controller.signal.aborted) {
+                        URL.revokeObjectURL(objectUrl);
+                        return;
+                    }
+                    const audio = new Audio(objectUrl);
+                    audioPlayer = audio;
+                    audioObjectUrl = objectUrl;
+                    speechRequest = null;
+                    audio.onended = () => {
+                        releaseAudio(audio, objectUrl);
+                        isSpeaking = false;
+                        updateQueueCount();
+                        speakNext();
+                    };
+                    audio.onerror = () => {
+                        if (audioPlaybackFailed) return;
+                        audioPlaybackFailed = true;
+                        releaseAudio(audio, objectUrl);
+                        setStatus('Lecture audio impossible. Repli sur la voix du navigateur.', 'error');
+                        speakWithBrowser(message);
+                    };
+                    await audio.play();
+                } catch (error) {
+                    if (controller.signal.aborted || !voiceEnabled) return;
+                    if (audioPlaybackFailed) return;
+                    audioPlaybackFailed = true;
+                    speechRequest = null;
+                    if (audioPlayer) {
+                        audioPlayer.pause();
+                        audioPlayer = null;
+                        URL.revokeObjectURL(audioObjectUrl);
+                        audioObjectUrl = '';
+                    }
+                    console.error('Échec de la voix TTS sélectionnée :', error);
+                    setStatus('La voix sélectionnée est indisponible. Repli sur la voix du navigateur.', 'error');
+                    speakWithBrowser(message);
+                }
             }
 
             function enqueueSpeech(text) {
@@ -211,8 +361,12 @@
             }
 
             function setVoiceEnabled(enabled) {
-                if (!('speechSynthesis' in window)) {
-                    setStatus('La synthèse vocale n’est pas prise en charge par ce navigateur.', 'error');
+                if (typeof window.Audio !== 'function' || typeof window.fetch !== 'function') {
+                    setStatus('La lecture des voix TTS n’est pas prise en charge par ce navigateur.', 'error');
+                    return;
+                }
+                if (enabled && voiceSelect.value === 'browser' && !('speechSynthesis' in window)) {
+                    setStatus('La voix du navigateur n’est pas prise en charge.', 'error');
                     return;
                 }
                 if (voiceEnabled === enabled) return;
@@ -220,12 +374,18 @@
                 enableVoice.setAttribute('aria-pressed', String(enabled));
                 disableVoice.setAttribute('aria-pressed', String(!enabled));
                 if (voiceEnabled) {
-                    setStatus('Voix française activée. En attente des commentaires…', 'connected');
+                    setStatus(`Voix ${voiceSelect.selectedOptions[0]?.textContent || 'sélectionnée'} activée. En attente des commentaires…`, 'connected');
                     queue.push('La lecture vocale française est activée.');
                     speakNext();
                 } else {
                     queue.length = 0;
-                    window.speechSynthesis.cancel();
+                    speechRequest?.abort();
+                    speechRequest = null;
+                    audioPlayer?.pause();
+                    audioPlayer = null;
+                    if (audioObjectUrl) URL.revokeObjectURL(audioObjectUrl);
+                    audioObjectUrl = '';
+                    window.speechSynthesis?.cancel();
                     isSpeaking = false;
                     setStatus('Voix désactivée. Le relais reste connecté.', 'connected');
                     updateQueueCount();
@@ -238,10 +398,14 @@
             window.addEventListener('beforeunload', () => {
                 clearTimeout(reconnectTimer);
                 clearInterval(heartbeatTimer);
+                speechRequest?.abort();
+                audioPlayer?.pause();
+                if (audioObjectUrl) URL.revokeObjectURL(audioObjectUrl);
                 window.speechSynthesis?.cancel();
                 socket?.close();
             });
 
+            loadVoiceOptions();
             connect();
         })();
     </script>

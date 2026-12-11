@@ -9,6 +9,8 @@ const gryphonOverlay = fs.readFileSync(path.join(__dirname, '..', 'overlay-gryph
 const overlayRenderer = fs.readFileSync(path.join(__dirname, '..', 'media-overlay.html'), 'utf8');
 const arcadeEffects = fs.readFileSync(path.join(__dirname, '..', 'arcade-effects.js'), 'utf8');
 const server = fs.readFileSync(path.join(__dirname, '..', 'serveur.js'), 'utf8');
+const liveTtsPage = fs.readFileSync(path.join(__dirname, '..', 'live-tts.html'), 'utf8');
+const voiceCatalog = require('../voices-catalog.json');
 const treasureOverlayRelay = fs.readFileSync(path.join(__dirname, '..', 'arcade-treasure-overlay.html'), 'utf8');
 const voiceMaskPage = fs.readFileSync(path.join(__dirname, '..', 'masques-vocaux.html'), 'utf8');
 const progressPage = fs.readFileSync(path.join(__dirname, '..', 'progress-overlay.html'), 'utf8');
@@ -104,16 +106,29 @@ test('live gift fireworks use the overlay renderer, with the Maison threshold se
     assert.doesNotMatch(arcadeEffects, /fireworks\(rect\.left \+ rect\.width \/ 2/);
 });
 
-test('creator TTS offers and applies a saved male or female French voice choice', () => {
+test('homepage carousel rotates through the visible game catalog and supports manual control', () => {
+    assert.match(homepage, /data-hero-carousel-prev/);
+    assert.match(homepage, /data-hero-carousel-next/);
+    assert.match(homepage, /data-hero-carousel-toggle/);
+    assert.match(homepage, /function updateHeroGameShowcase\(cards\)/);
+    assert.match(homepage, /showHeroGameSlide\(heroGameSlideIndex \+ 1\);\s*\}, 6500\)/);
+    assert.match(homepage, /prefers-reduced-motion: reduce/);
+    assert.match(homepage, /updateHeroGameShowcase\(visibleCards\)/);
+});
+
+test('creator and live TTS can select every supplied neural voice', () => {
     const voicePanel = homepage.match(/<aside class="admin-card creator-voice-panel"[\s\S]*?<\/aside>/)?.[0] || '';
 
-    assert.match(voicePanel, /<select id="creator-voice-gender"/);
-    assert.match(voicePanel, /<option value="female">Voix féminine<\/option>/);
-    assert.match(voicePanel, /<option value="male">Voix masculine<\/option>/);
-    assert.match(homepage, /localStorage\.setItem\(creatorVoicePreferenceStorageKey, creatorVoiceGenderSelect\.value\)/);
-    assert.match(homepage, /function getCreatorVoiceForGender\(gender\)/);
-    assert.match(homepage, /utterance\.voice = selectedVoice/);
-    assert.match(homepage, /window\.speechSynthesis\?\.addEventListener\?\.\('voiceschanged', updateCreatorVoiceChoiceStatus\)/);
+    assert.match(voicePanel, /<select id="creator-voice-select"/);
+    assert.match(homepage, /fetch\('\/api\/tts\/voices'/);
+    assert.match(homepage, /localStorage\.setItem\(creatorVoicePreferenceStorageKey, creatorVoiceSelect\.value\)/);
+    assert.match(homepage, /voiceId: creatorVoiceSelect\.value, text: message/);
+    assert.match(liveTtsPage, /<select id="voice-choice"/);
+    assert.match(liveTtsPage, /JSON\.stringify\(\{ voiceId, text: message, token \}\)/);
+    assert.match(server, /pathname === '\/api\/tts\/speak'/);
+    assert.equal(voiceCatalog.voices.length, 20);
+    assert.equal(new Set(voiceCatalog.voices.map(voice => voice.id)).size, 20);
+    assert.ok(voiceCatalog.voices.some(voice => voice.id === voiceCatalog.defaultVoice));
 });
 
 test('live widgets are presented as animated cards with per-widget links', () => {

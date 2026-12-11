@@ -15,6 +15,7 @@ const {
 const paypal = require('./paypal');
 const store = require('./account-store');
 const dbSync = require('./db-sync');
+const ttsVoices = require('./tts-voices');
 const { createMediaAdmin } = require('./media-admin');
 const faceAvatarRig = require('./avatar-face-tracker/face-avatar-rig');
 const faceAvatarRelay = require('./face-avatar-relay');
@@ -70,6 +71,9 @@ const maxTikTokSessions = Number.isSafeInteger(configuredMaxTikTokSessions) &&
     configuredMaxTikTokSessions > 0 ? configuredMaxTikTokSessions : 25;
 const expiredManualAccountsHandled = new Set();
 const expiredSubscriptionAccountsHandled = new Set();
+const ttsRequestWindows = new Map();
+const TTS_REQUEST_WINDOW_MS = 60_000;
+const TTS_REQUEST_LIMIT = 60;
 const creatorTikTokDefaults = Object.freeze({ griffon: 'cityhunter698' });
 
 function resolveCreatorTikTokUsername(owner, fallback = '') {
@@ -691,6 +695,23 @@ function normalizePaypalLink(value) {
 
 function canUseCreatorTts(username) {
     return access.canUseCreatorService(username, 'tts');
+}
+
+function consumeTtsRequestBudget(key) {
+    const now = Date.now();
+    let window = ttsRequestWindows.get(key);
+    if (!window || now - window.startedAt >= TTS_REQUEST_WINDOW_MS) {
+        window = { startedAt: now, count: 0 };
+        ttsRequestWindows.set(key, window);
+    }
+    if (window.count >= TTS_REQUEST_LIMIT) return false;
+    window.count += 1;
+    if (ttsRequestWindows.size > 1000) {
+        for (const [owner, activeWindow] of ttsRequestWindows) {
+            if (now - activeWindow.startedAt >= TTS_REQUEST_WINDOW_MS) ttsRequestWindows.delete(owner);
+        }
+    }
+    return true;
 }
 
 function canUseCreatorOverlay(username) {
@@ -2970,6 +2991,83 @@ const server = http.createServer((req, res) => {
             res.writeHead(204, { 'Cache-Control': 'no-store' });
             res.end();
         });
+        return;
+    }
+    if (pathname === '/api/tts/voices' && req.method === 'GET') {
+        res.writeHead(200, {
+            'Cache-Control': 'public, max-age=3600',
+            'Content-Type': 'application/json; charset=utf-8'
+        });
+        res.end(JSON.stringify(ttsVoices.catalog));
+        return;
+    }
+    if (pathname === '/api/tts/speak' && req.method === 'POST') {
+        readJsonBody(req, res, async body => {
+            try {
+                const hasSourceToken = Object.prototype.hasOwnProperty.call(body, 'token');
+                let owner;
+                if (hasSourceToken) {
+                    const source = getLiveTtsSource(body.token);
+                    if (!source) {
+                        res.writeHead(401, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
+                        res.end(JSON.stringify({ message: 'Lien de source audio invalide ou révoqué.' }));
+                        return;
+                    }
+                    owner = source.accountUsername;
+                    if (typeof owner !== 'string' || !owner.trim() || !canUseCreatorTts(owner)) {
+                        res.writeHead(403, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
+                        res.end(JSON.stringify({ message: 'L’accès au TTS a expiré ou a été révoqué.' }));
+                        return;
+                    }
+                } else {
+                    if (!access.isAuthenticated(req)) {
+                        res.writeHead(401, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
+                        res.end(JSON.stringify({ message: 'Connexion requise pour utiliser cette voix.' }));
+                        return;
+                    }
+                    owner = access.usernameForRequest(req);
+                    if (!canUseCreatorTts(owner)) {
+                        res.writeHead(403, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
+                        res.end(JSON.stringify({ message: 'Un abonnement actif est requis pour utiliser le TTS.' }));
+                        return;
+                    }
+                }
+
+                if (!ttsVoices.hasVoice(body.voiceId)) {
+                    res.writeHead(400, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
+                    res.end(JSON.stringify({ message: 'La voix sélectionnée n’est pas disponible.' }));
+                    return;
+                }
+                if (typeof body.text !== 'string' || !body.text.trim() ||
+                    body.text.length > ttsVoices.MAX_TEXT_LENGTH) {
+                    res.writeHead(400, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
+                    res.end(JSON.stringify({ message: `Le texte doit contenir de 1 à ${ttsVoices.MAX_TEXT_LENGTH} caractères.` }));
+                    return;
+                }
+                if (!consumeTtsRequestBudget(owner.toLocaleLowerCase())) {
+                    res.writeHead(429, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
+                    res.end(JSON.stringify({ message: 'Trop de demandes TTS. Réessaie dans une minute.' }));
+                    return;
+                }
+                const audio = await ttsVoices.synthesizeSpeech(body.voiceId, body.text);
+                res.writeHead(200, {
+                    'Cache-Control': 'no-store',
+                    'Content-Length': audio.length,
+                    'Content-Type': 'audio/mpeg',
+                    'X-Content-Type-Options': 'nosniff'
+                });
+                res.end(audio);
+            } catch (error) {
+                const status = error.statusCode || 502;
+                if (status === 502) console.error('Échec de synthèse d’une voix TTS :', error.message);
+                res.writeHead(status, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
+                res.end(JSON.stringify({
+                    message: status === 400
+                        ? error.message
+                        : 'Impossible de générer la voix TTS sélectionnée.'
+                }));
+            }
+        }, 4096);
         return;
     }
     if (pathname === '/api/account/live-tts' &&
