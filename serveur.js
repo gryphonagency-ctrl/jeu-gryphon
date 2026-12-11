@@ -2064,11 +2064,16 @@ const server = http.createServer((req, res) => {
         return;
     }
     if (pathname === '/progress-overlay.html' && req.method === 'GET') {
-        const owner = handleMedia.findOverlayOwner(requestUrl.searchParams.get('token'));
-        if (!owner || !canUseCreatorOverlay(owner)) {
-            res.writeHead(404, { 'Cache-Control': 'no-store' });
-            res.end('Lien overlay invalide ou accès révoqué.');
-            return;
+        const previewOnly = requestUrl.searchParams.get('preview') === '1' &&
+            !requestUrl.searchParams.has('token') &&
+            !requestUrl.searchParams.has('edit');
+        if (!previewOnly) {
+            const owner = handleMedia.findOverlayOwner(requestUrl.searchParams.get('token'));
+            if (!owner || !canUseCreatorOverlay(owner)) {
+                res.writeHead(404, { 'Cache-Control': 'no-store' });
+                res.end('Lien overlay invalide ou accès révoqué.');
+                return;
+            }
         }
         fs.readFile(path.join(__dirname, 'progress-overlay.html'), (error, content) => {
             if (error) { res.writeHead(500); res.end('Page introuvable.'); return; }
@@ -5166,7 +5171,7 @@ server.on('upgrade', (req, socket, head) => {
         ? handleMedia.findOverlay(requestUrl.searchParams.get('token'))
         : null;
     const overlayOwner = overlay?.owner || null;
-    const isMediaAlertOverlay = requestUrl.searchParams.get('mode') === 'alerts';
+    const isMediaAlertOverlay = ['alerts', 'fireworks'].includes(requestUrl.searchParams.get('mode'));
     const overlayUsername = overlay?.username || '';
     const authenticated = access.isAuthenticated(req);
     const accountUsername = authenticated ? access.usernameForRequest(req) : '';

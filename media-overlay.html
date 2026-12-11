@@ -154,9 +154,10 @@ const previewMode = params.get('preview') === '1';
 const showStatus = params.get('statut') !== '0';
 if (previewMode || !showStatus) statusEl.classList.add('hide');
 const requestedMode = params.get('mode');
-const overlayMode = ['likes', 'chat', 'leaderboard', 'stats', 'timer', 'wheel', 'carousel'].includes(requestedMode) ? requestedMode : 'alerts';
+const overlayMode = ['likes', 'chat', 'leaderboard', 'stats', 'timer', 'wheel', 'carousel', 'fireworks'].includes(requestedMode) ? requestedMode : 'alerts';
 const showLiveEffects = overlayMode === 'likes';
 const showAlertOverlay = overlayMode === 'alerts';
+const showFireworkOverlay = overlayMode === 'fireworks';
 const showStatsOverlay = overlayMode === 'stats';
 const showTimerOverlay = overlayMode === 'timer';
 const showWheelOverlay = overlayMode === 'wheel';
@@ -194,8 +195,8 @@ giftCarouselAudioUnlockEl.hidden = !showGiftCarousel;
 // Feu d'artifice : tous les cadeaux par défaut. ?seuil=50 pour changer, ?feu=0 pour désactiver, ?test=1 pour un aperçu.
 const fireworkEnabled = params.get('feu') !== '0';
 const fireworkThreshold = Math.max(1, Number(params.get('seuil')) || 1);
-if (showAlertOverlay && params.get('test') === '1') {
-  const demo = () => window.OverlayFirework.launch({ name: 'Username' });
+if ((showAlertOverlay || showFireworkOverlay) && params.get('test') === '1') {
+  const demo = () => window.OverlayFirework.launch({ name: 'Username', giftName: 'Cadeau' });
   setTimeout(demo, 500);
   setInterval(demo, 4000);
 }
@@ -976,7 +977,10 @@ async function drain() {
 function connect() {
   const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const socket = new WebSocket(`${protocol}//${location.host}/media-overlay-relay?token=${encodeURIComponent(token)}&mode=${encodeURIComponent(overlayMode)}`);
-  socket.addEventListener('open', () => { reconnectDelay = 3000; loadAlerts(); });
+  socket.addEventListener('open', () => {
+    reconnectDelay = 3000;
+    if (!showFireworkOverlay) loadAlerts();
+  });
   socket.addEventListener('message', async event => {
     let data;
     try { data = JSON.parse(event.data); } catch { return; }
@@ -1041,6 +1045,24 @@ function connect() {
           updateLiveStats('likes', count);
           showLikeBubble(like);
         }
+      }
+      if (showFireworkOverlay && data.type === 'gift' && data.gift &&
+          firstLiveEvent('gift', data.gift) && fireworkEnabled &&
+          Number(data.gift.coinCount) >= fireworkThreshold) {
+        const gift = data.gift;
+        const giftKey = viewerKey(gift);
+        window.OverlayFirework.launch({
+          name: gift.nickname || gift.uniqueId || gift.username,
+          giftId: gift.giftId,
+          giftName: gift.giftName || gift.name,
+          imageUrl: validImageUrl(gift.giftImageUrl || gift.giftImageUrls?.[0]),
+          avatarUrl: validImageUrl(
+            gift.avatarDataUri ||
+            viewerAvatars.get(giftKey) ||
+            gift.avatarUrls?.find(url => validImageUrl(url)) ||
+            gift.avatarUrl
+          )
+        });
       }
       const isNewLevelUp = data.type !== 'level-up' ||
         firstLiveEvent('level-up', data.levelUp || {});

@@ -128,8 +128,10 @@ html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background:
 const params = new URLSearchParams(location.search);
 const token = params.get('token') || '';
 const editMode = params.get('edit') === '1';
+const previewMode = params.get('preview') === '1';
 const statusEnabled = params.get('statut') !== '0';
 const statusEl = document.getElementById('status');
+if (previewMode) statusEl.classList.add('hide');
 const avatarLayer = document.getElementById('like-avatar-layer');
 const widgets = {
   like: document.getElementById('like-widget'),
@@ -453,20 +455,45 @@ function connect() {
   });
 }
 
-readCounters();
-for (const key of ['like', 'sub']) makeDraggable(key);
-loadSettings().then(() => {
-  if (editMode) showStatus('Mode édition : déplace les barres par leur titre et redimensionne-les avec la poignée en bas à droite.');
-  connect();
+if (previewMode) {
+  settings = {
+    enabledLike: true,
+    enabledSub: true,
+    likeGoal: 50000,
+    subGoal: 10,
+    likeAvatarsEnabled: false,
+    likeAvatarSize: 64,
+    layout: {
+      like: { x: 6, y: 10, width: 88, height: 28 },
+      sub: { x: 6, y: 58, width: 72, height: 28 }
+    }
+  };
+  counters = { roomId: 'preview', likes: 23800, subs: 4 };
+  applyLayout();
+  renderProgress();
+  let previewTick = 0;
   setInterval(() => {
-    refreshSettings().catch(error => {
-      console.warn('Impossible de synchroniser les réglages des objectifs.', error);
-    });
-  }, 5000);
-}).catch(error => {
-  showStatus(error.message || 'Impossible de charger les objectifs.');
-  console.error('Échec de chargement des widgets overlay :', error);
-});
+    previewTick++;
+    counters.likes = Math.min(settings.likeGoal, counters.likes + 130 + previewTick % 5 * 40);
+    if (previewTick % 4 === 0) counters.subs = Math.min(settings.subGoal, counters.subs + 1);
+    renderProgress();
+  }, 900);
+} else {
+  readCounters();
+  for (const key of ['like', 'sub']) makeDraggable(key);
+  loadSettings().then(() => {
+    if (editMode) showStatus('Mode édition : déplace les barres par leur titre et redimensionne-les avec la poignée en bas à droite.');
+    connect();
+    setInterval(() => {
+      refreshSettings().catch(error => {
+        console.warn('Impossible de synchroniser les réglages des objectifs.', error);
+      });
+    }, 5000);
+  }).catch(error => {
+    showStatus(error.message || 'Impossible de charger les objectifs.');
+    console.error('Échec de chargement des widgets overlay :', error);
+  });
+}
 </script>
 </body>
 </html>

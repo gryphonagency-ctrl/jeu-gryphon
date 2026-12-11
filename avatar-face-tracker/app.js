@@ -21,12 +21,14 @@ const copyUrlButton = document.getElementById("copy-url");
 const relayStatus = document.getElementById("studio-relay-status");
 const query = new URLSearchParams(location.search);
 const overlayToken = query.get("token");
-const isOverlayMode = overlayToken !== null;
+const isDemoMode = query.get("demo") === "1";
+const isOverlayMode = overlayToken !== null || isDemoMode;
 const isStudioMode = !isOverlayMode || query.get("studio") === "1";
 const isFaceAvatarControl = isOverlayMode && isStudioMode;
 
 document.documentElement.classList.toggle("overlay-mode", isOverlayMode);
 document.documentElement.classList.toggle("studio-mode", isStudioMode);
+document.documentElement.classList.toggle("demo-mode", isDemoMode);
 fileInput.disabled = isOverlayMode && !isStudioMode;
 
 const renderer = new THREE.WebGLRenderer({
@@ -582,6 +584,12 @@ async function uploadAccountModel(model, modelFormat) {
 }
 
 async function initializeTracker() {
+  if (isDemoMode) {
+    await loadAvatar("./assets/luffy.vrm", "Luffy");
+    setStatus("Aperçu animé · mouvements du visage simulés.");
+    setCameraStatus("Démonstration sans webcam ni connexion au relais.");
+    return;
+  }
   setStatus("Chargement du suivi facial…");
   if (!isOverlayMode || isStudioMode) {
     const vision = await FilesetResolver.forVisionTasks(
@@ -718,6 +726,20 @@ function updateFaceTracking() {
 
 function animate() {
   updateFaceTracking();
+  if (isDemoMode && avatarModel) {
+    const time = performance.now() / 1000;
+    scores.jawOpen = 0.08 + (Math.sin(time * 2.2) + 1) * 0.12;
+    scores.mouthSmileLeft = 0.1 + (Math.sin(time * 0.8) + 1) * 0.12;
+    scores.mouthSmileRight = scores.mouthSmileLeft;
+    scores.eyeBlinkLeft = Math.pow(Math.max(0, Math.sin(time * 1.6)), 24);
+    scores.eyeBlinkRight = scores.eyeBlinkLeft;
+    targetRotation.set(
+      Math.sin(time * 0.9) * 0.12,
+      Math.sin(time * 0.65) * 0.24,
+      Math.sin(time * 0.5) * 0.07
+    );
+    applyFaceExpressions();
+  }
   if (isOverlayMode && !isStudioMode) {
     rotation.x = THREE.MathUtils.lerp(rotation.x, targetRotation.x, 0.35);
     rotation.y = THREE.MathUtils.lerp(rotation.y, targetRotation.y, 0.35);

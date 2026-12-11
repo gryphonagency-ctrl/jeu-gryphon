@@ -6,6 +6,9 @@ const test = require('node:test');
 const homepage = fs.readFileSync(path.join(__dirname, '..', 'accueil.html'), 'utf8');
 const overlayRenderer = fs.readFileSync(path.join(__dirname, '..', 'media-overlay.html'), 'utf8');
 const server = fs.readFileSync(path.join(__dirname, '..', 'serveur.js'), 'utf8');
+const voiceMaskPage = fs.readFileSync(path.join(__dirname, '..', 'masques-vocaux.html'), 'utf8');
+const progressPage = fs.readFileSync(path.join(__dirname, '..', 'progress-overlay.html'), 'utf8');
+const faceAvatarApp = fs.readFileSync(path.join(__dirname, '..', 'avatar-face-tracker', 'app.js'), 'utf8');
 const overlayPage = homepage.match(/<section id="creator-overlays"[\s\S]*?<\/section>\s*<section id="jeux"/)?.[0] || '';
 const expectedStyles = [
     'canape', 'diamond', 'future', 'gingerbread', 'gryphon',
@@ -41,9 +44,12 @@ test('live widgets are presented as animated cards with per-widget links', () =>
     const cards = [...gallery.matchAll(/<article class="creator-widget-card" data-widget-card data-widget-mode="([^"]+)">([\s\S]*?)<\/article>/g)];
     const modes = cards.map(([, mode]) => mode);
 
-    assert.deepEqual(modes, ['alerts', 'likes', 'chat', 'leaderboard', 'stats', 'timer', 'wheel', 'carousel']);
+    assert.deepEqual(modes, [
+        'alerts', 'likes', 'chat', 'leaderboard', 'stats', 'timer', 'wheel', 'carousel',
+        'voice-mask', 'face-avatar', 'progress', 'fireworks'
+    ]);
     for (const [, , card] of cards) {
-        assert.match(card, /class="creator-widget-preview"><iframe[^>]+overlay-preview\.html/);
+        assert.match(card, /class="creator-widget-preview"><iframe[^>]+(?:overlay-preview\.html|masques-vocaux\.html|avatar-face-tracker\/index\.html|progress-overlay\.html)/);
         assert.match(card, /data-widget-url/);
         assert.match(card, /data-widget-copy/);
         assert.match(card, /data-widget-preview-link/);
@@ -52,6 +58,9 @@ test('live widgets are presented as animated cards with per-widget links', () =>
     assert.match(gallery, /data-widget-param="seconds"/);
     assert.match(gallery, /data-widget-param="rows"/);
     assert.match(gallery, /data-open-media-editor/);
+    assert.match(gallery, /data-widget-mask/);
+    assert.match(gallery, /data-open-voice-mask/);
+    assert.match(gallery, /data-open-face-avatar-studio/);
 });
 
 test('Maison Overlay cards use the same compact responsive size as widget cards', () => {
@@ -67,4 +76,23 @@ test('widget previews are public demos without a relay connection and the wheel 
     assert.match(overlayRenderer, /if \(previewMode\) setStatus\('Aperçu animé · aucun direct connecté'\);\s*else connect\(\);/);
     assert.match(overlayRenderer, /showWheelOverlay && data\.type === 'gift' && data\.gift/);
     assert.match(overlayRenderer, /\.wheel-svg \{[^}]*pointer-events: none;/);
+});
+
+test('mask, avatar, and goal previews animate sample data without private live connections', () => {
+    assert.match(voiceMaskPage, /const demoMode = params\.get\('demo'\) === '1'/);
+    assert.match(voiceMaskPage, /if \(demoMode\) \{[\s\S]*?setInterval\(updateDemoPose, 80\)[\s\S]*?\} else \{\s*connectSocket\(\);/);
+    assert.match(progressPage, /const previewMode = params\.get\('preview'\) === '1'/);
+    assert.match(progressPage, /if \(previewMode\) \{[\s\S]*?counters = \{ roomId: 'preview', likes: 23800, subs: 4 \}[\s\S]*?setInterval\([\s\S]*?\);\s*\} else \{\s*readCounters\(\);/);
+    assert.match(faceAvatarApp, /const isDemoMode = query\.get\("demo"\) === "1"/);
+    assert.match(faceAvatarApp, /if \(isDemoMode\) \{\s*await loadAvatar\("\.\/assets\/luffy\.vrm", "Luffy"\)/);
+    assert.match(faceAvatarApp, /if \(isDemoMode && avatarModel\) \{[\s\S]*?applyFaceExpressions\(\);/);
+    assert.match(server, /const previewOnly = requestUrl\.searchParams\.get\('preview'\) === '1' &&\s*!requestUrl\.searchParams\.has\('token'\) &&\s*!requestUrl\.searchParams\.has\('edit'\)/);
+});
+
+test('fireworks have a dedicated mode with an animated public demo and gift threshold', () => {
+    assert.match(overlayRenderer, /'fireworks'\]\.includes\(requestedMode\)/);
+    assert.match(overlayRenderer, /showFireworkOverlay && data\.type === 'gift'[\s\S]*?Number\(data\.gift\.coinCount\) >= fireworkThreshold/);
+    assert.match(overlayRenderer, /\(showAlertOverlay \|\| showFireworkOverlay\) && params\.get\('test'\) === '1'/);
+    assert.match(overlayRenderer, /if \(!showFireworkOverlay\) loadAlerts\(\);/);
+    assert.match(server, /\['alerts', 'fireworks'\]\.includes\(requestUrl\.searchParams\.get\('mode'\)\)/);
 });

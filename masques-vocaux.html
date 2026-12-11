@@ -454,6 +454,7 @@
         const token = params.get('token') || '';
         const overlayMode = params.get('mode') === 'overlay';
         const overlayPreview = params.has('preview');
+        const demoMode = params.get('demo') === '1';
         const studio = document.getElementById('studio');
         const overlayStage = document.getElementById('overlay-stage');
         const overlayStatus = document.getElementById('overlay-status');
@@ -509,6 +510,7 @@
         let samples = null;
         let microphoneInterval = 0;
         let renderFrameRequest = 0;
+        let demoTimer = 0;
         let lastLevelSentAt = 0;
         let lastMouthSentAt = 0;
         let lastFaceSentAt = 0;
@@ -523,7 +525,9 @@
         let lastMouthDeformationAt = 0;
 
         function setOverlayStatus(message) {
-            if (overlayPreview) overlayStatus.textContent = message;
+            if (overlayPreview) {
+                overlayStatus.textContent = demoMode ? 'Aperçu animé · mouvements simulés' : message;
+            }
         }
 
         function send(message) {
@@ -1119,7 +1123,32 @@
             overlayStage.hidden = false;
             resizeRenderer();
             updateMask(params.get('mask') || selectedMaskId);
-            connectSocket();
+            if (demoMode) {
+                const demoStartedAt = performance.now();
+                const updateDemoPose = () => {
+                    const time = (performance.now() - demoStartedAt) / 1000;
+                    targetLevel = 0.18 + (Math.sin(time * 2.4) + 1) * 0.24;
+                    targetMouthOpen = 0.08 + (Math.sin(time * 2.1) + 1) * 0.3;
+                    targetFacePose = {
+                        yaw: Math.sin(time * 0.72) * 0.3,
+                        pitch: Math.sin(time * 1.1) * 0.12,
+                        roll: Math.sin(time * 0.55) * 0.08,
+                        x: Math.sin(time * 0.8) * 0.08,
+                        y: Math.cos(time * 0.7) * 0.04,
+                        scale: 1,
+                        blinkLeft: Math.pow(Math.max(0, Math.sin(time * 1.8)), 20),
+                        blinkRight: Math.pow(Math.max(0, Math.sin(time * 1.8)), 20),
+                        gazeX: Math.sin(time * 0.5) * 0.2,
+                        gazeY: Math.sin(time * 0.65) * 0.12,
+                        active: true
+                    };
+                };
+                updateDemoPose();
+                demoTimer = window.setInterval(updateDemoPose, 80);
+                setOverlayStatus('Aperçu animé · mouvements simulés');
+            } else {
+                connectSocket();
+            }
         } else {
             const selector = document.getElementById('mask-select');
             const savedMask = (() => {
@@ -1524,6 +1553,7 @@
             window.clearTimeout(reconnectTimer);
             window.clearInterval(pingTimer);
             window.clearInterval(microphoneInterval);
+            window.clearInterval(demoTimer);
             cancelAnimationFrame(renderFrameRequest);
             cancelAnimationFrame(faceTrackingFrameRequest);
             faceTrackingSession++;
