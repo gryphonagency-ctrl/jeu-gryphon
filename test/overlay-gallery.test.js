@@ -5,6 +5,7 @@ const test = require('node:test');
 
 const homepage = fs.readFileSync(path.join(__dirname, '..', 'accueil.html'), 'utf8');
 const overlayRenderer = fs.readFileSync(path.join(__dirname, '..', 'media-overlay.html'), 'utf8');
+const arcadeEffects = fs.readFileSync(path.join(__dirname, '..', 'arcade-effects.js'), 'utf8');
 const server = fs.readFileSync(path.join(__dirname, '..', 'serveur.js'), 'utf8');
 const voiceMaskPage = fs.readFileSync(path.join(__dirname, '..', 'masques-vocaux.html'), 'utf8');
 const progressPage = fs.readFileSync(path.join(__dirname, '..', 'progress-overlay.html'), 'utf8');
@@ -25,18 +26,37 @@ test('overlay gallery shows every available appearance as an animated preview ca
         assert.match(card, /class="creator-treasure-preview"><iframe[^>]+treasurePreview=1/);
         assert.match(card, /class="button button-secondary creator-treasure-choice-select"[^>]+aria-pressed=/);
         assert.match(card, /class="creator-treasure-choice-description"/);
-        assert.doesNotMatch(card, /type="url"/);
+        assert.match(card, /data-treasure-card-link="[^"]+"/);
+        assert.match(card, /data-treasure-card-url type="url" readonly/);
+        assert.match(card, /data-treasure-card-copy disabled/);
     }
 });
 
-test('overlay links stay out of the gallery until the settings are opened and generated', () => {
+test('every Maison Overlay card has its own link and copy button', () => {
+    const cards = [...overlayPage.matchAll(/<div class="creator-treasure-card-link" data-treasure-card-link="([^"]+)">([\s\S]*?)<\/div>/g)];
     const settings = overlayPage.match(/<details id="creator-treasure-settings" class="creator-treasure-settings">([\s\S]*?)<\/details>/)?.[0] || '';
     const linkPanels = [...settings.matchAll(/<div class="creator-url-panel" data-treasure-link-style="([^"]+)" hidden>/g)];
 
     assert.ok(settings);
+    assert.equal(cards.length, 9);
+    assert.deepEqual(cards.map(([, style]) => style).sort(), expectedStyles);
+    for (const [, , card] of cards) {
+        assert.match(card, /data-treasure-card-url/);
+        assert.match(card, /data-treasure-card-copy disabled/);
+    }
     assert.doesNotMatch(settings, /<details[^>]+open/);
     assert.equal(linkPanels.length, 9);
     assert.deepEqual(linkPanels.map(([, style]) => style).sort(), expectedStyles);
+});
+
+test('Maison Overlay links apply the adjustable gift threshold and fireworks setting', () => {
+    assert.match(homepage, /id="creator-overlay-threshold" type="number" min="1" max="100000" value="10"/);
+    assert.match(homepage, /url\.searchParams\.set\('seuil', String\(threshold\)\)/);
+    assert.match(homepage, /if \(!overlayCard\.fire\.checked\) url\.searchParams\.set\('feu', '0'\)/);
+    assert.match(arcadeEffects, /const treasureGiftThreshold = Number\.isSafeInteger\(requestedTreasureThreshold\)[\s\S]*?: 10;/);
+    assert.match(arcadeEffects, /if \(treasureOverlayPage\) config\.bigGiftCoins = treasureGiftThreshold;/);
+    assert.match(arcadeEffects, /bigGiftOverlayEnabled = settings\.enabled === true;/);
+    assert.match(arcadeEffects, /bigGiftFireworksEnabled = settings\.enabled === true &&\s*session\.isAdmin !== true &&\s*treasureFireworksEnabled;/);
 });
 
 test('live widgets are presented as animated cards with per-widget links', () => {

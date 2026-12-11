@@ -1,9 +1,9 @@
 /*
  * Griffon Arcade — effets de live communs à tous les jeux.
  *  - partage du live      -> petit avion en papier discret
- *  - gros cadeau (>= 100) -> bulle et feu d'artifice, réglables par compte
+ *  - gros cadeau (>= 100) -> bulle et feu d'artifice dans les jeux
  *  - niveau Fan Club      -> média personnalisé plein écran, dans tous les jeux
- *  - cadeau reçu           -> tombe dans Maison Overlay, activable par compte
+ *  - cadeau reçu           -> tombe dans Maison Overlay, avec seuil et feu réglés par son lien
  * Le script écoute les WebSocket TikTok de la page : aucun jeu n'a besoin d'être modifié.
  */
 (function () {
@@ -11,6 +11,15 @@
     if (window.ArcadeEffects) return;
 
     const config = { bigGiftCoins: 100, sound: true, volume: 0.5 };
+    const treasureOverlayPage = location.pathname === '/arcade-treasure-overlay.html';
+    const treasureOverlayParams = new URLSearchParams(location.search);
+    const requestedTreasureThreshold = Number(treasureOverlayParams.get('seuil'));
+    const treasureGiftThreshold = Number.isSafeInteger(requestedTreasureThreshold) &&
+        requestedTreasureThreshold >= 1 && requestedTreasureThreshold <= 100000
+        ? requestedTreasureThreshold
+        : 10;
+    if (treasureOverlayPage) config.bigGiftCoins = treasureGiftThreshold;
+    const treasureFireworksEnabled = treasureOverlayParams.get('feu') !== '0';
     const seen = new Set();
     const seenTreasureGifts = new Set();
     const mediaAlerts = new Map();
@@ -160,7 +169,7 @@
         if (overlaySettingsRefreshInFlight || document.hidden) return;
         overlaySettingsRefreshInFlight = true;
         try {
-            if (location.pathname === '/arcade-treasure-overlay.html') {
+            if (treasureOverlayPage) {
                 const token = new URLSearchParams(location.search).get('token');
                 if (!token) throw new Error('Le lien de Maison Overlay ne contient pas de jeton.');
                 const response = await fetch(
@@ -180,8 +189,10 @@
                 );
                 treasureEditingEnabled = session.authenticated === true &&
                     session.arcadeTreasureLayoutEditing === true;
-                bigGiftOverlayEnabled = false;
-                bigGiftFireworksEnabled = false;
+                bigGiftOverlayEnabled = settings.enabled === true;
+                bigGiftFireworksEnabled = settings.enabled === true &&
+                    session.isAdmin !== true &&
+                    treasureFireworksEnabled;
                 setTreasureChestEnabled(
                     settings.enabled === true,
                     settings.owner || '',
