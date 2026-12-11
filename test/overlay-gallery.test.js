@@ -54,6 +54,12 @@ test('live widgets are presented as animated cards with per-widget links', () =>
     assert.match(gallery, /data-open-media-editor/);
 });
 
+test('Maison Overlay cards use the same compact responsive size as widget cards', () => {
+    assert.match(homepage, /\.creator-treasure-choices \{[^}]*repeat\(auto-fit,minmax\(min\(100%,260px\),1fr\)\); gap: 13px;/);
+    assert.match(homepage, /\.creator-treasure-preview \{[^}]*aspect-ratio: 16 \/ 9;/);
+    assert.doesNotMatch(homepage, /@media \(max-width: 760px\) \{\s*\.creator-treasure-choices \{ grid-template-columns: 1fr;/);
+});
+
 test('widget previews are public demos without a relay connection and the wheel responds to gifts', () => {
     assert.match(server, /\['\/overlay-preview\.html', \[path\.join\(__dirname, 'media-overlay\.html'\)/);
     assert.match(overlayRenderer, /const previewMode = params\.get\('preview'\) === '1'/);
