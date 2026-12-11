@@ -5,9 +5,11 @@ const test = require('node:test');
 
 const homepage = fs.readFileSync(path.join(__dirname, '..', 'accueil.html'), 'utf8');
 const supercarOverlay = fs.readFileSync(path.join(__dirname, '..', 'overlay-supercar-remorque.html'), 'utf8');
+const gryphonOverlay = fs.readFileSync(path.join(__dirname, '..', 'overlay-gryphon-agency.html'), 'utf8');
 const overlayRenderer = fs.readFileSync(path.join(__dirname, '..', 'media-overlay.html'), 'utf8');
 const arcadeEffects = fs.readFileSync(path.join(__dirname, '..', 'arcade-effects.js'), 'utf8');
 const server = fs.readFileSync(path.join(__dirname, '..', 'serveur.js'), 'utf8');
+const treasureOverlayRelay = fs.readFileSync(path.join(__dirname, '..', 'arcade-treasure-overlay.html'), 'utf8');
 const voiceMaskPage = fs.readFileSync(path.join(__dirname, '..', 'masques-vocaux.html'), 'utf8');
 const progressPage = fs.readFileSync(path.join(__dirname, '..', 'progress-overlay.html'), 'utf8');
 const faceAvatarApp = fs.readFileSync(path.join(__dirname, '..', 'avatar-face-tracker', 'app.js'), 'utf8');
@@ -63,6 +65,21 @@ test('supercar trailer appearance has its own photo, route, and secure Maison gi
     assert.match(supercarOverlay, /type:'GA_GINGERBREAD_READY'/);
     assert.match(supercarOverlay, /const FL=448/);
     assert.match(supercarOverlay, /if\(p\.y>f\)/);
+});
+
+test('Gryphon Agency replacement receives secure gifts and keeps them inside the cuve', () => {
+    assert.match(overlayPage, /data-treasure-style="gryphon"/);
+    assert.match(treasureOverlayRelay, /houseStyle === 'gryphon'[\s\S]{0,80}\/overlay-gryphon-agency\.html/);
+    assert.match(server, /\['\/overlay-gryphon-agency\.html', \[path\.join\(__dirname, 'overlay-gryphon-agency\.html'\)/);
+    assert.match(gryphonOverlay, /const embedded = window\.parent !== window;/);
+    assert.match(gryphonOverlay, /event\.source !== window\.parent \|\| event\.origin !== window\.parent\.location\.origin/);
+    assert.match(gryphonOverlay, /event\.data\.type === "GA_GINGERBREAD_GIFT"[\s\S]*?addGift\(event\.data\.gift\)/);
+    assert.match(gryphonOverlay, /event\.data\.type === "GA_GINGERBREAD_RESET"\) reset\(\)/);
+    assert.match(gryphonOverlay, /type: "GA_GINGERBREAD_READY".*window\.parent\.location\.origin/);
+    assert.match(gryphonOverlay, /q\.get\("treasurePreview"\) === "1"\) later\(\(\) => test\(1\), 900\)/);
+    assert.match(gryphonOverlay, /const PILE = \{/);
+    assert.match(gryphonOverlay, /const WELL = \{/);
+    assert.match(gryphonOverlay, /if \(p\.y > floor - R\)/);
 });
 
 test('Maison Overlay links apply the adjustable gift threshold and fireworks setting', () => {
