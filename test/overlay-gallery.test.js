@@ -4,6 +4,8 @@ const path = require('node:path');
 const test = require('node:test');
 
 const homepage = fs.readFileSync(path.join(__dirname, '..', 'accueil.html'), 'utf8');
+const overlayRenderer = fs.readFileSync(path.join(__dirname, '..', 'media-overlay.html'), 'utf8');
+const server = fs.readFileSync(path.join(__dirname, '..', 'serveur.js'), 'utf8');
 const overlayPage = homepage.match(/<section id="creator-overlays"[\s\S]*?<\/section>\s*<section id="jeux"/)?.[0] || '';
 const expectedStyles = [
     'canape', 'diamond', 'future', 'gingerbread', 'gryphon',
@@ -32,4 +34,31 @@ test('overlay links stay out of the gallery until the settings are opened and ge
     assert.doesNotMatch(settings, /<details[^>]+open/);
     assert.equal(linkPanels.length, 9);
     assert.deepEqual(linkPanels.map(([, style]) => style).sort(), expectedStyles);
+});
+
+test('live widgets are presented as animated cards with per-widget links', () => {
+    const gallery = overlayPage.match(/<section id="creator-widget-gallery"[\s\S]*?<\/section>/)?.[0] || '';
+    const cards = [...gallery.matchAll(/<article class="creator-widget-card" data-widget-card data-widget-mode="([^"]+)">([\s\S]*?)<\/article>/g)];
+    const modes = cards.map(([, mode]) => mode);
+
+    assert.deepEqual(modes, ['alerts', 'likes', 'chat', 'leaderboard', 'stats', 'timer', 'wheel', 'carousel']);
+    for (const [, , card] of cards) {
+        assert.match(card, /class="creator-widget-preview"><iframe[^>]+overlay-preview\.html/);
+        assert.match(card, /data-widget-url/);
+        assert.match(card, /data-widget-copy/);
+        assert.match(card, /data-widget-preview-link/);
+    }
+    assert.match(gallery, /data-widget-wheel-items/);
+    assert.match(gallery, /data-widget-param="seconds"/);
+    assert.match(gallery, /data-widget-param="rows"/);
+    assert.match(gallery, /data-open-media-editor/);
+});
+
+test('widget previews are public demos without a relay connection and the wheel responds to gifts', () => {
+    assert.match(server, /\['\/overlay-preview\.html', \[path\.join\(__dirname, 'media-overlay\.html'\)/);
+    assert.match(overlayRenderer, /const previewMode = params\.get\('preview'\) === '1'/);
+    assert.match(overlayRenderer, /if \(previewMode\) return;\s*try \{/);
+    assert.match(overlayRenderer, /if \(previewMode\) setStatus\('Aperçu animé · aucun direct connecté'\);\s*else connect\(\);/);
+    assert.match(overlayRenderer, /showWheelOverlay && data\.type === 'gift' && data\.gift/);
+    assert.match(overlayRenderer, /\.wheel-svg \{[^}]*pointer-events: none;/);
 });
