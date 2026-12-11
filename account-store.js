@@ -64,6 +64,7 @@ function readStore() {
         parsed.gameAccess ||= {};
         parsed.gameAccessMigrations ||= {};
         parsed.adminDashboardLayouts ||= {};
+        parsed.gameFavorites ||= {};
         parsed.tiktokPlayers ||= {};
         parsed.tiktokPlayerAliases ||= {};
         parsed.tiktokStarTransactions ||= {};
@@ -95,6 +96,12 @@ function readStore() {
             Object.entries(parsed.gameAccessMigrations).some(([gameId, migrated]) =>
                 !/^\/[a-zA-Z0-9._/-]{1,79}$/.test(gameId) || migrated !== true) ||
             typeof parsed.adminDashboardLayouts !== 'object' || Array.isArray(parsed.adminDashboardLayouts) ||
+            typeof parsed.gameFavorites !== 'object' || Array.isArray(parsed.gameFavorites) ||
+            Object.entries(parsed.gameFavorites).some(([username, gameIds]) =>
+                !/^[a-zA-Z0-9._@-]{1,64}$/.test(username) ||
+                !Array.isArray(gameIds) || gameIds.length > 500 ||
+                gameIds.some(gameId => typeof gameId !== 'string' ||
+                    !/^\/[a-zA-Z0-9._-]+(?:\/[a-zA-Z0-9._-]+)*$/.test(gameId))) ||
             typeof parsed.tiktokPlayers !== 'object' || Array.isArray(parsed.tiktokPlayers) ||
             typeof parsed.tiktokPlayerAliases !== 'object' || Array.isArray(parsed.tiktokPlayerAliases) ||
             typeof parsed.tiktokStarTransactions !== 'object' || Array.isArray(parsed.tiktokStarTransactions) ||
@@ -296,6 +303,7 @@ function readStore() {
                 gameAccess: {},
                 gameAccessMigrations: {},
                 adminDashboardLayouts: {},
+                gameFavorites: {},
                 tiktokPlayers: {},
                 tiktokPlayerAliases: {},
                 tiktokStarTransactions: {},
@@ -721,6 +729,37 @@ function getTikTokAvatarPath(avatarKey) {
 
 function listAccounts() {
     return Object.entries(readStore().users);
+}
+
+function getGameFavorites(username) {
+    if (typeof username !== 'string') return [];
+    return [...(readStore().gameFavorites[username.toLowerCase()] || [])];
+}
+
+function setGameFavorite(username, gameId, favorite) {
+    if (typeof username !== 'string' || !/^[a-zA-Z0-9._@-]{1,64}$/.test(username) ||
+        typeof gameId !== 'string' ||
+        !/^\/[a-zA-Z0-9._-]+(?:\/[a-zA-Z0-9._-]+)*$/.test(gameId) ||
+        typeof favorite !== 'boolean') {
+        throw new Error('Données de favori invalides.');
+    }
+    return updateStore(store => {
+        const key = username.toLowerCase();
+        const favorites = new Set(store.gameFavorites[key] || []);
+        if (favorite) favorites.add(gameId);
+        else favorites.delete(gameId);
+        const gameIds = [...favorites].sort();
+        if (gameIds.length) store.gameFavorites[key] = gameIds;
+        else delete store.gameFavorites[key];
+        return gameIds;
+    });
+}
+
+function listGameFavorites() {
+    return Object.entries(readStore().gameFavorites)
+        .filter(([, gameIds]) => gameIds.length > 0)
+        .map(([username, gameIds]) => ({ username, gameIds: [...gameIds] }))
+        .sort((left, right) => left.username.localeCompare(right.username));
 }
 
 function isUserRevoked(username) {
@@ -1627,6 +1666,7 @@ module.exports = {
     getTikTokAvatarPath,
     getGameImage,
     getGameCatalogData,
+    getGameFavorites,
     getHiddenGames,
     getHomepageNotice,
     getPaypalLink,
@@ -1638,6 +1678,7 @@ module.exports = {
     isCreatorGameAllowed,
     listGames,
     listAccounts,
+    listGameFavorites,
     listTikTokPlayers,
     listTikTokFreeGamePlayers,
     listAccountLiveTtsSources,
@@ -1658,6 +1699,7 @@ module.exports = {
     saveAdminDashboardLayout,
     recordDailyUsage,
     recordTikTokFreeGameHeartbeat,
+    setGameFavorite,
     setGameHidden,
     setCreatorRoom,
     setCreatorRoomRevoked,

@@ -62,7 +62,8 @@ const adminDashboardWidgetIds = [
     'live-sessions',
     'game-image',
     'game-manage',
-    'game-import'
+    'game-import',
+    'game-favorites'
 ];
 const configuredMaxTikTokSessions = Number(process.env.MAX_TIKTOK_SESSIONS);
 const maxTikTokSessions = Number.isSafeInteger(configuredMaxTikTokSessions) &&
@@ -3571,6 +3572,85 @@ const server = http.createServer((req, res) => {
             homepageNotice,
             paypalLink: catalogData.paypalLink
         }));
+        return;
+    }
+    if (pathname === '/api/favorites' && req.method === 'GET') {
+        if (!access.isAuthenticated(req)) {
+            res.writeHead(401, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ message: 'Connecte-toi pour gérer tes favoris.' }));
+            return;
+        }
+        try {
+            const username = access.usernameForRequest(req);
+            res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ gameIds: store.getGameFavorites(username) }));
+        } catch (error) {
+            console.error('Échec de lecture des favoris du compte :', error.message);
+            res.writeHead(500, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ message: 'Impossible de charger tes favoris.' }));
+        }
+        return;
+    }
+    if (pathname === '/api/favorites' && req.method === 'POST') {
+        if (!access.isAuthenticated(req)) {
+            res.writeHead(401, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ message: 'Connecte-toi pour gérer tes favoris.' }));
+            return;
+        }
+        readJsonBody(req, res, body => {
+            try {
+                const { gameId, favorite } = body;
+                const uploadedGameIds = store.listGames()
+                    .filter(game => game.uploaded)
+                    .map(game => `/uploaded-games/${game.id}`);
+                if (typeof gameId !== 'string' ||
+                    !new Set([...staticGameIds, ...uploadedGameIds]).has(gameId) ||
+                    typeof favorite !== 'boolean') {
+                    throw invalidAdminInput('Le jeu ou l’action de favori est invalide.');
+                }
+                const gameIds = store.setGameFavorite(
+                    access.usernameForRequest(req),
+                    gameId,
+                    favorite
+                );
+                res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
+                res.end(JSON.stringify({ gameIds }));
+            } catch (error) {
+                const status = error.statusCode || 500;
+                if (status === 500) console.error('Échec de mise à jour des favoris :', error.message);
+                res.writeHead(status, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
+                res.end(JSON.stringify({
+                    message: status === 500
+                        ? 'Impossible d’enregistrer ce favori. Vérifie le stockage persistant.'
+                        : error.message
+                }));
+            }
+        });
+        return;
+    }
+    if (pathname === '/api/admin/game-favorites' && req.method === 'GET') {
+        if (!access.isAuthenticated(req) || !access.isAdmin(req)) {
+            res.writeHead(403, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ message: 'Accès réservé à un administrateur connecté.' }));
+            return;
+        }
+        try {
+            const titlesById = new Map();
+            for (const game of getGameCatalog()) {
+                titlesById.set(game.id, game.title);
+                titlesById.set(game.href, game.title);
+            }
+            const users = store.listGameFavorites().map(({ username, gameIds }) => ({
+                username,
+                games: gameIds.map(id => ({ id, title: titlesById.get(id) || id }))
+            }));
+            res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ users }));
+        } catch (error) {
+            console.error('Échec de lecture des favoris :', error.message);
+            res.writeHead(500, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ message: 'Impossible de charger les favoris des membres.' }));
+        }
         return;
     }
     if (pathname === '/api/admin/paypal-link' && req.method === 'POST') {
