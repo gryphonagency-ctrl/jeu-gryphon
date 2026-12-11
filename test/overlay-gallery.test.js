@@ -4,6 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 
 const homepage = fs.readFileSync(path.join(__dirname, '..', 'accueil.html'), 'utf8');
+const mediaSettings = fs.readFileSync(path.join(__dirname, '..', 'medias.html'), 'utf8');
 const supercarOverlay = fs.readFileSync(path.join(__dirname, '..', 'overlay-supercar-remorque.html'), 'utf8');
 const gryphonOverlay = fs.readFileSync(path.join(__dirname, '..', 'overlay-gryphon-agency.html'), 'utf8');
 const overlayRenderer = fs.readFileSync(path.join(__dirname, '..', 'media-overlay.html'), 'utf8');
@@ -52,6 +53,26 @@ test('every Maison Overlay card has its own link and copy button', () => {
     assert.doesNotMatch(settings, /<details[^>]+open/);
     assert.equal(linkPanels.length, 10);
     assert.deepEqual(linkPanels.map(([, style]) => style).sort(), expectedStyles);
+});
+
+test('media management has its own page and the carousel is embedded below the overlay gallery', () => {
+    const mainNavigation = homepage.match(/<nav class="nav wrap"[\s\S]*?<\/nav>/)?.[0] || '';
+
+    assert.match(mainNavigation, /id="media-nav"[^>]*href="#son-media">Son et Média/);
+    assert.doesNotMatch(mainNavigation, /id="carousel-nav"/);
+    assert.match(homepage, /<section id="son-media"[\s\S]*?id="creator-media-editor-frame"/);
+    assert.doesNotMatch(overlayPage, /creator-media-editor-frame/);
+    assert.match(overlayPage, /<section id="creator-carousel-overlay-panel"[\s\S]*?iframe id="creator-carousel-overlay-frame"[^>]+src="\/overlay-carrousel\.html\?embedded=1"/);
+    assert.match(homepage, /mediaSection\.hidden = !mediaPageAllowed \|\| !mediaPage;/);
+    assert.match(homepage, /if \(creatorCarouselOverlayPanel\.parentElement !== overlayHost\) overlayHost\.appendChild\(creatorCarouselOverlayPanel\)/);
+    assert.match(mediaSettings, /html\[data-embedded="true"\] #page-heading/);
+});
+
+test('MyInstants is linked from the media page and the overlay page with import instructions', () => {
+    assert.match(homepage, /class="creator-myinstants-banner" href="https:\/\/www\.myinstants\.com\/"[^>]*>[\s\S]*?<strong>MyInstants<\/strong>/);
+    assert.match(homepage, /href="\/#son-media" target="_top">Son et Média<\/a>/);
+    assert.match(mediaSettings, /class="source-link myinstants-banner" href="https:\/\/www\.myinstants\.com\/"/);
+    assert.match(mediaSettings, /ouvre la page d’un son précis et copie son adresse\. Colle-la dans le champ ci-dessous/);
 });
 
 test('supercar trailer appearance has its own photo, route, and secure Maison gift relay', () => {
