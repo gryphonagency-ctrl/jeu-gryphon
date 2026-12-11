@@ -188,6 +188,18 @@ test('widget previews are public demos without a relay connection and the wheel 
     assert.match(overlayRenderer, /\.wheel-svg \{[^}]*pointer-events: none;/);
 });
 
+test('firework thumbnails are silent until enlarged and stay silent in background tabs', () => {
+    const alertPreview = overlayPage.match(/<iframe title="Aperçu animé des alertes et sons"[^>]+>/)?.[0] || '';
+    const fireworkPreview = overlayPage.match(/<iframe title="Aperçu animé du feu d’artifice des cadeaux"[^>]+>/)?.[0] || '';
+
+    assert.ok(alertPreview);
+    assert.ok(fireworkPreview);
+    assert.doesNotMatch(alertPreview, /sound=1/);
+    assert.doesNotMatch(fireworkPreview, /sound=1/);
+    assert.match(homepage, /if \(mode === 'alerts' \|\| mode === 'fireworks'\) previewParams\.set\('sound', '1'\)/);
+    assert.match(overlayRenderer, /volume: previewMode && \(params\.get\('sound'\) !== '1' \|\| document\.visibilityState !== 'visible'\) \? 0 : undefined/);
+});
+
 test('mask, avatar, and goal previews animate sample data without private live connections', () => {
     assert.match(voiceMaskPage, /const demoMode = params\.get\('demo'\) === '1'/);
     assert.match(voiceMaskPage, /if \(demoMode\) \{[\s\S]*?setInterval\(updateDemoPose, 80\)[\s\S]*?\} else \{\s*connectSocket\(\);/);
