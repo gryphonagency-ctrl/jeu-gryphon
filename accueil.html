@@ -401,11 +401,13 @@
         .public-live-status.error { color: #ff9a9a; }
         .public-live-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,260px),1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
         .public-live-card { min-width: 0; border: 1px solid rgba(85,240,163,.38); border-radius: 12px; background: linear-gradient(135deg,rgba(16,54,49,.8),rgba(8,18,42,.9)); }
-        .public-live-card a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: 13px 15px; color: var(--ink); text-decoration: none; }
+        .public-live-card a { display: flex; flex-direction: column; align-items: center; gap: 9px; min-height: 196px; padding: 16px; color: var(--ink); text-align: center; text-decoration: none; }
         .public-live-card a:hover { background: rgba(85,240,163,.08); }
-        .public-live-username { overflow-wrap: anywhere; font-size: 16px; font-weight: 800; }
-        .public-live-badge { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 7px; color: #8dffc2; font-size: 10px; font-weight: 900; letter-spacing: .08em; }
-        .public-live-badge::before { width: 8px; height: 8px; border-radius: 50%; background: #55f0a3; box-shadow: 0 0 10px rgba(85,240,163,.75); content: ""; }
+        .public-live-avatar, .public-live-avatar-fallback { display: grid; width: 96px; height: 96px; place-items: center; border: 3px solid rgba(85,240,163,.7); border-radius: 50%; background: #132339; box-shadow: 0 0 18px rgba(85,240,163,.18); object-fit: cover; }
+        .public-live-avatar-fallback { color: #dfffee; font-size: 34px; font-weight: 900; }
+        .public-live-username { max-width: 100%; overflow-wrap: anywhere; font-size: 16px; font-weight: 800; }
+        .public-live-badge { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; background: #e52243; color: #fff; font-size: 10px; font-weight: 900; letter-spacing: .08em; box-shadow: 0 0 14px rgba(229,34,67,.3); }
+        .public-live-badge::before { width: 8px; height: 8px; border-radius: 50%; background: #fff; content: ""; }
         .room-status { display: inline-flex; align-items: center; gap: 7px; font-weight: 850; }
         .room-status::before { width: 8px; height: 8px; border-radius: 50%; background: #8b8d98; content: ""; }
         .room-status.online::before { background: #55f0a3; box-shadow: 0 0 10px rgba(85,240,163,.65); }
@@ -5085,6 +5087,7 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
                     card.parentNode.insertBefore(shell, card);
                     shell.append(card);
                 }
+                shell.hidden = card.hidden;
                 let button = shell.querySelector('.game-favorite-button');
                 if (!button) {
                     button = document.createElement('button');
@@ -7743,23 +7746,43 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
                 if (!Array.isArray(result.sessions) ||
                     result.sessions.some(session =>
                         !session || typeof session.username !== 'string' ||
-                        !/^[a-zA-Z0-9._]{1,32}$/.test(session.username))) {
+                        !/^[a-zA-Z0-9._]{1,32}$/.test(session.username) ||
+                        (session.avatarUrl !== null && typeof session.avatarUrl !== 'string'))) {
                     throw new Error('La liste publique des lives reçue est invalide.');
                 }
                 const items = result.sessions.map(session => {
                     const item = document.createElement('li');
                     const link = document.createElement('a');
+                    const avatar = document.createElement('img');
+                    const avatarFallback = document.createElement('span');
                     const username = document.createElement('span');
                     const badge = document.createElement('span');
                     item.className = 'public-live-card';
                     link.href = `https://www.tiktok.com/@${encodeURIComponent(session.username)}/live`;
                     link.target = '_blank';
                     link.rel = 'noopener noreferrer';
+                    avatar.className = 'public-live-avatar';
+                    avatar.alt = `Photo de profil TikTok de @${session.username}`;
+                    avatar.loading = 'lazy';
+                    avatar.referrerPolicy = 'no-referrer';
+                    avatarFallback.className = 'public-live-avatar-fallback';
+                    avatarFallback.textContent = session.username.charAt(0).toLocaleUpperCase('fr-FR');
+                    avatarFallback.hidden = true;
+                    if (isTikTokProfilePhotoUrl(session.avatarUrl)) {
+                        avatar.src = session.avatarUrl;
+                        avatar.addEventListener('error', () => {
+                            avatar.hidden = true;
+                            avatarFallback.hidden = false;
+                        }, { once: true });
+                    } else {
+                        avatar.hidden = true;
+                        avatarFallback.hidden = false;
+                    }
                     username.className = 'public-live-username';
                     username.textContent = `@${session.username}`;
                     badge.className = 'public-live-badge';
-                    badge.textContent = 'EN DIRECT';
-                    link.append(username, badge);
+                    badge.textContent = 'EN DIRECT ↗';
+                    link.append(avatar, avatarFallback, username, badge);
                     item.append(link);
                     return item;
                 });
@@ -7773,6 +7796,17 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
                 publicLiveStatus.textContent = error.message || 'Impossible de charger les lives.';
             } finally {
                 publicLiveRefreshInProgress = false;
+            }
+        }
+
+        function isTikTokProfilePhotoUrl(value) {
+            if (typeof value !== 'string') return false;
+            try {
+                const url = new URL(value);
+                return url.protocol === 'https:' &&
+                    /(^|\.)tiktokcdn(?:-[a-z0-9-]+)?\.com$/i.test(url.hostname);
+            } catch {
+                return false;
             }
         }
 
@@ -8281,7 +8315,8 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
                 });
                 game.hidden = result.hidden;
                 const card = gameCardsById.get(game.id);
-                if (card) card.hidden = game.hidden;
+                setGameCardVisibility(card, game.hidden);
+                sortGameCardsAlphabetically();
                 refreshManagedGameFields();
                 status.className = 'checkout-status success';
                 status.textContent = game.hidden ? 'Jeu masqué de la vitrine.' : 'Jeu restauré dans la vitrine.';
@@ -8302,7 +8337,7 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
             status.className = 'checkout-status';
             try {
                 await submitAdminAction({ action: 'delete', gameId: game.id });
-                gameCardsById.get(game.id)?.remove();
+                removeGameCardFromGrid(gameCardsById.get(game.id));
                 sortGameCardsAlphabetically();
                 gameCardsById.delete(game.id);
                 gameCatalogById.delete(game.id);
@@ -8546,29 +8581,59 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
             image.fetchPriority = 'low';
         }
 
+        function getGameGridItem(card) {
+            const parent = card?.parentElement;
+            return parent?.classList.contains('game-card-shell') ? parent : card;
+        }
+
+        function setGameCardVisibility(card, hidden) {
+            if (!card) return;
+            card.hidden = hidden;
+            const gridItem = getGameGridItem(card);
+            if (gridItem !== card) gridItem.hidden = hidden;
+        }
+
+        function removeGameCardFromGrid(card) {
+            if (card) getGameGridItem(card).remove();
+        }
+
         function sortGameCardsAlphabetically() {
             const collator = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
-            const cards = [...gamesGrid.children].filter(card => card.classList.contains('game-card'));
-            cards.sort((first, second) => {
-                const firstFree = FREE_TRIAL_GAMES.has(first.dataset.gameId) ? 0 : 1;
-                const secondFree = FREE_TRIAL_GAMES.has(second.dataset.gameId) ? 0 : 1;
+            for (const shell of [...gamesGrid.children].filter(item => item.classList.contains('game-card-shell'))) {
+                if (!shell.querySelector('.game-card')) shell.remove();
+            }
+            const items = [...gamesGrid.children]
+                .map(item => ({
+                    item,
+                    card: item.classList.contains('game-card-shell')
+                        ? item.querySelector('.game-card')
+                        : item.classList.contains('game-card')
+                            ? item
+                            : null
+                }))
+                .filter(entry => entry.card);
+            items.sort((first, second) => {
+                const firstFree = FREE_TRIAL_GAMES.has(first.card.dataset.gameId) ? 0 : 1;
+                const secondFree = FREE_TRIAL_GAMES.has(second.card.dataset.gameId) ? 0 : 1;
                 return firstFree - secondFree || collator.compare(
-                    first.querySelector('h3')?.textContent.trim() || '',
-                    second.querySelector('h3')?.textContent.trim() || ''
+                    first.card.querySelector('h3')?.textContent.trim() || '',
+                    second.card.querySelector('h3')?.textContent.trim() || ''
                 );
             });
-            cards.forEach((card, index) => {
+            let visibleIndex = 0;
+            items.forEach(({ item, card }, index) => {
                 const number = card.querySelector('.game-number');
                 if (number) {
+                    if (!card.hidden && !item.hidden) visibleIndex++;
                     const existingCategory = number.textContent.split('/').slice(1).join('/').trim();
                     const category = !existingCategory || /^\d+$/.test(existingCategory)
                         ? 'AJOUTÉ'
                         : existingCategory;
-                    number.textContent = `${String(index + 1).padStart(2, '0')} / ${category}`;
+                    number.textContent = `${String(visibleIndex || index + 1).padStart(2, '0')} / ${category}`;
                 }
-                gamesGrid.append(card);
+                gamesGrid.append(item);
             });
-            placeGamesDividers(cards);
+            placeGamesDividers(items.map(entry => entry.card));
         }
 
         function updateCatalogCounts(visibleCards) {
@@ -8718,7 +8783,7 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
                 }
                 return el;
             };
-            const visibleCards = cards.filter(card => !card.hidden);
+            const visibleCards = cards.filter(card => !card.hidden && !getGameGridItem(card).hidden);
             const freeCards = visibleCards.filter(card => FREE_TRIAL_GAMES.has(card.dataset.gameId));
             const subscriptionCards = visibleCards.filter(card => !FREE_TRIAL_GAMES.has(card.dataset.gameId));
             updateCatalogCounts(visibleCards);
@@ -8728,8 +8793,10 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
                         'free-games-title',
                         `<h3>Jeux sans abonnement <span class="games-divider-count">${freeCards.length}</span></h3><p>Une connexion TikTok et un quota quotidien peuvent s’appliquer.</p>`
                     ),
-                    freeCards[0]
+                    getGameGridItem(freeCards[0])
                 );
+            } else {
+                document.getElementById('free-games-title')?.remove();
             }
             if (subscriptionCards.length) {
                 gamesGrid.insertBefore(
@@ -8737,8 +8804,10 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
                         'paid-games-title',
                         `<h3>Jeux premium <span class="games-divider-count">${subscriptionCards.length}</span></h3><p>Inclus avec un abonnement actif ou attribués à ton compte par l’administrateur.</p>`
                     ),
-                    subscriptionCards[0]
+                    getGameGridItem(subscriptionCards[0])
                 );
+            } else {
+                document.getElementById('paid-games-title')?.remove();
             }
         }
 
@@ -9173,7 +9242,7 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
                 }
                 const isHidden = catalog.hidden.includes(card.dataset.gameId);
                 if (game) game.hidden = isHidden;
-                card.hidden = isHidden;
+                setGameCardVisibility(card, isHidden);
                 card.dataset.access = FREE_TRIAL_GAMES.has(card.dataset.gameId) ||
                     (Array.isArray(catalog.allowedGameIds) &&
                         catalog.allowedGameIds.includes(card.dataset.gameId))
@@ -9187,7 +9256,7 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
             }
             for (const game of catalog.games) {
                 const existingCard = gamesGrid.querySelector(`[data-game-id="${CSS.escape(game.id)}"]`);
-                if (existingCard) existingCard.remove();
+                if (existingCard) removeGameCardFromGrid(existingCard);
                 const card = document.createElement('a');
                 card.className = 'game-card';
                 card.dataset.gameId = game.id;
@@ -9209,7 +9278,7 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
                 launch.textContent = 'JOUER ↗';
                 card.append(number, image, title, description, launch);
                 gamesGrid.append(card);
-                card.hidden = game.hidden;
+                setGameCardVisibility(card, game.hidden);
                 card.dataset.access = game.allowed ? '1' : '';
                 gameCardsById.set(game.id, card);
                 gameCatalogById.set(game.id, { ...game, uploaded: true });
@@ -9238,7 +9307,7 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
                 const isHidden = hiddenGames.has(gameId);
                 const game = gameCatalogById.get(gameId);
                 if (game) game.hidden = isHidden;
-                card.hidden = isHidden;
+                setGameCardVisibility(card, isHidden);
                 card.dataset.access = FREE_TRIAL_GAMES.has(gameId) ||
                     (allowedGames !== null && allowedGames.has(gameId))
                     ? '1'
@@ -9246,7 +9315,7 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
             }
             refreshManagedGameFields();
             updateGameLaunchVisibility();
-            updateCatalogCounts([...gamesGrid.querySelectorAll('.game-card')].filter(card => !card.hidden));
+            sortGameCardsAlphabetically();
         }
 
         logoutButton.addEventListener('click', async () => {

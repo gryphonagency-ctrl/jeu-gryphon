@@ -16,7 +16,7 @@ test('public live endpoint exposes only active TikTok usernames', () => {
     assert.ok(route);
     assert.match(route, /session\.isLive === true/);
     assert.match(route, /session\.clients\.size > 0/);
-    assert.match(route, /\.map\(session => \(\{ username: session\.username \}\)\)/);
+    assert.match(route, /username: session\.username,\s*avatarUrl: session\.avatarUrl \|\| null/);
     assert.doesNotMatch(route, /access\.isAuthenticated|access\.isAdmin|roomId|hasTtsLink|subscriptionActive|settingsLocked/);
 });
 
@@ -25,5 +25,8 @@ test('homepage shows public live sessions without requiring an account', () => {
     assert.match(homepage, /<section id="lives-en-cours"[\s\S]*?id="public-live-list"/);
     assert.match(homepage, /fetch\('\/api\/live-sessions', \{ cache: 'no-store' \}\)/);
     assert.match(homepage, /https:\/\/www\.tiktok\.com\/@\$\{encodeURIComponent\(session\.username\)\}\/live/);
+    assert.match(homepage, /isTikTokProfilePhotoUrl\(session\.avatarUrl\)/);
+    assert.match(homepage, /className = 'public-live-avatar'/);
     assert.match(homepage, /username\.textContent = `@\$\{session\.username\}`/);
+    assert.match(homepage, /badge\.textContent = 'EN DIRECT ↗'/);
 });

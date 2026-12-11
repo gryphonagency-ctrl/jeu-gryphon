@@ -3631,17 +3631,19 @@ const server = http.createServer((req, res) => {
             session.canAccessGames &&
             (!catalogData.creatorGameAccess || catalogData.creatorGameAccess.includes(gameId))
         );
-        const games = storedGames.filter(game => game.uploaded).map(game => ({
-            id: game.id,
-            title: game.title,
-            description: game.description,
-            href: `/uploaded-games/${game.id}`,
-            image: cloudinaryImageUrl(game.imageUrl)
-                ? game.imageUrl
-                : `/game-assets/${game.image}`,
-            hidden: hiddenGames.includes(game.id),
-            allowed: canAccessGame(game.id)
-        }));
+        const games = storedGames
+            .filter(game => game.uploaded && (session.isAdmin || !hiddenGames.includes(game.id)))
+            .map(game => ({
+                id: game.id,
+                title: game.title,
+                description: game.description,
+                href: `/uploaded-games/${game.id}`,
+                image: cloudinaryImageUrl(game.imageUrl)
+                    ? game.imageUrl
+                    : `/game-assets/${game.image}`,
+                hidden: hiddenGames.includes(game.id),
+                allowed: canAccessGame(game.id)
+            }));
         const allowedGameIds = getGameCatalog(catalogData)
             .filter(game => canAccessGame(game.id))
             .map(game => game.id);
@@ -3798,7 +3800,10 @@ const server = http.createServer((req, res) => {
             .filter(session => session.isLive === true &&
                 session.clients.size > 0 &&
                 /^[a-zA-Z0-9._]{1,32}$/.test(session.username))
-            .map(session => ({ username: session.username }))
+            .map(session => ({
+                username: session.username,
+                avatarUrl: session.avatarUrl || null
+            }))
             .sort((left, right) => left.username.localeCompare(right.username, 'fr', { sensitivity: 'base' }));
         res.writeHead(200, {
             'Cache-Control': 'no-store',
@@ -4573,6 +4578,11 @@ const server = http.createServer((req, res) => {
             res.end('Jeu introuvable.');
             return;
         }
+        if (store.getHiddenGames().includes(game.id) && !access.isAdmin(req)) {
+            res.writeHead(404, { 'Cache-Control': 'no-store' });
+            res.end('Jeu introuvable.');
+            return;
+        }
         if (!access.canAccessGames(req, game.id)) {
             res.writeHead(302, {
                 'Cache-Control': 'no-store',
@@ -4690,6 +4700,11 @@ const server = http.createServer((req, res) => {
             }
         }
         const gameId = gameRouteIds.get(pathname);
+        if (gameId && store.getHiddenGames().includes(gameId) && !access.isAdmin(req)) {
+            res.writeHead(404, { 'Cache-Control': 'no-store' });
+            res.end('Jeu introuvable.');
+            return;
+        }
         if (protectedRoutes.has(pathname) && !freeTrialRoutes.has(pathname) &&
             (!access.canAccessGames(req) ||
                 (gameId !== undefined && !access.canAccessGames(req, gameId)))) {
@@ -5410,6 +5425,7 @@ const centralTikTokSessionKey = /^[a-zA-Z0-9._]{1,32}$/.test(liveAlertTikTokUser
     : '';
 let centralTikTokStatusMessage = `Connexion TikTok en cours · @${liveAlertTikTokUsername}`;
 let centralTikTokRoomId = null;
+let centralTikTokAvatarUrl = null;
 let centralTikTokConnected = false;
 
 function getMessageProfile(messageData) {
@@ -5657,6 +5673,7 @@ function startTikTokSession(session) {
     if (centralTikTokSessionKey && session.username.toLocaleLowerCase() === centralTikTokSessionKey) {
         session.statusMessage = centralTikTokStatusMessage;
         session.roomId = centralTikTokRoomId;
+        session.avatarUrl = centralTikTokAvatarUrl;
         session.isLive = centralTikTokConnected;
         session.disconnect = async () => {};
         return;
@@ -5666,9 +5683,10 @@ function startTikTokSession(session) {
     session.isLive = false;
     session.disconnect = createTikTokSession(messageData => {
         deliverTikTokMessage(session, messageData);
-    }, session.username, ({ connected, roomId }) => {
+    }, session.username, ({ connected, roomId, avatarUrl }) => {
         session.isLive = connected;
         session.roomId = roomId;
+        session.avatarUrl = connected ? avatarUrl : null;
         if (!connected) session.viewerCount = null;
         deliverTikTokMessage(session, {
             type: 'LIVE_STATE',
@@ -5692,6 +5710,7 @@ function deliverTikTokMessage(session, messageData) {
         session.lastEndedRoomId = session.roomId || session.lastEndedRoomId || '';
         session.isLive = false;
         session.roomId = null;
+        session.avatarUrl = null;
         session.viewerCount = null;
     }
     if (session.walletCommandsEnabled) {
@@ -5755,9 +5774,10 @@ function deliverTikTokMessage(session, messageData) {
     }
 }
 
-function updateCentralTikTokRoomState({ connected, roomId }) {
+function updateCentralTikTokRoomState({ connected, roomId, avatarUrl }) {
     centralTikTokConnected = connected;
     centralTikTokRoomId = connected ? roomId : null;
+    centralTikTokAvatarUrl = connected ? avatarUrl : null;
     centralTikTokStatusMessage = connected
         ? `Direct TikTok connecté · @${liveAlertTikTokUsername}`
         : `Connexion TikTok interrompue · @${liveAlertTikTokUsername}`;
@@ -5765,6 +5785,7 @@ function updateCentralTikTokRoomState({ connected, roomId }) {
     if (session) {
         session.isLive = connected;
         session.roomId = centralTikTokRoomId;
+        session.avatarUrl = centralTikTokAvatarUrl;
         if (!connected) session.viewerCount = null;
         deliverTikTokMessage(session, { type: 'STATUS', message: centralTikTokStatusMessage });
         deliverTikTokMessage(session, {
@@ -6135,6 +6156,7 @@ wss.on('connection', (socket, req) => {
                 disconnect: null,
                 statusMessage: '',
                 roomId: null,
+                avatarUrl: null,
                 lastEndedRoomId: '',
                 isLive: false,
                 availableGifts: null

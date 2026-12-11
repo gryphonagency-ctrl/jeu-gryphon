@@ -30,7 +30,16 @@ class MockTikTokLiveConnection extends EventEmitter {
     connect() {
         this.connectCalls++;
         this.emit('websocketConnected');
-        return Promise.resolve({ roomId: 'test-room' });
+        return Promise.resolve({
+            roomId: 'test-room',
+            roomInfo: {
+                owner: {
+                    avatarThumb: {
+                        urlList: ['https://p16-sign-va.tiktokcdn.com/test-avatar.webp']
+                    }
+                }
+            }
+        });
     }
 
     disconnect() {
@@ -55,6 +64,7 @@ try {
 
 function createHarness() {
     const messages = [];
+    const roomStates = [];
     let now = 1000;
     let watchdog;
     let reconnectCallback = null;
@@ -91,9 +101,14 @@ function createHarness() {
         return originalClearTimeout(timer);
     };
 
-    const stop = createTikTokSession(message => messages.push(message), 'test_user');
+    const stop = createTikTokSession(
+        message => messages.push(message),
+        'test_user',
+        state => roomStates.push(state)
+    );
     return {
         messages,
+        roomStates,
         connection: connectionInstance,
         get now() { return now; },
         set now(value) { now = value; },
@@ -113,6 +128,20 @@ function createHarness() {
         }
     };
 }
+
+test('reports the live creator profile photo with the TikTok room state', async () => {
+    const harness = createHarness();
+    try {
+        await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual(harness.roomStates[0], {
+            connected: true,
+            roomId: 'test-room',
+            avatarUrl: 'https://p16-sign-va.tiktokcdn.com/test-avatar.webp'
+        });
+    } finally {
+        await harness.restore();
+    }
+});
 
 test('forwards TikTok likes and viewer counts', async () => {
     const harness = createHarness();

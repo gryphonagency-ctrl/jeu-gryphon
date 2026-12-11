@@ -11,8 +11,12 @@ function getAvatarUrls(user) {
         user?.avatarLarge,
         user?.avatarMedium,
         user?.avatarThumb,
+        user?.avatar_large,
+        user?.avatar_medium,
+        user?.avatar_thumb,
         user?.profilePictureUrl,
         user?.profilePictureUrls,
+        user?.profile_pic_url,
         user?.profilePicture,
         user?.userDetails?.profilePictureUrls
     ];
@@ -26,6 +30,19 @@ function getAvatarUrls(user) {
     return [...new Set(urls.filter(url =>
         typeof url === 'string' && /^https?:\/\//i.test(url)
     ))];
+}
+
+function getTikTokProfileAvatarUrl(roomInfo) {
+    const owner = roomInfo?.owner || roomInfo?.data?.owner;
+    return getAvatarUrls(owner).find(value => {
+        try {
+            const url = new URL(value);
+            return url.protocol === 'https:' &&
+                /(^|\.)tiktokcdn(?:-[a-z0-9-]+)?\.com$/i.test(url.hostname);
+        } catch {
+            return false;
+        }
+    }) || null;
 }
 
 function getTikTokIdentity(user) {
@@ -295,7 +312,7 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
             type: 'LIVE_END',
             action: Number(event?.action) || null
         });
-        onRoomState({ connected: false, roomId: null });
+        onRoomState({ connected: false, roomId: null, avatarUrl: null });
         connection.disconnect()
             .catch(error => {
                 console.warn(`Impossible de fermer l’ancien flux TikTok pour @${username} :`, error.message);
@@ -585,7 +602,7 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
             state: 'interrompue',
             timestamp: new Date().toISOString()
         });
-        onRoomState({ connected: false, roomId: null });
+        onRoomState({ connected: false, roomId: null, avatarUrl: null });
         send({ type: 'STATUS', message: `Connexion TikTok interrompue · @${username}` });
         scheduleReconnect();
     });
@@ -598,7 +615,11 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
                 if (!active) return;
                 streamEnded = false;
                 lastWebSocketDataAt = Date.now();
-                onRoomState({ connected: true, roomId: String(state.roomId || '') });
+                onRoomState({
+                    connected: true,
+                    roomId: String(state.roomId || ''),
+                    avatarUrl: getTikTokProfileAvatarUrl(state.roomInfo || connection.roomInfo)
+                });
                 logDiagnostic('connexion', {
                     account: username,
                     state: 'connectee',
@@ -635,7 +656,7 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
             })
             .catch(error => {
                 if (!active) return;
-                onRoomState({ connected: false, roomId: null });
+                onRoomState({ connected: false, roomId: null, avatarUrl: null });
                 const detail = error instanceof Error
                     ? error.message.replace(/https?:\/\/\S+/gi, '[adresse masquée]').slice(0, 180)
                     : 'Cause inconnue.';

@@ -23,6 +23,22 @@ function createFavoritesStore(initial = {}) {
     return context.favorites;
 }
 
+function createGameDeletionStore(initial) {
+    const start = source.indexOf('function deleteGame(gameId)');
+    const end = source.indexOf('\nfunction getGameFilesDirectory', start);
+    assert(start >= 0 && end > start, 'game deletion store function is present');
+
+    const store = initial;
+    const context = {
+        updateStore: mutator => mutator(store)
+    };
+    vm.runInNewContext(
+        `${source.slice(start, end)}; globalThis.deleteGame = deleteGame;`,
+        context
+    );
+    return { store, deleteGame: context.deleteGame };
+}
+
 test('game favorites are unique per account and case-insensitive', () => {
     const favorites = createFavoritesStore();
 
@@ -46,4 +62,18 @@ test('removing the last favorite removes the account from the admin list', () =>
     );
     assert.deepEqual(Array.from(favorites.getGameFavorites('bob')), []);
     assert.deepEqual(Array.from(favorites.listGameFavorites()), []);
+});
+
+test('deleting an uploaded game removes its favorite references', () => {
+    const { store, deleteGame } = createGameDeletionStore({
+        games: { removed: { uploaded: true }, retained: { uploaded: true } },
+        hiddenGames: { removed: true },
+        gameAccess: { alice: ['removed', 'retained'] },
+        gameFavorites: { alice: ['removed'], bob: ['removed', 'retained'] }
+    });
+
+    assert.equal(deleteGame('removed').uploaded, true);
+    assert.deepEqual(JSON.parse(JSON.stringify(store.gameFavorites)), { bob: ['retained'] });
+    assert.deepEqual(JSON.parse(JSON.stringify(store.gameAccess)), { alice: ['retained'] });
+    assert.deepEqual(JSON.parse(JSON.stringify(store.hiddenGames)), {});
 });

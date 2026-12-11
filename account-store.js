@@ -1547,6 +1547,11 @@ function deleteGame(gameId) {
         for (const [username, allowedGameIds] of Object.entries(store.gameAccess)) {
             store.gameAccess[username] = allowedGameIds.filter(id => id !== gameId);
         }
+        for (const [username, favoriteGameIds] of Object.entries(store.gameFavorites)) {
+            const remainingGameIds = favoriteGameIds.filter(id => id !== gameId);
+            if (remainingGameIds.length) store.gameFavorites[username] = remainingGameIds;
+            else delete store.gameFavorites[username];
+        }
         return game;
     });
 }
