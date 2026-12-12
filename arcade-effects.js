@@ -737,8 +737,9 @@
         });
     }
 
-    function addTreasureGift(gift, sourceUsername) {
-        if (location.pathname !== '/arcade-treasure-overlay.html' ||
+    function addTreasureGift(gift, sourceUsername, simulated) {
+        if (simulated ||
+            location.pathname !== '/arcade-treasure-overlay.html' ||
             !treasureChestEnabled ||
             !treasureSourceUsername ||
             String(sourceUsername || '').toLocaleLowerCase() !== treasureSourceUsername) return;
@@ -1479,7 +1480,11 @@
             if (firstSeen(share.messageId && 'share:' + share.messageId)) paperPlane();
         } else if (data.type === 'gift' && data.gift) {
             const gift = data.gift;
-            addTreasureGift(gift, data.sourceTikTokUsername);
+            addTreasureGift(
+                gift,
+                data.sourceTikTokUsername,
+                data.simulation === true || gift.simulation === true
+            );
             const coins = Number(gift.coinCount) || (Number(gift.coinValue ?? gift.diamondCount ?? gift.diamonds) || 0) * (Number(gift.repeatCount) || 1);
             if (!bigGiftOverlayEnabled || coins < config.bigGiftCoins ||
                 !firstSeen(gift.messageId && 'gift:' + gift.messageId)) return;
@@ -1608,7 +1613,12 @@
         config, paperPlane, giftBurst, fireworks, setSound, handleMessage: handle,
         setTreasureChestEnabled,
         simulateShare: () => handle({ type: 'share', shareData: { messageId: '' } }),
-        simulateBigGift: (username, coins) => handle({ type: 'gift', gift: { messageId: '', uniqueId: username || 'spectateur', coinCount: coins || config.bigGiftCoins } }),
+        simulateBigGift: (username, coins) => handle({
+            type: 'gift',
+            simulation: true,
+            sourceTikTokUsername: treasureSourceUsername,
+            gift: { messageId: '', uniqueId: username || 'spectateur', coinCount: coins || config.bigGiftCoins }
+        }),
         simulateLevelUp: (username, level = 2) => handle({
             type: 'level-up',
             sourceTikTokUsername: username,
