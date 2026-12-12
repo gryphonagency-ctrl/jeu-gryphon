@@ -38,13 +38,13 @@ test('TikTok comment payloads with nested commentData preserve the player ID', (
     assert.deepEqual(
         JSON.parse(JSON.stringify(readChat({
             type: 'comment',
-            commentData: { uniqueId: 'player_x', nickname: 'Player X', comment: 'X 5' }
+            commentData: { uniqueId: 'player_x', nickname: 'Player X', comment: '5' }
         }))),
-        [['player_x', 'X 5']]
+        [['player_x', '5']]
     );
 });
 
-test('moves require the assigned symbol, player, turn, and a board cell from 1 to 9', () => {
+test('moves use only a board cell from 1 to 9 and the assigned symbol is automatic', () => {
     const userKeySource = game.match(/const userKey=.*?;\n/)?.[0];
     const chatSource = game.match(/function chat\(user,text\)\{[\s\S]*?\n\}/)?.[0];
     assert.ok(userKeySource);
@@ -62,19 +62,18 @@ test('moves require the assigned symbol, player, turn, and a board cell from 1 t
     });
     const chat = vm.runInContext(`${userKeySource}${chatSource}; chat`, context);
 
-    chat('alice', 'X 5');
-    chat('Bob', 'X 2');
-    chat('Bob', 'O2');
+    chat('alice', '5');
+    chat('Bob', '2');
+    chat('Bob', 'X2');
     context.turn = 'O';
-    chat('Bob', 'O2');
-    chat('Bob', 'O9');
-    chat('Bob', 'O0');
-    chat('Alice', 'X10');
+    chat('Bob', '2');
+    chat('Bob', '9');
+    chat('Bob', '0');
+    chat('Alice', '10');
     chat('Alice', 'GO');
 
     assert.deepEqual(actions, [
         ['place', 4],
-        ['message', 'Bob, tu joues O : commente O1 à O9.'],
         ['message', 'Pas encore Bob, c’est au tour de Alice (X) !'],
         ['place', 1],
         ['place', 8],
