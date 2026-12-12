@@ -298,6 +298,7 @@ function createMediaAdmin({
     canUseGriffon = () => false,
     onOverlayRevoke,
     onOverlayUsernameChange = () => {},
+    getGlobalGiftCatalog = () => null,
     getTikTokUsername = () => '',
     readJsonBody
 }) {
@@ -714,7 +715,13 @@ function createMediaAdmin({
             }
             index.giftCatalog = [...catalog.values()].slice(-MAX_TIKTOK_GIFTS);
             writeIndex(owner, index);
-            return { success: true, cached: incomingGifts.size, total: index.giftCatalog.length };
+            const globalGiftCatalog = getGlobalGiftCatalog();
+            return {
+                success: true,
+                cached: incomingGifts.size,
+                total: index.giftCatalog.length,
+                giftCatalogIsGlobal: Array.isArray(globalGiftCatalog) && globalGiftCatalog.length > 0
+            };
         }
         if (body.action === 'add-tiktok-gifts') {
             if (!Array.isArray(body.gifts) || !body.gifts.length || body.gifts.length > MAX_TIKTOK_GIFT_SELECTION) {
@@ -990,6 +997,8 @@ function createMediaAdmin({
             try {
                 const index = readIndex(user);
                 const mayUseGriffon = !carouselOnly && canUseGriffon(req, user);
+                const globalGiftCatalog = carouselOnly ? getGlobalGiftCatalog() : null;
+                const useGlobalGiftCatalog = Array.isArray(globalGiftCatalog) && globalGiftCatalog.length > 0;
                 send(res, 200, {
                     user,
                     files: index.files
@@ -1000,7 +1009,10 @@ function createMediaAdmin({
                         : Object.fromEntries(Object.entries(index.alerts).filter(([event]) =>
                             event !== 'comment_griffon' || mayUseGriffon)),
                     canUseGriffon: mayUseGriffon,
-                    giftCatalog: carouselOnly ? index.giftCatalog : [],
+                    giftCatalog: carouselOnly && useGlobalGiftCatalog
+                        ? globalGiftCatalog
+                        : carouselOnly ? index.giftCatalog : [],
+                    giftCatalogIsGlobal: carouselOnly && useGlobalGiftCatalog,
                     overlayToolOrder: carouselOnly ? undefined : index.overlayToolOrder,
                     persistent,
                     overlayPath: overlayPath(overlayToken(user, 'get')),

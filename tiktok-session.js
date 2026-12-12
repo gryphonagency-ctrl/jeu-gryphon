@@ -174,6 +174,7 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
     let streamEnded = false;
     let recoveryInProgress = false;
     let liveMatchActive = false;
+    let currentRoomId = '';
 
     const send = message => {
         if (active) sendToClients(message);
@@ -307,6 +308,7 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
         lastWebSocketDataAt = 0;
         teamMemberLevels.clear();
         notifiedTeamMemberLevels.clear();
+        currentRoomId = '';
         send({ type: 'STATUS', message: `Direct TikTok terminé · @${username}` });
         send({
             type: 'LIVE_END',
@@ -597,6 +599,7 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
     connection.on('disconnected', () => {
         liveMatchActive = false;
         lastWebSocketDataAt = 0;
+        currentRoomId = '';
         logDiagnostic('connexion', {
             account: username,
             state: 'interrompue',
@@ -607,6 +610,26 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
         scheduleReconnect();
     });
 
+    async function refreshAvailableGifts(roomId = currentRoomId) {
+        if (!active || !roomId) return null;
+        const availableGifts = await fetchAvailableGifts(connection, roomId);
+        if (!active) return null;
+        const gifts = availableGifts.slice(0, 2000).flatMap(gift => {
+            const id = Number(gift?.id);
+            const name = String(gift?.name || '').trim().slice(0, 100);
+            if (!Number.isSafeInteger(id) || id < 1 || !name) return [];
+            const coinValue = Number(gift?.diamond_count ?? gift?.diamondCount);
+            return [{
+                id,
+                name,
+                coinValue: Number.isSafeInteger(coinValue) && coinValue >= 0 ? coinValue : null,
+                imageUrl: getTikTokGiftImageUrl(gift)
+            }];
+        });
+        send({ type: 'AVAILABLE_GIFTS', gifts });
+        return gifts;
+    }
+
     function connect() {
         if (!active || connecting) return;
         connecting = true;
@@ -615,37 +638,21 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
                 if (!active) return;
                 streamEnded = false;
                 lastWebSocketDataAt = Date.now();
+                currentRoomId = String(state.roomId || '');
                 onRoomState({
                     connected: true,
-                    roomId: String(state.roomId || ''),
+                    roomId: currentRoomId,
                     avatarUrl: getTikTokProfileAvatarUrl(state.roomInfo || connection.roomInfo)
                 });
                 logDiagnostic('connexion', {
                     account: username,
                     state: 'connectee',
-                    roomId: String(state.roomId || ''),
+                    roomId: currentRoomId,
                     timestamp: new Date().toISOString()
                 });
                 console.info(`Connecté au live TikTok @${username}. Room ID : ${state.roomId}`);
                 send({ type: 'STATUS', message: `Direct TikTok connecté · @${username}` });
-                fetchAvailableGifts(connection, state.roomId).then(availableGifts => {
-                    if (!active) return;
-                    const gifts = Array.isArray(availableGifts)
-                        ? availableGifts.slice(0, 2000).flatMap(gift => {
-                            const id = Number(gift?.id);
-                            const name = String(gift?.name || '').trim().slice(0, 100);
-                            if (!Number.isSafeInteger(id) || id < 1 || !name) return [];
-                            const coinValue = Number(gift?.diamond_count ?? gift?.diamondCount);
-                            return [{
-                                id,
-                                name,
-                                coinValue: Number.isSafeInteger(coinValue) && coinValue >= 0 ? coinValue : null,
-                                imageUrl: getTikTokGiftImageUrl(gift)
-                            }];
-                        })
-                        : [];
-                    send({ type: 'AVAILABLE_GIFTS', gifts });
-                }).catch(error => {
+                refreshAvailableGifts().catch(error => {
                     if (!active) return;
                     console.warn(`Impossible de charger les cadeaux TikTok pour @${username} :`, error.message);
                     send({
@@ -656,6 +663,7 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
             })
             .catch(error => {
                 if (!active) return;
+                currentRoomId = '';
                 onRoomState({ connected: false, roomId: null, avatarUrl: null });
                 const detail = error instanceof Error
                     ? error.message.replace(/https?:\/\/\S+/gi, '[adresse masquée]').slice(0, 180)
@@ -677,8 +685,9 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
 
     connect();
 
-    return async () => {
+    const disconnect = async () => {
         active = false;
+        currentRoomId = '';
         if (retryTimer) clearTimeout(retryTimer);
         if (watchdogTimer) clearInterval(watchdogTimer);
         try {
@@ -687,6 +696,8 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
             console.warn(`Déconnexion TikTok impossible pour @${username} :`, error.message);
         }
     };
+    disconnect.refreshAvailableGifts = () => refreshAvailableGifts();
+    return disconnect;
 }
 
 module.exports = { createTikTokSession };

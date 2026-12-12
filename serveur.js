@@ -1534,6 +1534,7 @@ const handleMedia = createMediaAdmin({
             closeCreatorTikTokOverlaySockets(username);
         }
     },
+    getGlobalGiftCatalog: dbSync.getCachedTikTokGiftCatalog,
     getTikTokUsername: getOverlayTiktokUsername,
     readJsonBody: (...args) => readJsonBody(...args)
 });
@@ -5423,6 +5424,7 @@ function getPublicPachinkoSessionCount() {
 const centralTikTokSessionKey = /^[a-zA-Z0-9._]{1,32}$/.test(liveAlertTikTokUsername)
     ? liveAlertTikTokUsername.toLocaleLowerCase()
     : '';
+let centralTikTokDisconnect = null;
 let centralTikTokStatusMessage = `Connexion TikTok en cours · @${liveAlertTikTokUsername}`;
 let centralTikTokRoomId = null;
 let centralTikTokAvatarUrl = null;
@@ -5698,7 +5700,26 @@ function startTikTokSession(session) {
     }, { diagnostics: true });
 }
 
+function persistTikTokGiftData(messageData) {
+    let write;
+    if (messageData.type === 'gift' && messageData.gift) {
+        write = dbSync.recordTikTokGift(messageData.gift);
+    } else if (messageData.type === 'AVAILABLE_GIFTS' && Array.isArray(messageData.gifts)) {
+        write = dbSync.upsertTikTokGiftCatalog(messageData.gifts);
+    }
+    if (write) {
+        void write.then(result => {
+            if (result.status === 'invalid') {
+                console.warn('Cadeau TikTok ignoré dans le catalogue : identifiant ou nom invalide.');
+            }
+        }).catch(error => {
+            console.error('Impossible d’enregistrer le catalogue des cadeaux TikTok :', error.message);
+        });
+    }
+}
+
 function deliverTikTokMessage(session, messageData) {
+    persistTikTokGiftData(messageData);
     if (messageData.type === 'STATUS') session.statusMessage = messageData.message;
     if (messageData.type === 'AVAILABLE_GIFTS') session.availableGifts = messageData.gifts;
     if (messageData.type === 'viewerCount' &&
@@ -5817,7 +5838,7 @@ function startCentralTikTokListener() {
     if (liveTikTokDiagnostics) {
         console.info(`[TikTok diagnostic] surveillance activée pour @${liveAlertTikTokUsername}`);
     }
-    createTikTokSession(messageData => {
+    centralTikTokDisconnect = createTikTokSession(messageData => {
         if (messageData.type === 'STATUS') centralTikTokStatusMessage = messageData.message;
         const session = sessions.get(centralTikTokSessionKey);
         if (liveTikTokDiagnostics && messageData.type === 'gift') {
@@ -5831,12 +5852,74 @@ function startCentralTikTokListener() {
             })}`);
         }
         if (session) deliverTikTokMessage(session, messageData);
+        else persistTikTokGiftData(messageData);
         if (messageData.type !== 'STATUS') {
             sendTikTokEventAlert(messageData).catch(error => {
                 console.error('Échec de l’alerte push TikTok :', error);
             });
         }
     }, liveAlertTikTokUsername, updateCentralTikTokRoomState, { diagnostics: true });
+}
+
+const TIKTOK_GIFT_CATALOG_FIRST_SYNC_AT = Date.parse('2026-12-12T21:00:00+01:00');
+const TIKTOK_GIFT_CATALOG_SYNC_INTERVAL_MS = 14 * 24 * 60 * 60 * 1000;
+
+async function fetchTikTokGiftCatalogSnapshot() {
+    const refreshers = [];
+    if (centralTikTokConnected && centralTikTokDisconnect?.refreshAvailableGifts) {
+        refreshers.push([liveAlertTikTokUsername, centralTikTokDisconnect.refreshAvailableGifts]);
+    }
+    for (const session of sessions.values()) {
+        if (session.isLive && session.disconnect?.refreshAvailableGifts) {
+            refreshers.push([session.username, session.disconnect.refreshAvailableGifts]);
+        }
+    }
+    for (const [username, refresh] of refreshers) {
+        try {
+            const gifts = await refresh();
+            if (Array.isArray(gifts) && gifts.length) return gifts;
+        } catch (error) {
+            console.warn(`Synchronisation du catalogue impossible via @${username} :`, error.message);
+        }
+    }
+    return null;
+}
+
+function startTikTokGiftCatalogScheduler() {
+    if (!dbSync.enabled) {
+        console.error('Synchronisation du catalogue TikTok désactivée : DATABASE_URL est absent.');
+        return;
+    }
+    let running = false;
+    let retryAfter = 0;
+    const runIfDue = async () => {
+        if (running || Date.now() < retryAfter) return;
+        running = true;
+        try {
+            const result = await dbSync.runTikTokGiftCatalogSyncIfDue({
+                firstSyncAt: TIKTOK_GIFT_CATALOG_FIRST_SYNC_AT,
+                intervalMs: TIKTOK_GIFT_CATALOG_SYNC_INTERVAL_MS,
+                fetchSnapshot: fetchTikTokGiftCatalogSnapshot
+            });
+            if (result.status === 'synced') {
+                retryAfter = 0;
+                console.info(`Catalogue TikTok global synchronisé : ${result.total} cadeaux.`);
+            } else if (result.status === 'source-unavailable') {
+                retryAfter = Date.now() + 5 * 60 * 1000;
+                console.warn('Synchronisation TikTok due, mais aucun direct actif ne fournit un catalogue complet; le catalogue existant est conservé.');
+            } else if (result.status === 'busy') {
+                retryAfter = Date.now() + 60 * 1000;
+            }
+        } catch (error) {
+            retryAfter = Date.now() + 5 * 60 * 1000;
+            console.error('Échec de la synchronisation du catalogue TikTok :', error.message);
+        } finally {
+            running = false;
+        }
+    };
+    const timer = setInterval(() => { void runIfDue(); }, 60 * 1000);
+    timer.unref();
+    void runIfDue();
 }
 
 wss.on('connection', (socket, req) => {
@@ -6219,12 +6302,20 @@ server.requestTimeout = 15 * 60 * 1000;
 server.listen(port, '0.0.0.0', () => {
     restoreStarsFromSeed();
     dbSync.startBackups();
+    void dbSync.loadTikTokGiftCatalog()
+        .then(catalog => {
+            if (catalog !== null) console.info(`Catalogue TikTok global chargé : ${catalog.length} cadeaux.`);
+        })
+        .catch(error => {
+            console.error('Impossible de charger le catalogue TikTok global depuis PostgreSQL :', error.message);
+        });
     sweepExpiredAccess();
     if (!centralTikTokSessionKey) {
         console.error('Surveillance TikTok centrale désactivée : LIVE_ALERT_TIKTOK_USERNAME est invalide.');
     } else {
         startCentralTikTokListener();
     }
+    startTikTokGiftCatalogScheduler();
     setInterval(() => {
         try {
             sweepExpiredAccess();

@@ -131,6 +131,15 @@ test('only the nine requested Maison styles accept oversized TikTok gift message
     assert.match(arcadeEffects, /MAX_HOUSE_GIFT_MESSAGE_LENGTH = 768 \* 1024/);
 });
 
+test('gift carousel displays the global catalog and adds newly observed live gifts', () => {
+    assert.match(mediaSettings, /state\.giftCatalogIsGlobal \? cached : mergeGiftCatalog\(cached\)/);
+    assert.match(mediaSettings, /data\.type === 'gift' && data\.gift/);
+    assert.match(mediaSettings, /data\.gift\.giftImageUrl/);
+    assert.match(server, /dbSync\.recordTikTokGift\(messageData\.gift\)/);
+    assert.match(server, /dbSync\.upsertTikTokGiftCatalog\(messageData\.gifts\)/);
+    assert.match(server, /TIKTOK_GIFT_CATALOG_SYNC_INTERVAL_MS = 14 \* 24 \* 60 \* 60 \* 1000/);
+});
+
 test('live gift fireworks use the overlay renderer, with the Maison threshold set to 10 coins', () => {
     assert.match(arcadeEffects, /const config = \{ bigGiftCoins: 100,/);
     assert.match(arcadeEffects, /if \(treasureOverlayPage\) config\.bigGiftCoins = treasureGiftThreshold;/);

@@ -8,7 +8,7 @@ const { createMediaAdmin } = require('../media-admin');
 const adminToken = 'a'.repeat(64);
 const creatorToken = 'b'.repeat(64);
 
-function createFixture(t, readJsonBody = () => {}) {
+function createFixture(t, readJsonBody = () => {}, mediaAdminOptions = {}) {
     const mediaDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'griffon-media-access-'));
     t.after(() => fs.rmSync(mediaDirectory, { recursive: true, force: true }));
 
@@ -37,7 +37,8 @@ function createFixture(t, readJsonBody = () => {}) {
         canManageUser: () => true,
         isAdminUser: username => username === 'admin',
         canUseGriffon: (req, owner) => req.isAdmin === true && owner === 'admin',
-        readJsonBody
+        readJsonBody,
+        ...mediaAdminOptions
     });
     const response = () => ({
         writeHead(status) { this.statusCode = status; },
@@ -115,4 +116,40 @@ test('media manager returns permission state and hides legacy Griffon alerts fro
     assert.ok(creatorData.alerts.comment_city);
     assert.equal(adminData.canUseGriffon, true);
     assert.ok(adminData.alerts.comment_griffon);
+});
+
+test('carousel reads the global gift catalog instead of a creator’s stale cached list', t => {
+    const globalGiftCatalog = [{ id: 987, name: 'Current gift', coinValue: 20, imageUrl: '' }];
+    const { handle, response } = createFixture(t, undefined, {
+        getGlobalGiftCatalog: () => globalGiftCatalog
+    });
+    const result = response();
+
+    handle({ method: 'GET', headers: {}, username: 'alice' }, result,
+        '/api/gift-carousel', new URLSearchParams());
+
+    const data = JSON.parse(result.body);
+    assert.deepEqual(data.giftCatalog, globalGiftCatalog);
+    assert.equal(data.giftCatalogIsGlobal, true);
+});
+
+test('carousel cache cannot insert unverified gifts into the global catalog', async t => {
+    const globalGiftCatalog = [{ id: 987, name: 'Verified gift', coinValue: 20, imageUrl: '' }];
+    const { handle, response } = createFixture(t, (_req, _res, callback) => callback({
+        action: 'cache-tiktok-gift-catalog',
+        gifts: [{ id: 432, name: 'Live gift', coinValue: 8, imageUrl: '' }]
+    }), {
+        getGlobalGiftCatalog: () => globalGiftCatalog
+    });
+    const postResult = response();
+
+    handle({ method: 'POST', headers: {}, username: 'alice', resume() {} }, postResult,
+        '/api/gift-carousel', new URLSearchParams());
+    await new Promise(resolve => setImmediate(resolve));
+    const getResult = response();
+    handle({ method: 'GET', headers: {}, username: 'alice' }, getResult,
+        '/api/gift-carousel', new URLSearchParams());
+
+    assert.equal(JSON.parse(postResult.body).success, true);
+    assert.deepEqual(JSON.parse(getResult.body).giftCatalog, globalGiftCatalog);
 });

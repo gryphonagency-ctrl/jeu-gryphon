@@ -1059,6 +1059,11 @@ function mergeGiftCatalog(...catalogs) {
   return [...mergedGifts.values()];
 }
 
+function displayGiftCatalog(...catalogs) {
+  const cached = mergeCachedGiftCatalog(...catalogs);
+  return state.giftCatalogIsGlobal ? cached : mergeGiftCatalog(cached);
+}
+
 async function refreshGiftCatalog() {
   if (state.overlayPath) {
     connectGiftCatalog(state.overlayPath);
@@ -1074,7 +1079,8 @@ async function cacheTikTokGiftCatalog(gifts) {
   try {
     const result = await api({ action: 'cache-tiktok-gift-catalog', gifts });
     state.giftCatalog = mergeCachedGiftCatalog(state.giftCatalog || [], gifts);
-    giftCatalog = mergeGiftCatalog(state.giftCatalog);
+    state.giftCatalogIsGlobal = state.giftCatalogIsGlobal || result.giftCatalogIsGlobal === true;
+    giftCatalog = displayGiftCatalog(state.giftCatalog);
     renderGiftCatalogOptions();
     setGiftCatalogStatus(`${result.total} cadeaux TikTok mémorisés avec leurs images pour les prochaines visites.`);
   } catch (error) {
@@ -1111,13 +1117,29 @@ function connectGiftCatalog(path = state.overlayPath) {
         typeof gift.name === 'string' && gift.name.trim()
       );
       state.giftCatalog = mergeCachedGiftCatalog(state.giftCatalog || [], liveGifts);
-      giftCatalog = mergeGiftCatalog(state.giftCatalog);
+      giftCatalog = displayGiftCatalog(state.giftCatalog);
       renderGiftCatalogOptions();
       renderSections();
       setGiftCatalogStatus(liveGifts.length
         ? `${liveGifts.length} cadeaux de ce direct et ${state.giftCatalog.length} cadeaux mémorisés sont disponibles.`
         : `Aucun cadeau reçu pour ce direct; les ${state.giftCatalog.length} cadeaux déjà mémorisés restent disponibles.`);
       if (liveGifts.length) void cacheTikTokGiftCatalog(liveGifts);
+    } else if (data.type === 'gift' && data.gift) {
+      const giftId = Number(data.gift.giftId);
+      const giftName = String(data.gift.giftName || data.gift.name || '').trim();
+      if (!Number.isSafeInteger(giftId) || giftId < 1 || !giftName) return;
+      const hadGift = state.giftCatalog.some(gift => gift.id === giftId);
+      const rawCoinValue = Number(data.gift.coinValue);
+      const observedGift = {
+        id: giftId,
+        name: giftName,
+        coinValue: Number.isSafeInteger(rawCoinValue) && rawCoinValue >= 0 ? rawCoinValue : null,
+        imageUrl: getGiftImageUrl(data.gift.giftImageUrl)
+      };
+      state.giftCatalog = mergeCachedGiftCatalog(state.giftCatalog || [], [observedGift]);
+      giftCatalog = displayGiftCatalog(state.giftCatalog);
+      renderGiftCatalogOptions();
+      if (!hadGift) setGiftCatalogStatus(`Nouveau cadeau TikTok enregistré : ${giftName}.`);
     } else if (data.type === 'AVAILABLE_GIFTS_ERROR') {
       setGiftCatalogStatus(
         `${data.message || 'Impossible de charger le catalogue TikTok.'} Les cadeaux déjà mémorisés restent disponibles.`
@@ -1467,7 +1489,7 @@ async function refresh() {
   savedOverlayToolOrder = [...state.overlayToolOrder];
   applyOverlayToolOrder(savedOverlayToolOrder);
   state.giftCatalog = mergeCachedGiftCatalog(state.giftCatalog || []);
-  giftCatalog = mergeGiftCatalog(state.giftCatalog);
+  giftCatalog = displayGiftCatalog(state.giftCatalog);
   loadToolSettings(state.overlayPath);
   showOverlay(state.overlayPath);
   renderGiftCatalogOptions();

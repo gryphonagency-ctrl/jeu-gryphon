@@ -110,6 +110,7 @@ function createHarness() {
         messages,
         roomStates,
         connection: connectionInstance,
+        stop,
         get now() { return now; },
         set now(value) { now = value; },
         watchdog: () => watchdog(),
@@ -177,6 +178,31 @@ test('forwards TikTok likes and viewer counts', async () => {
         ));
     } finally {
         console.warn = originalWarn;
+        await harness.restore();
+    }
+});
+
+test('refreshes the gift catalog from the connected live on demand', async () => {
+    const harness = createHarness();
+    try {
+        await new Promise(resolve => setImmediate(resolve));
+        const gifts = await harness.stop.refreshAvailableGifts();
+
+        assert.deepEqual(gifts, [{
+            id: 123,
+            name: 'Rose',
+            coinValue: 1,
+            imageUrl: ''
+        }]);
+        assert.equal(
+            harness.messages.filter(message => message.type === 'AVAILABLE_GIFTS').length,
+            2
+        );
+        assert.deepEqual(harness.connection.giftRequest[1], {
+            aid: '1988',
+            room_id: 'test-room'
+        });
+    } finally {
         await harness.restore();
     }
 });

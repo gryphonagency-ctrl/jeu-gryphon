@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { createTikTokGiftCatalogStore } = require('./tiktok-gift-catalog-store');
 
 const enabled = Boolean(process.env.DATABASE_URL);
 let pool = null;
@@ -181,7 +182,20 @@ async function close() {
     if (pool) await pool.end();
 }
 
-module.exports = { enabled, push, restore, pushFile, deleteFile, restoreFiles, startBackups, runBackup, close };
+const tiktokGiftCatalogStore = createTikTokGiftCatalogStore({ enabled, getPool });
+
+module.exports = {
+    enabled,
+    push,
+    restore,
+    pushFile,
+    deleteFile,
+    restoreFiles,
+    startBackups,
+    runBackup,
+    close,
+    ...tiktokGiftCatalogStore
+};
 
 if (require.main === module) {
     const { storeFile, getGameFilesDirectory } = require('./account-store');
