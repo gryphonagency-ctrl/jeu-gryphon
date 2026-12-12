@@ -8,6 +8,7 @@ const mediaSettings = fs.readFileSync(path.join(__dirname, '..', 'medias.html'),
 const supercarOverlay = fs.readFileSync(path.join(__dirname, '..', 'overlay-supercar-remorque.html'), 'utf8');
 const gryphonOverlay = fs.readFileSync(path.join(__dirname, '..', 'overlay-gryphon-agency.html'), 'utf8');
 const crystalChestOverlay = fs.readFileSync(path.join(__dirname, '..', 'overlay-coffre-cristal.html'), 'utf8');
+const bocalOverlay = fs.readFileSync(path.join(__dirname, '..', 'overlay-bocal.html'), 'utf8');
 const overlayRenderer = fs.readFileSync(path.join(__dirname, '..', 'media-overlay.html'), 'utf8');
 const arcadeEffects = fs.readFileSync(path.join(__dirname, '..', 'arcade-effects.js'), 'utf8');
 const server = fs.readFileSync(path.join(__dirname, '..', 'serveur.js'), 'utf8');
@@ -19,15 +20,15 @@ const progressPage = fs.readFileSync(path.join(__dirname, '..', 'progress-overla
 const faceAvatarApp = fs.readFileSync(path.join(__dirname, '..', 'avatar-face-tracker', 'app.js'), 'utf8');
 const overlayPage = homepage.match(/<section id="creator-overlays"[\s\S]*?<\/section>\s*<section id="jeux"/)?.[0] || '';
 const expectedStyles = [
-    'canape', 'crystal-chest', 'diamond', 'future', 'gingerbread', 'gryphon',
-    'haunted', 'jungle', 'sleigh', 'spaceship', 'supercar-remorque'
+    'bocal', 'canape', 'crystal-chest', 'diamond', 'future', 'gingerbread',
+    'gryphon', 'haunted', 'jungle', 'sleigh', 'spaceship', 'supercar-remorque'
 ];
 
 test('overlay gallery shows every available appearance as an animated preview card', () => {
     const cards = [...overlayPage.matchAll(/<article class="creator-treasure-choice(?: is-selected)?">([\s\S]*?)<\/article>/g)];
     const styles = cards.map(([, card]) => card.match(/data-treasure-style="([^"]+)"/)?.[1]);
 
-    assert.equal(cards.length, 11);
+    assert.equal(cards.length, 12);
     assert.deepEqual(styles.sort(), expectedStyles);
     for (const [, card] of cards) {
         assert.match(card, /class="creator-treasure-preview"><iframe[^>]+treasurePreview=1/);
@@ -45,14 +46,14 @@ test('every Maison Overlay card has its own link and copy button', () => {
     const linkPanels = [...settings.matchAll(/<div class="creator-url-panel" data-treasure-link-style="([^"]+)" hidden>/g)];
 
     assert.ok(settings);
-    assert.equal(cards.length, 11);
+    assert.equal(cards.length, 12);
     assert.deepEqual(cards.map(([, style]) => style).sort(), expectedStyles);
     for (const [, , card] of cards) {
         assert.match(card, /data-treasure-card-url/);
         assert.match(card, /data-treasure-card-copy disabled/);
     }
     assert.doesNotMatch(settings, /<details[^>]+open/);
-    assert.equal(linkPanels.length, 11);
+    assert.equal(linkPanels.length, 12);
     assert.deepEqual(linkPanels.map(([, style]) => style).sort(), expectedStyles);
 });
 
@@ -122,6 +123,24 @@ test('crystal chest is a Maison Overlay style connected through the secure gift 
     assert.doesNotMatch(crystalChestOverlay, /new WebSocket|addEventListener\('click'/);
 });
 
+test('bocal receives real TikTok gifts through its distinct secure Maison Overlay link', () => {
+    assert.match(overlayPage, /data-treasure-style="bocal"/);
+    assert.match(overlayPage, /data-treasure-card-link="bocal"/);
+    assert.match(overlayPage, /overlay-bocal\.html\?treasurePreview=1/);
+    assert.match(overlayPage, /images-vitrine\/overlay-bocal\.png/);
+    assert.ok(fs.existsSync(path.join(__dirname, '..', 'images-vitrine', 'overlay-bocal.png')));
+    assert.match(server, /\['\/overlay-bocal\.html', \[path\.join\(__dirname, 'overlay-bocal\.html'\)/);
+    assert.match(server, /\['\/images-vitrine\/overlay-bocal\.png'/);
+    assert.match(homepage, /buildTikTokUrl\('bocal'\)/);
+    assert.match(treasureOverlayRelay, /houseStyle === 'bocal'[\s\S]{0,80}\/overlay-bocal\.html/);
+    assert.match(bocalOverlay, /data\.type==='GA_GINGERBREAD_GIFT'\)addGift\(data\.gift\)/);
+    assert.match(bocalOverlay, /data\.type==='GA_GINGERBREAD_RESET'\)reset\(\)/);
+    assert.match(bocalOverlay, /g\.imageUrl/);
+    assert.match(bocalOverlay, /preview=new URLSearchParams\(location\.search\)\.get\('treasurePreview'\)==='1'/);
+    assert.doesNotMatch(bocalOverlay, /new WebSocket/);
+    assert.match(arcadeEffects, /'crystal-chest', 'bocal'/);
+});
+
 test('Maison Overlay links apply the adjustable gift threshold and fireworks setting', () => {
     assert.match(homepage, /id="creator-overlay-threshold" type="number" min="1" max="100000" value="10"/);
     assert.match(homepage, /url\.searchParams\.set\('seuil', String\(threshold\)\)/);
@@ -139,7 +158,7 @@ test('Maison styles with large gift messages accept the full TikTok payload', ()
     const styles = [...styleList[1].matchAll(/'([^']+)'/g)].map(([, style]) => style).sort();
 
     assert.deepEqual(styles, [
-        'canape', 'crystal-chest', 'diamond', 'future', 'gryphon', 'haunted',
+        'bocal', 'canape', 'crystal-chest', 'diamond', 'future', 'gryphon', 'haunted',
         'jungle', 'sleigh', 'spaceship', 'supercar-remorque'
     ]);
     assert.match(arcadeEffects, /const allowsLargeTreasureGiftMessage = treasureOverlayPage &&/);

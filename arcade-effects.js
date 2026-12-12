@@ -15,7 +15,7 @@
     const treasureOverlayParams = new URLSearchParams(location.search);
     const oversizedTreasureGiftStyles = new Set([
         'haunted', 'sleigh', 'gryphon', 'future', 'spaceship',
-        'supercar-remorque', 'jungle', 'canape', 'diamond', 'crystal-chest'
+        'supercar-remorque', 'jungle', 'canape', 'diamond', 'crystal-chest', 'bocal'
     ]);
     const allowsLargeTreasureGiftMessage = treasureOverlayPage &&
         oversizedTreasureGiftStyles.has(treasureOverlayParams.get('style'));
