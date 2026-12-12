@@ -1027,6 +1027,45 @@ function normalizeGiftName(name) {
   return aliases[value] || value;
 }
 
+function giftCatalogDuplicateName(name) {
+  return String(name || '')
+    .normalize('NFKC')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('fr-FR');
+}
+
+function sortAndDeduplicateGiftCatalog(gifts) {
+  const sorted = [...gifts].sort((left, right) => {
+    const leftValue = Number.isSafeInteger(left?.coinValue) && left.coinValue >= 1
+      ? left.coinValue
+      : Number.MAX_SAFE_INTEGER;
+    const rightValue = Number.isSafeInteger(right?.coinValue) && right.coinValue >= 1
+      ? right.coinValue
+      : Number.MAX_SAFE_INTEGER;
+    const leftName = String(left?.name || '');
+    const rightName = String(right?.name || '');
+    const leftId = Number.isSafeInteger(left?.id) ? left.id : Number.MAX_SAFE_INTEGER;
+    const rightId = Number.isSafeInteger(right?.id) ? right.id : Number.MAX_SAFE_INTEGER;
+    return leftValue - rightValue ||
+      leftName.localeCompare(rightName, 'fr-FR', { sensitivity: 'base' }) ||
+      Number(Boolean(right?.imageUrl)) - Number(Boolean(left?.imageUrl)) ||
+      leftId - rightId;
+  });
+  const seenIds = new Set();
+  const seenNames = new Set();
+  return sorted.filter(gift => {
+    const id = Number.isSafeInteger(gift?.id) && gift.id > 0 ? gift.id : null;
+    const name = giftCatalogDuplicateName(gift?.name);
+    if ((id !== null && seenIds.has(id)) || (name && seenNames.has(name))) return false;
+    if (id !== null) seenIds.add(id);
+    if (name) seenNames.add(name);
+    return true;
+  });
+}
+
 function mergeCachedGiftCatalog(...catalogs) {
   const mergedGifts = new Map();
   for (const gift of catalogs.flat()) {
@@ -1039,7 +1078,7 @@ function mergeCachedGiftCatalog(...catalogs) {
       imageUrl: getGiftImageUrl(gift.imageUrl) || previousGift?.imageUrl || ''
     });
   }
-  return [...mergedGifts.values()].slice(-2000);
+  return sortAndDeduplicateGiftCatalog([...mergedGifts.values()]).slice(0, 2000);
 }
 
 function mergeGiftCatalog(...catalogs) {
@@ -1061,7 +1100,9 @@ function mergeGiftCatalog(...catalogs) {
 
 function displayGiftCatalog(...catalogs) {
   const cached = mergeCachedGiftCatalog(...catalogs);
-  return state.giftCatalogIsGlobal ? cached : mergeGiftCatalog(cached);
+  return sortAndDeduplicateGiftCatalog(
+    state.giftCatalogIsGlobal ? cached : mergeGiftCatalog(cached)
+  );
 }
 
 async function refreshGiftCatalog() {

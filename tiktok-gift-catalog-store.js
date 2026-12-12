@@ -3,6 +3,50 @@
 const MAX_TIKTOK_GIFTS = 2000;
 const LOCK_KEYS = [721940, 14];
 
+function giftNameKey(name) {
+    return String(name)
+        .normalize('NFKC')
+        .trim()
+        .replace(/\s+/g, ' ')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLocaleLowerCase('fr-FR');
+}
+
+function compareGifts(left, right) {
+    const leftValue = Number.isSafeInteger(left.coinValue) && left.coinValue >= 1
+        ? left.coinValue
+        : Number.MAX_SAFE_INTEGER;
+    const rightValue = Number.isSafeInteger(right.coinValue) && right.coinValue >= 1
+        ? right.coinValue
+        : Number.MAX_SAFE_INTEGER;
+    return leftValue - rightValue ||
+        left.name.localeCompare(right.name, 'fr-FR', { sensitivity: 'base' }) ||
+        Number(Boolean(right.imageUrl)) - Number(Boolean(left.imageUrl)) ||
+        left.id - right.id;
+}
+
+function deduplicateAndSortGifts(gifts) {
+    const byId = new Map();
+    for (const gift of gifts) {
+        const previous = byId.get(gift.id);
+        byId.set(gift.id, {
+            ...previous,
+            ...gift,
+            coinValue: gift.coinValue ?? previous?.coinValue ?? null,
+            imageUrl: gift.imageUrl || previous?.imageUrl || ''
+        });
+    }
+
+    const seenNames = new Set();
+    return [...byId.values()].sort(compareGifts).filter(gift => {
+        const key = giftNameKey(gift.name);
+        if (seenNames.has(key)) return false;
+        seenNames.add(key);
+        return true;
+    });
+}
+
 function normalizeTikTokGift(gift) {
     const rawId = gift?.id ?? gift?.giftId;
     const id = typeof rawId === 'number' ? rawId : Number(rawId);
@@ -35,16 +79,17 @@ function normalizeCatalog(gifts, { allowEmpty = false } = {}) {
     if (!Array.isArray(gifts) || gifts.length > MAX_TIKTOK_GIFTS) {
         throw new Error('Le catalogue TikTok est invalide.');
     }
-    const normalized = new Map();
+    const normalized = [];
     for (const gift of gifts) {
         const item = normalizeTikTokGift(gift);
         if (!item) throw new Error('Les informations d’un cadeau TikTok sont invalides.');
-        normalized.set(item.id, item);
+        normalized.push(item);
     }
-    if (!allowEmpty && !normalized.size) {
+    const deduplicated = deduplicateAndSortGifts(normalized);
+    if (!allowEmpty && !deduplicated.length) {
         throw new Error('Le catalogue TikTok est vide; les données existantes sont conservées.');
     }
-    return [...normalized.values()];
+    return deduplicated;
 }
 
 function createTikTokGiftCatalogStore({ enabled, getPool }) {
@@ -137,16 +182,16 @@ function createTikTokGiftCatalogStore({ enabled, getPool }) {
             FROM tiktok_gift_catalog
             ORDER BY gift_id
         `);
-        return result.rows.map(row => ({
+        return deduplicateAndSortGifts(result.rows.map(row => ({
             id: Number(row.gift_id),
             name: row.gift_name,
             coinValue: row.coin_value === null ? null : Number(row.coin_value),
             imageUrl: row.image_url || ''
-        }));
+        })));
     }
 
     function setCache(gifts) {
-        cache = gifts.map(gift => ({ ...gift }));
+        cache = deduplicateAndSortGifts(gifts);
     }
 
     function mergeCache(gifts) {
@@ -160,7 +205,7 @@ function createTikTokGiftCatalogStore({ enabled, getPool }) {
                 imageUrl: gift.imageUrl || previous?.imageUrl || ''
             });
         }
-        setCache([...merged.values()].sort((left, right) => left.id - right.id));
+        setCache([...merged.values()]);
     }
 
     async function loadCatalog() {

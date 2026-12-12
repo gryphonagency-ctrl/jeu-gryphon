@@ -132,7 +132,9 @@ test('only the nine requested Maison styles accept oversized TikTok gift message
 });
 
 test('gift carousel displays the global catalog and adds newly observed live gifts', () => {
-    assert.match(mediaSettings, /state\.giftCatalogIsGlobal \? cached : mergeGiftCatalog\(cached\)/);
+    assert.match(mediaSettings, /return sortAndDeduplicateGiftCatalog\([\s\S]*state\.giftCatalogIsGlobal \? cached : mergeGiftCatalog\(cached\)/);
+    assert.match(mediaSettings, /leftValue - rightValue/);
+    assert.match(mediaSettings, /seenIds\.has\(id\).*seenNames\.has\(name\)/);
     assert.match(mediaSettings, /data\.type === 'gift' && data\.gift/);
     assert.match(mediaSettings, /data\.gift\.giftImageUrl/);
     assert.match(server, /dbSync\.recordTikTokGift\(messageData\.gift\)/);

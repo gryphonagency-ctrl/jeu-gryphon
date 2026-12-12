@@ -104,15 +104,18 @@ test('full sync replaces missing gifts, preserves the catalog on empty snapshots
         now: () => now,
         fetchSnapshot: async () => [
             { id: 1, name: 'Rose', coinValue: 1, imageUrl: '' },
-            { id: 2, name: 'Heart', coinValue: 5, imageUrl: '' }
+            { id: 2, name: 'Heart', coinValue: 5, imageUrl: '' },
+            { id: 3, name: ' rose ', coinValue: 2, imageUrl: '' },
+            { id: 4, name: 'Plane', coinValue: 20, imageUrl: '' }
         ]
     };
 
     assert.deepEqual(await store.runTikTokGiftCatalogSyncIfDue(options), {
         status: 'synced',
-        total: 2
+        total: 3
     });
-    assert.deepEqual(store.getCachedTikTokGiftCatalog().map(gift => gift.id), [1, 2]);
+    assert.deepEqual(store.getCachedTikTokGiftCatalog().map(gift => gift.id), [1, 2, 4]);
+    assert.deepEqual(store.getCachedTikTokGiftCatalog().map(gift => gift.coinValue), [1, 5, 20]);
 
     now += options.intervalMs - 1;
     const notDue = await store.runTikTokGiftCatalogSyncIfDue({
@@ -128,7 +131,7 @@ test('full sync replaces missing gifts, preserves the catalog on empty snapshots
         fetchSnapshot: async () => []
     });
     assert.equal(emptySnapshot.status, 'source-unavailable');
-    assert.deepEqual(store.getCachedTikTokGiftCatalog().map(gift => gift.id), [1, 2]);
+    assert.deepEqual(store.getCachedTikTokGiftCatalog().map(gift => gift.id), [1, 2, 4]);
 
     const replaced = await store.runTikTokGiftCatalogSyncIfDue({
         ...options,
@@ -148,8 +151,11 @@ test('full sync replaces missing gifts, preserves the catalog on empty snapshots
         giftImageUrl: 'https://p16-sign-va.tiktokcdn.com/observed.png'
     });
     assert.equal(recorded.status, 'updated');
-    assert.deepEqual(store.getCachedTikTokGiftCatalog().map(gift => gift.id), [2, 3, 4]);
+    assert.deepEqual(store.getCachedTikTokGiftCatalog().map(gift => gift.id), [2, 4, 3]);
 
     await store.recordTikTokGift({ giftId: 2, giftName: 'Heart' });
     assert.equal(store.getCachedTikTokGiftCatalog()[0].coinValue, 6);
+
+    await store.recordTikTokGift({ giftId: 5, giftName: 'observed gift', coinValue: 2 });
+    assert.deepEqual(store.getCachedTikTokGiftCatalog().map(gift => gift.id), [5, 2, 3]);
 });
