@@ -13,6 +13,14 @@
     const config = { bigGiftCoins: 100, sound: true, volume: 0.5 };
     const treasureOverlayPage = location.pathname === '/arcade-treasure-overlay.html';
     const treasureOverlayParams = new URLSearchParams(location.search);
+    const oversizedTreasureGiftStyles = new Set([
+        'haunted', 'sleigh', 'gryphon', 'future', 'spaceship',
+        'supercar-remorque', 'jungle', 'canape', 'diamond'
+    ]);
+    const allowsLargeTreasureGiftMessage = treasureOverlayPage &&
+        oversizedTreasureGiftStyles.has(treasureOverlayParams.get('style'));
+    const MAX_LIVE_MESSAGE_LENGTH = 300000;
+    const MAX_HOUSE_GIFT_MESSAGE_LENGTH = 768 * 1024;
     const requestedTreasureThreshold = Number(treasureOverlayParams.get('seuil'));
     const treasureGiftThreshold = Number.isSafeInteger(requestedTreasureThreshold) &&
         requestedTreasureThreshold >= 1 && requestedTreasureThreshold <= 100000
@@ -1509,7 +1517,13 @@
 
     function onMessage(event) {
         const raw = event.data;
-        if (typeof raw !== 'string' || raw.length > 300000 ||
+        if (typeof raw !== 'string') return;
+        const isLargeHouseGift = allowsLargeTreasureGiftMessage &&
+            /"type"\s*:\s*"gift"/.test(raw);
+        const maxLength = isLargeHouseGift
+            ? MAX_HOUSE_GIFT_MESSAGE_LENGTH
+            : MAX_LIVE_MESSAGE_LENGTH;
+        if (raw.length > maxLength ||
             !/"type"\s*:\s*"(?:gift|share|viewer|comment|level-up|LIVE_END|LIVE_STATE)"/.test(raw)) return;
         try { handle(JSON.parse(raw)); } catch (error) { /* message non JSON */ }
     }

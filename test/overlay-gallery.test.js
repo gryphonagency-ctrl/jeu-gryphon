@@ -116,6 +116,21 @@ test('Maison Overlay links apply the adjustable gift threshold and fireworks set
     assert.match(arcadeEffects, /bigGiftFireworksEnabled = session\.isAdmin !== true;/);
 });
 
+test('only the nine requested Maison styles accept oversized TikTok gift messages', () => {
+    const styleList = arcadeEffects.match(/const oversizedTreasureGiftStyles = new Set\(\[([\s\S]*?)\]\);/);
+    assert.ok(styleList);
+    const styles = [...styleList[1].matchAll(/'([^']+)'/g)].map(([, style]) => style).sort();
+
+    assert.deepEqual(styles, [
+        'canape', 'diamond', 'future', 'gryphon', 'haunted',
+        'jungle', 'sleigh', 'spaceship', 'supercar-remorque'
+    ]);
+    assert.match(arcadeEffects, /const allowsLargeTreasureGiftMessage = treasureOverlayPage &&/);
+    assert.match(arcadeEffects, /const isLargeHouseGift = allowsLargeTreasureGiftMessage &&[\s\S]*?\.test\(raw\);/);
+    assert.match(arcadeEffects, /raw\.length > maxLength/);
+    assert.match(arcadeEffects, /MAX_HOUSE_GIFT_MESSAGE_LENGTH = 768 \* 1024/);
+});
+
 test('live gift fireworks use the overlay renderer, with the Maison threshold set to 10 coins', () => {
     assert.match(arcadeEffects, /const config = \{ bigGiftCoins: 100,/);
     assert.match(arcadeEffects, /if \(treasureOverlayPage\) config\.bigGiftCoins = treasureGiftThreshold;/);
