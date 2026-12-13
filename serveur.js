@@ -2116,6 +2116,24 @@ const server = http.createServer((req, res) => {
         });
         return;
     }
+    if (pathname === '/overlay-texte-sang.html' && req.method === 'GET') {
+        const owner = handleMedia.findOverlayOwner(requestUrl.searchParams.get('token'));
+        if (!owner || !access.isAdminUser(owner)) {
+            res.writeHead(404, { 'Cache-Control': 'no-store' });
+            res.end('Lien overlay invalide ou accès réservé à l’administrateur.');
+            return;
+        }
+        fs.readFile(path.join(__dirname, 'overlay-texte-sang.html'), (error, content) => {
+            if (error) { res.writeHead(500); res.end('Page introuvable.'); return; }
+            res.writeHead(200, {
+                'Cache-Control': 'no-store',
+                'Content-Type': 'text/html; charset=utf-8',
+                'Referrer-Policy': 'no-referrer'
+            });
+            res.end(content);
+        });
+        return;
+    }
     if (pathname.startsWith('/overlay/') && req.method === 'GET') {
         const owner = handleMedia.findOverlayOwner(pathname.slice('/overlay/'.length));
         if (!owner) { res.writeHead(404, { 'Cache-Control': 'no-store' }); res.end('Lien overlay invalide ou révoqué.'); return; }

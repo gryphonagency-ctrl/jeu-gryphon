@@ -1015,6 +1015,7 @@ function createMediaAdmin({
                     giftCatalogIsGlobal: carouselOnly && useGlobalGiftCatalog,
                     overlayToolOrder: carouselOnly ? undefined : index.overlayToolOrder,
                     persistent,
+                    isAdmin: !carouselOnly && isAdminUser(user),
                     overlayPath: overlayPath(overlayToken(user, 'get')),
                     overlayUsername: overlayUsername(user),
                     limits: { fileBytes: MEDIA_MAX_BYTES, totalBytes: USER_QUOTA_BYTES, files: USER_MAX_FILES }

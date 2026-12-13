@@ -111,10 +111,12 @@ test('media manager returns permission state and hides legacy Griffon alerts fro
     const creatorData = JSON.parse(creatorResponse.body);
     const adminData = JSON.parse(adminResponse.body);
     assert.equal(creatorData.canUseGriffon, false);
+    assert.equal(creatorData.isAdmin, false);
     assert.equal(creatorData.alerts.comment_griffon, undefined);
     assert.ok(creatorData.alerts.comment_bobo);
     assert.ok(creatorData.alerts.comment_city);
     assert.equal(adminData.canUseGriffon, true);
+    assert.equal(adminData.isAdmin, true);
     assert.ok(adminData.alerts.comment_griffon);
 });
 
