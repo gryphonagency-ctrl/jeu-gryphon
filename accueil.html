@@ -2161,6 +2161,14 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
                         </select>
                     </label>
                     <p id="creator-voice-choice-status" class="creator-voice-choice-status" role="status" aria-live="polite" data-state="">Chargement des voix disponibles…</p>
+                    <div id="creator-voice-reference-panel" hidden>
+                        <label class="creator-voice-choice" for="creator-voice-reference">
+                            Référence de la voix clonée (MP3, 10 Mo maximum)
+                            <input id="creator-voice-reference" type="file" accept="audio/mpeg,.mp3">
+                        </label>
+                        <button id="creator-voice-reference-upload" class="button button-secondary" type="button">Charger ma référence vocale</button>
+                        <p id="creator-voice-reference-status" class="checkout-status" role="status" aria-live="polite"></p>
+                    </div>
                     <div class="creator-voice-actions">
                         <button id="creator-voice-disable" class="button button-danger" type="button" disabled>Déconnecter le TTS</button>
                     </div>
@@ -3770,6 +3778,10 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
         const creatorVoiceUsername = document.getElementById('creator-voice-username');
         const creatorVoiceSelect = document.getElementById('creator-voice-select');
         const creatorVoiceChoiceStatus = document.getElementById('creator-voice-choice-status');
+        const creatorVoiceReferencePanel = document.getElementById('creator-voice-reference-panel');
+        const creatorVoiceReferenceInput = document.getElementById('creator-voice-reference');
+        const creatorVoiceReferenceUpload = document.getElementById('creator-voice-reference-upload');
+        const creatorVoiceReferenceStatus = document.getElementById('creator-voice-reference-status');
         const creatorVoiceDisable = document.getElementById('creator-voice-disable');
         const creatorVoiceStatus = document.getElementById('creator-voice-status');
         const creatorVoicePreferenceStorageKey = 'griffon-tts-voice-id';
@@ -5965,6 +5977,55 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
             creatorVoiceStatus.dataset.state = state;
         }
 
+        async function loadCreatorVoiceReferenceStatus() {
+            try {
+                const response = await fetch('/api/admin/tts/reference', { credentials: 'same-origin' });
+                if (response.status === 403) return;
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.message || 'Impossible de vérifier le service de voix clonée.');
+                creatorVoiceReferencePanel.hidden = !result.configured;
+                if (result.configured) {
+                    creatorVoiceReferenceStatus.textContent = result.available
+                        ? 'Référence vocale chargée et prête.'
+                        : 'Charge ton MP3 de référence pour activer la voix clonée.';
+                }
+            } catch (error) {
+                creatorVoiceReferencePanel.hidden = false;
+                creatorVoiceReferenceStatus.textContent = error.message;
+                console.error('Impossible de vérifier la référence de voix clonée.', error);
+            }
+        }
+
+        creatorVoiceReferenceUpload.addEventListener('click', async () => {
+            const file = creatorVoiceReferenceInput.files?.[0];
+            if (!file) {
+                creatorVoiceReferenceStatus.textContent = 'Sélectionne d’abord un fichier MP3.';
+                return;
+            }
+            if (file.size > 10 * 1024 * 1024 || !/\.mp3$/i.test(file.name)) {
+                creatorVoiceReferenceStatus.textContent = 'Le fichier doit être un MP3 de 10 Mo maximum.';
+                return;
+            }
+            creatorVoiceReferenceUpload.disabled = true;
+            creatorVoiceReferenceStatus.textContent = 'Envoi sécurisé de la référence vocale…';
+            try {
+                const response = await fetch('/api/admin/tts/reference', {
+                    method: 'PUT',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'audio/mpeg' },
+                    body: file
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.message || 'Impossible de charger la référence vocale.');
+                creatorVoiceReferenceStatus.textContent = 'Référence chargée. La voix clonée est prête pour les lives.';
+                await loadCreatorVoiceOptions();
+            } catch (error) {
+                creatorVoiceReferenceStatus.textContent = error.message;
+            } finally {
+                creatorVoiceReferenceUpload.disabled = false;
+            }
+        });
+
         function updateCreatorVoiceChoiceStatus() {
             const voiceId = creatorVoiceSelect.value;
             const selectedOption = creatorVoiceSelect.selectedOptions[0];
@@ -5980,8 +6041,7 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
 
         async function loadCreatorVoiceOptions() {
             try {
-                let response = await fetch('/api/tts/voices', { cache: 'no-store' });
-                if (!response.ok) response = await fetch('/voices-catalog.json', { cache: 'no-store' });
+                const response = await fetch('/api/tts/voices', { cache: 'no-store', credentials: 'same-origin' });
                 if (!response.ok) throw new Error('Impossible de charger le catalogue des voix.');
                 const catalog = await response.json();
                 if (!Array.isArray(catalog.voices) || !catalog.voices.length ||
@@ -6038,6 +6098,7 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
             updateCreatorVoiceChoiceStatus();
         });
         loadCreatorVoiceOptions();
+        loadCreatorVoiceReferenceStatus();
 
         async function refreshCreatorVoiceLiveState() {
             const response = await fetch('/api/account/live-tts', { credentials: 'same-origin' });
