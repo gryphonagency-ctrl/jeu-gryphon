@@ -273,6 +273,7 @@ const protectedRoutes = new Set([
     '/tir-a-la-corde.html',
     '/tir_a_la_corde_tiktok_realiste.html',
     '/stand_piscine_de_ballons_en_pagaille.html',
+    '/gryphon-agency-live-tiktok-3d.html',
     '/pont-de-verre.html',
     '/morpion_live.html',
     '/flipper-neon.html',
@@ -447,6 +448,7 @@ store.grantGameAccessToExistingCreators('/lunar-interstellar.html');
 store.grantGameAccessToExistingCreators('/monopoly-royal-tiktok-live.html');
 store.grantGameAccessToExistingCreators('/tir_a_la_corde_tiktok_realiste.html');
 store.grantGameAccessToExistingCreators('/stand_piscine_de_ballons_en_pagaille.html');
+store.grantGameAccessToExistingCreators('/gryphon-agency-live-tiktok-3d.html');
 store.grantGameAccessToExistingCreators('/morpion_live.html');
 const staticGameTitles = {
     '/combat-goku-luffy.html': 'Luffy contre Goku',
@@ -542,6 +544,7 @@ const staticGameTitles = {
     '/tir-a-la-corde.html': 'Tir à la corde — Griffon Arcade',
     '/tir_a_la_corde_tiktok_realiste.html': 'Tir à la Corde — Stand de Fête Foraine',
     '/stand_piscine_de_ballons_en_pagaille.html': 'Stand Piscine de Ballons',
+    '/gryphon-agency-live-tiktok-3d.html': 'Gryphon Agency — Ballon 3D LIVE',
     '/morpion_live.html': 'Morpion Live',
     '/pont-de-verre.html': 'Le Pont de Verre — Griffon Arcade',
     '/coffres': 'Les Coffres',
@@ -633,6 +636,7 @@ const gameRouteIds = new Map([
     ['/tir-a-la-corde.html', '/tir-a-la-corde.html'],
     ['/tir_a_la_corde_tiktok_realiste.html', '/tir_a_la_corde_tiktok_realiste.html'],
     ['/stand_piscine_de_ballons_en_pagaille.html', '/stand_piscine_de_ballons_en_pagaille.html'],
+    ['/gryphon-agency-live-tiktok-3d.html', '/gryphon-agency-live-tiktok-3d.html'],
     ['/morpion_live.html', '/morpion_live.html'],
     ['/pont-de-verre.html', '/pont-de-verre.html'],
     ['/roue-du-cirque.html', '/roue-du-cirque.html'],
@@ -4387,6 +4391,8 @@ const server = http.createServer((req, res) => {
         ['/tir-a-la-corde.html', [path.join(__dirname, 'tir-a-la-corde.html'), 'text/html; charset=utf-8']],
         ['/tir_a_la_corde_tiktok_realiste.html', [path.join(__dirname, 'tir_a_la_corde_tiktok_realiste.html'), 'text/html; charset=utf-8']],
         ['/stand_piscine_de_ballons_en_pagaille.html', [path.join(__dirname, 'stand_piscine_de_ballons_en_pagaille.html'), 'text/html; charset=utf-8']],
+        ['/gryphon-agency-live-tiktok-3d.html', [path.join(__dirname, 'gryphon-agency-live-tiktok-3d.html'), 'text/html; charset=utf-8']],
+        ['/images-vitrine/gryphon-agency-live-tiktok-3d.png', [path.join(__dirname, 'images-vitrine', 'gryphon-agency-live-tiktok-3d.png'), 'image/png']],
         ['/morpion_live.html', [path.join(__dirname, 'morpion_live.html'), 'text/html; charset=utf-8']],
         ['/pont-de-verre.html', [path.join(__dirname, 'pont-de-verre.html'), 'text/html; charset=utf-8']],
         ['/gryphon-plinko', [gryphonPlinkoFile, 'text/html; charset=utf-8']],
