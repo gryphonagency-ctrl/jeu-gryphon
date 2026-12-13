@@ -10,6 +10,17 @@ test('TTS voice catalog exposes safe options and a valid default', () => {
     assert.ok(ttsVoices.catalog.voices.every(voice => !Object.hasOwn(voice, 'edge')));
 });
 
+test('primary admin receives only its dedicated voice while other accounts keep the full catalog', () => {
+    const primaryAdminCatalog = ttsVoices.getCatalog(true);
+    assert.equal(primaryAdminCatalog.voices.length, 1);
+    assert.equal(primaryAdminCatalog.defaultVoice, 'vivienne');
+    assert.equal(primaryAdminCatalog.voices[0].id, 'vivienne');
+    assert.equal(ttsVoices.getCatalog(false).voices.length, 20);
+    assert.equal(ttsVoices.hasVoice('vivienne', true), true);
+    assert.equal(ttsVoices.hasVoice('denise', true), false);
+    assert.equal(ttsVoices.hasVoice('denise', false), true);
+});
+
 test('mock TTS returns audio and rejects unknown voices or oversized messages', async () => {
     const previousMockMode = process.env.TTS_MOCK;
     process.env.TTS_MOCK = '1';

@@ -5,6 +5,7 @@ const path = require('path');
 
 const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, 'voices-catalog.json'), 'utf8'));
 const voices = new Map(catalog.voices.map(voice => [voice.id, voice]));
+const primaryAdminVoice = catalog.primaryAdminVoice || catalog.defaultVoice;
 const engines = new Map();
 const audioCache = new Map();
 const inFlight = new Map();
@@ -23,6 +24,11 @@ const publicCatalog = Object.freeze({
     }))
 });
 
+const primaryAdminCatalog = Object.freeze({
+    defaultVoice: primaryAdminVoice,
+    voices: publicCatalog.voices.filter(voice => voice.id === primaryAdminVoice)
+});
+
 function getVoice(voiceId) {
     const voice = voices.get(voiceId);
     if (!voice) {
@@ -31,6 +37,16 @@ function getVoice(voiceId) {
         throw error;
     }
     return voice;
+}
+
+function getCatalog(isPrimaryAdmin) {
+    return isPrimaryAdmin ? primaryAdminCatalog : publicCatalog;
+}
+
+function hasVoice(voiceId, isPrimaryAdmin = false) {
+    return isPrimaryAdmin
+        ? voiceId === primaryAdminVoice && voices.has(voiceId)
+        : voices.has(voiceId);
 }
 
 function escapeSsml(value) {
@@ -132,6 +148,7 @@ async function synthesizeSpeech(voiceId, text) {
 module.exports = {
     MAX_TEXT_LENGTH,
     catalog: publicCatalog,
-    hasVoice: voiceId => voices.has(voiceId),
+    getCatalog,
+    hasVoice,
     synthesizeSpeech
 };

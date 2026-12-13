@@ -230,6 +230,11 @@ function isPrimaryAdmin(req) {
     return isAuthenticated(req) && usernameForRequest(req) === PRIMARY_ADMIN_USERNAME;
 }
 
+function isPrimaryAdminUser(username) {
+    return typeof username === 'string' &&
+        username.trim().toLowerCase() === PRIMARY_ADMIN_USERNAME;
+}
+
 function canAccessGames(req, gameId) {
     if (!isAuthenticated(req)) return false;
     const username = usernameForRequest(req);
@@ -345,6 +350,7 @@ module.exports = {
     isAdminUser,
     isAdmin,
     isPrimaryAdmin,
+    isPrimaryAdminUser,
     isAuthenticated,
     listConfiguredUsers,
     login,

@@ -27,6 +27,7 @@ test('DeepFaceLive access is limited to the primary administrator account', () =
 
     assert.equal(access.isAdmin(primaryAdmin), true);
     assert.equal(access.isPrimaryAdmin(primaryAdmin), true);
+    assert.equal(access.isPrimaryAdminUser('gryphon.agency'), true);
     assert.equal(access.isAdmin(secondaryAdmin), true);
     assert.equal(access.isPrimaryAdmin(secondaryAdmin), false);
     assert.equal(access.isPrimaryAdmin({ headers: {} }), false);

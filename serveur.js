@@ -3075,11 +3075,12 @@ const server = http.createServer((req, res) => {
         return;
     }
     if (pathname === '/api/tts/voices' && req.method === 'GET') {
+        const primaryAdmin = access.isPrimaryAdmin(req);
         res.writeHead(200, {
-            'Cache-Control': 'public, max-age=3600',
+            'Cache-Control': primaryAdmin ? 'private, no-store' : 'public, max-age=3600',
             'Content-Type': 'application/json; charset=utf-8'
         });
-        res.end(JSON.stringify(ttsVoices.catalog));
+        res.end(JSON.stringify(ttsVoices.getCatalog(primaryAdmin)));
         return;
     }
     if (pathname === '/api/tts/speak' && req.method === 'POST') {
@@ -3114,7 +3115,7 @@ const server = http.createServer((req, res) => {
                     }
                 }
 
-                if (!ttsVoices.hasVoice(body.voiceId)) {
+                if (!ttsVoices.hasVoice(body.voiceId, access.isPrimaryAdminUser(owner))) {
                     res.writeHead(400, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
                     res.end(JSON.stringify({ message: 'La voix sélectionnée n’est pas disponible.' }));
                     return;

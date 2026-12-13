@@ -212,6 +212,7 @@ test('creator and live TTS can select every supplied neural voice', () => {
     assert.equal(voiceCatalog.voices.length, 20);
     assert.equal(new Set(voiceCatalog.voices.map(voice => voice.id)).size, 20);
     assert.ok(voiceCatalog.voices.some(voice => voice.id === voiceCatalog.defaultVoice));
+    assert.equal(voiceCatalog.primaryAdminVoice, 'vivienne');
 });
 
 test('live widgets are presented as animated cards with per-widget links', () => {
