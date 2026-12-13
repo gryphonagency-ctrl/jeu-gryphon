@@ -2444,6 +2444,27 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
             <div class="admin-panel">
                 <div class="admin-grid">
                     <div id="admin-overlay-host"></div>
+                    <aside id="admin-exclusive-overlay-links" class="admin-card" aria-labelledby="admin-exclusive-overlay-heading">
+                        <h3 id="admin-exclusive-overlay-heading">Overlays réservés à l’administrateur</h3>
+                        <p>Ces liens sont réservés à ton compte administrateur. Génère d’abord ton lien overlay principal dans le panneau ci-dessus.</p>
+                        <div class="field">
+                            <span class="field-label">Overlay pentagramme</span>
+                            <input id="admin-pentagram-url" type="url" readonly aria-label="Lien de l’overlay pentagramme" placeholder="Génère d’abord ton lien overlay principal">
+                            <div class="admin-actions">
+                                <button id="admin-pentagram-copy" class="button button-secondary" type="button" disabled>Copier le lien</button>
+                                <button id="admin-pentagram-test" class="button button-secondary" type="button" disabled>Tester l’overlay</button>
+                            </div>
+                        </div>
+                        <div class="field">
+                            <span class="field-label">Overlay texte sanglant</span>
+                            <input id="admin-texte-sang-url" type="url" readonly aria-label="Lien de l’overlay texte sanglant" placeholder="Génère d’abord ton lien overlay principal">
+                            <div class="admin-actions">
+                                <button id="admin-texte-sang-copy" class="button button-secondary" type="button" disabled>Copier le lien</button>
+                                <button id="admin-texte-sang-test" class="button button-secondary" type="button" disabled>Tester l’overlay</button>
+                            </div>
+                        </div>
+                        <p id="admin-exclusive-overlay-status" class="checkout-status" role="status" aria-live="polite"></p>
+                    </aside>
                 </div>
             </div>
         </section>
@@ -3979,6 +4000,32 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
             progressSettings: null
         };
 
+        const adminExclusiveOverlayStatus = document.getElementById('admin-exclusive-overlay-status');
+
+        function renderAdminExclusiveOverlayLinks() {
+            const token = overlayCard.path?.split('/').pop() || '';
+            const hasValidToken = isAdminSession && /^[a-f0-9]{64}$/.test(token);
+            for (const [key, fileName] of [
+                ['pentagram', 'overlay-pentagramme.html'],
+                ['texte-sang', 'overlay-texte-sang.html']
+            ]) {
+                const urlInput = document.getElementById(`admin-${key}-url`);
+                const copyButton = document.getElementById(`admin-${key}-copy`);
+                const testButton = document.getElementById(`admin-${key}-test`);
+                if (hasValidToken) {
+                    const url = new URL(`/${fileName}`, location.origin);
+                    url.searchParams.set('token', token);
+                    urlInput.value = url.href;
+                } else {
+                    urlInput.value = '';
+                }
+                copyButton.disabled = testButton.disabled = !hasValidToken;
+            }
+            adminExclusiveOverlayStatus.textContent = hasValidToken
+                ? 'Les liens sont prêts. Seul l’administrateur peut les copier depuis cette galerie.'
+                : 'Génère d’abord ton lien overlay principal dans le panneau ci-dessus.';
+        }
+
         function renderTreasureVariantSelection() {
             overlayCard.treasureVariantChoices.forEach(choice => {
                 const selected = choice.dataset.treasureStyle === overlayCard.treasureStyle;
@@ -4266,6 +4313,7 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
                 : 'Génère d’abord ton lien overlay sécurisé.';
             renderWidgetLinks();
             renderTreasureOverlayLinks();
+            renderAdminExclusiveOverlayLinks();
         }
 
         function overlayMessage(text, isError) {
@@ -5062,6 +5110,32 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
                 overlayMessage('Copie le lien sélectionné (Ctrl+C).');
             }
         });
+        for (const [key, label] of [
+            ['pentagram', 'pentagramme'],
+            ['texte-sang', 'texte sanglant']
+        ]) {
+            const urlInput = document.getElementById(`admin-${key}-url`);
+            const copyButton = document.getElementById(`admin-${key}-copy`);
+            const testButton = document.getElementById(`admin-${key}-test`);
+            copyButton.addEventListener('click', async () => {
+                if (!isAdminSession || !urlInput.value) return;
+                try {
+                    await navigator.clipboard.writeText(urlInput.value);
+                    adminExclusiveOverlayStatus.className = 'checkout-status';
+                    adminExclusiveOverlayStatus.textContent = `Lien de l’overlay ${label} copié.`;
+                } catch {
+                    urlInput.select();
+                    adminExclusiveOverlayStatus.className = 'checkout-status';
+                    adminExclusiveOverlayStatus.textContent = 'Copie le lien sélectionné (Ctrl+C).';
+                }
+            });
+            testButton.addEventListener('click', () => {
+                if (!isAdminSession || !urlInput.value) return;
+                const url = new URL(urlInput.value);
+                url.searchParams.set('test', '1');
+                window.open(url.href, '_blank', 'noopener,noreferrer');
+            });
+        }
         overlayCard.progressSave.addEventListener('click', async () => {
             const token = overlayCard.path?.split('/').pop() || '';
             const likeGoal = Number(overlayCard.progressLikeGoal.value);
@@ -5364,7 +5438,9 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
                 loginAdminLink.hidden = !session.isAdmin;
                 loginOverlayLink.hidden = false;
                 loginOverlayLink.href = session.isAdmin ? '#admin-overlays' : '#creator-overlays';
-                loginOverlayLink.textContent = session.isAdmin ? 'Ouvrir Page overlay' : 'Ouvrir ma page overlay';
+                loginOverlayLink.textContent = session.isAdmin
+                    ? 'Ouvrir la galerie des overlays'
+                    : 'Ouvrir ma page overlay';
                 loginMediaLink.hidden = !session.canAccessGames;
                 loginMediaLink.href = '#son-media';
                 loginMediaLink.textContent = 'Son et Média';
