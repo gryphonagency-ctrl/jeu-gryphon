@@ -21,64 +21,6 @@ test('primary admin receives only its dedicated voice while other accounts keep 
     assert.equal(ttsVoices.hasVoice('vivienne', true), true);
     assert.equal(ttsVoices.hasVoice('denise', true), false);
     assert.equal(ttsVoices.hasVoice('denise', false), true);
-    assert.equal(ttsVoices.hasVoice(ttsVoices.CLONED_VOICE_ID, false), false);
-
-    const previousUrl = process.env.XTTS_SERVICE_URL;
-    const previousToken = process.env.XTTS_SERVICE_TOKEN;
-    process.env.XTTS_SERVICE_URL = 'http://gryphon-xtts:10000';
-    process.env.XTTS_SERVICE_TOKEN = 'test-token';
-    try {
-        const configuredCatalog = ttsVoices.getCatalog(true);
-        assert.equal(configuredCatalog.voices.length, 2);
-        assert.equal(configuredCatalog.voices[1].id, ttsVoices.CLONED_VOICE_ID);
-        assert.equal(ttsVoices.hasVoice(ttsVoices.CLONED_VOICE_ID, true), true);
-        assert.equal(ttsVoices.hasVoice(ttsVoices.CLONED_VOICE_ID, false), false);
-    } finally {
-        if (previousUrl === undefined) delete process.env.XTTS_SERVICE_URL;
-        else process.env.XTTS_SERVICE_URL = previousUrl;
-        if (previousToken === undefined) delete process.env.XTTS_SERVICE_TOKEN;
-        else process.env.XTTS_SERVICE_TOKEN = previousToken;
-    }
-});
-
-test('cloned voice upload and synthesis use the authenticated private XTTS service', async () => {
-    const previousUrl = process.env.XTTS_SERVICE_URL;
-    const previousToken = process.env.XTTS_SERVICE_TOKEN;
-    const previousFetch = global.fetch;
-    const requests = [];
-    process.env.XTTS_SERVICE_URL = 'http://gryphon-xtts:10000/';
-    process.env.XTTS_SERVICE_TOKEN = 'test-token';
-    global.fetch = async (url, options) => {
-        requests.push({ url, options });
-        if (url.endsWith('/speaker')) {
-            return new Response(JSON.stringify({ available: true }), {
-                status: 200,
-                headers: { 'Content-Type': 'application/json' }
-            });
-        }
-        return new Response(Buffer.from('RIFF-test-wave'), {
-            status: 200,
-            headers: { 'Content-Type': 'audio/wav' }
-        });
-    };
-
-    try {
-        const referenceResult = await ttsVoices.uploadVoiceReference(Buffer.from('reference'));
-        assert.deepEqual(referenceResult, { available: true });
-        const audio = await ttsVoices.synthesizeSpeech(ttsVoices.CLONED_VOICE_ID, 'Bonjour le live.');
-        assert.equal(audio.toString(), 'RIFF-test-wave');
-        assert.deepEqual(requests.map(request => request.url), [
-            'http://gryphon-xtts:10000/speaker',
-            'http://gryphon-xtts:10000/synthesize'
-        ]);
-        assert.ok(requests.every(request => request.options.headers.Authorization === 'Bearer test-token'));
-    } finally {
-        global.fetch = previousFetch;
-        if (previousUrl === undefined) delete process.env.XTTS_SERVICE_URL;
-        else process.env.XTTS_SERVICE_URL = previousUrl;
-        if (previousToken === undefined) delete process.env.XTTS_SERVICE_TOKEN;
-        else process.env.XTTS_SERVICE_TOKEN = previousToken;
-    }
 });
 
 test('Edge TTS collects the readable stream returned by msedge-tts', async () => {

@@ -3099,75 +3099,6 @@ const server = http.createServer((req, res) => {
         res.end(JSON.stringify(ttsVoices.getCatalog(primaryAdmin)));
         return;
     }
-    if (pathname === '/api/admin/tts/reference' && req.method === 'GET') {
-        if (!access.isPrimaryAdmin(req)) {
-            res.writeHead(403, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ message: 'Accès réservé à l’administrateur principal.' }));
-            return;
-        }
-        ttsVoices.hasVoiceReference().then(available => {
-            res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({
-                configured: ttsVoices.getCatalog(true).voices.some(voice => voice.id === ttsVoices.CLONED_VOICE_ID),
-                available
-            }));
-        }).catch(error => {
-            res.writeHead(503, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ message: error.message }));
-        });
-        return;
-    }
-    if (pathname === '/api/admin/tts/reference' && req.method === 'PUT') {
-        if (!access.isPrimaryAdmin(req)) {
-            res.writeHead(403, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ message: 'Accès réservé à l’administrateur principal.' }));
-            return;
-        }
-        const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
-        if (contentType !== 'audio/mpeg') {
-            res.writeHead(415, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ message: 'Envoie un fichier MP3.' }));
-            return;
-        }
-        const chunks = [];
-        let size = 0;
-        let tooLarge = false;
-        req.on('data', chunk => {
-            size += chunk.length;
-            if (size > 10 * 1024 * 1024) {
-                tooLarge = true;
-                chunks.length = 0;
-            } else if (!tooLarge) {
-                chunks.push(chunk);
-            }
-        });
-        req.on('end', async () => {
-            if (tooLarge) {
-                res.writeHead(413, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-                res.end(JSON.stringify({ message: 'Le fichier de référence ne doit pas dépasser 10 Mo.' }));
-                return;
-            }
-            const audio = Buffer.concat(chunks);
-            const isMp3 = audio.length >= 3 &&
-                (audio.subarray(0, 3).toString('ascii') === 'ID3' ||
-                    (audio[0] === 0xff && (audio[1] & 0xe0) === 0xe0));
-            if (!isMp3) {
-                res.writeHead(400, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-                res.end(JSON.stringify({ message: 'Le fichier envoyé ne semble pas être un MP3 valide.' }));
-                return;
-            }
-            try {
-                const result = await ttsVoices.uploadVoiceReference(audio);
-                res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-                res.end(JSON.stringify(result));
-            } catch (error) {
-                const status = error.statusCode || 502;
-                res.writeHead(status, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-                res.end(JSON.stringify({ message: error.message }));
-            }
-        });
-        return;
-    }
     if (pathname === '/api/tts/speak' && req.method === 'POST') {
         readJsonBody(req, res, async body => {
             try {
@@ -3220,7 +3151,7 @@ const server = http.createServer((req, res) => {
                 res.writeHead(200, {
                     'Cache-Control': 'no-store',
                     'Content-Length': audio.length,
-                    'Content-Type': body.voiceId === ttsVoices.CLONED_VOICE_ID ? 'audio/wav' : 'audio/mpeg',
+                    'Content-Type': 'audio/mpeg',
                     'X-Content-Type-Options': 'nosniff'
                 });
                 res.end(audio);
