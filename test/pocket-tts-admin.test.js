@@ -11,7 +11,7 @@ test('Pocket TTS local is restricted to the primary administrator', () => {
 });
 
 test('Pocket TTS accepts a valid TikTok username for the primary administrator', () => {
-    for (const username of ['gryphon.agency', 'vienmangeminpaff', 'live-test_123']) {
+    for (const username of ['gryphon.agency', 'vienmangeminpaff', 'live_test123']) {
         assert.equal(/^[a-zA-Z0-9._]{1,32}$/.test(username), true);
     }
 });
