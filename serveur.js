@@ -4538,6 +4538,7 @@ const server = http.createServer((req, res) => {
         ['/images-vitrine/multirou-apercu.png', [path.join(__dirname, 'images-vitrine', 'multirou-apercu.png'), 'image/png']],
         ['/images-vitrine/coin-pusher.png', [path.join(__dirname, 'images-vitrine', 'coin-pusher.png'), 'image/png']],
         ['/images-vitrine/carte-pusher.svg', [path.join(__dirname, 'images-vitrine', 'carte-pusher.svg'), 'image/svg+xml']],
+        ['/images-vitrine/overlay-preview-statique.svg', [path.join(__dirname, 'images-vitrine', 'overlay-preview-statique.svg'), 'image/svg+xml']],
         ['/images-vitrine/astra-push.png', [path.join(__dirname, 'images-vitrine', 'astra-push.png'), 'image/png']],
         ['/images-vitrine/gryphon-agency-coin-pusher-3d.png', [path.join(__dirname, 'images-vitrine', 'gryphon-agency-coin-pusher-3d.png'), 'image/png']],
         ['/images-vitrine/bobo-pusher.png', [path.join(__dirname, 'images-vitrine', 'bobo-pusher.png'), 'image/png']],

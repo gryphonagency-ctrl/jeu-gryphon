@@ -24,20 +24,42 @@ const expectedStyles = [
     'gryphon', 'haunted', 'jungle', 'sleigh', 'spaceship', 'supercar-remorque'
 ];
 
-test('overlay gallery shows every available appearance as an animated preview card', () => {
+test('overlay gallery shows static posters and loads each animation on request', () => {
     const cards = [...overlayPage.matchAll(/<article class="creator-treasure-choice(?: is-selected)?">([\s\S]*?)<\/article>/g)];
     const styles = cards.map(([, card]) => card.match(/data-treasure-style="([^"]+)"/)?.[1]);
 
     assert.equal(cards.length, 12);
     assert.deepEqual(styles.sort(), expectedStyles);
     for (const [, card] of cards) {
-        assert.match(card, /class="creator-treasure-preview"><iframe[^>]+treasurePreview=1/);
+        assert.match(card, /class="creator-treasure-preview overlay-preview" data-overlay-preview data-preview-src="[^"]+treasurePreview=1/);
+        assert.match(card, /class="overlay-preview-poster"[^>]+loading="lazy"/);
+        assert.match(card, /data-load-overlay-preview/);
+        assert.doesNotMatch(card, /<iframe/);
         assert.match(card, /class="button button-secondary creator-treasure-choice-select"[^>]+aria-pressed=/);
         assert.match(card, /class="creator-treasure-choice-description"/);
         assert.match(card, /data-treasure-card-link="[^"]+"/);
         assert.match(card, /data-treasure-card-url type="url" readonly/);
         assert.match(card, /data-treasure-card-copy disabled/);
     }
+});
+
+test('admin-only overlay previews also remain unloaded until requested', () => {
+    const adminPreviews = [...homepage.matchAll(/<div id="admin-[^"]+-preview" class="admin-exclusive-overlay-preview overlay-preview"[^>]*>[\s\S]*?<\/div>/g)];
+
+    assert.equal(adminPreviews.length, 4);
+    for (const [preview] of adminPreviews) {
+        assert.match(preview, /data-preview-src=""/);
+        assert.match(preview, /data-preview-title="[^"]+"/);
+        assert.match(preview, /data-load-overlay-preview[^>]+disabled/);
+        assert.doesNotMatch(preview, /<iframe/);
+    }
+    assert.match(homepage, /function loadOverlayPreview\(preview\)[\s\S]*?frame\.src = source/);
+    assert.match(homepage, /function stopOverlayPreviews\(except = null\)/);
+});
+
+test('shared static overlay poster is served with an SVG content type', () => {
+    assert.ok(fs.existsSync(path.join(__dirname, '..', 'images-vitrine', 'overlay-preview-statique.svg')));
+    assert.match(server, /\['\/images-vitrine\/overlay-preview-statique\.svg', \[path\.join\(__dirname, 'images-vitrine', 'overlay-preview-statique\.svg'\), 'image\/svg\+xml'\]\]/);
 });
 
 test('every Maison Overlay card has its own link and copy button', () => {
@@ -215,7 +237,7 @@ test('creator and live TTS can select every supplied neural voice', () => {
     assert.equal(voiceCatalog.primaryAdminVoice, 'vivienne');
 });
 
-test('live widgets are presented as animated cards with per-widget links', () => {
+test('live widgets show static posters and keep their per-widget preview links', () => {
     const gallery = overlayPage.match(/<section id="creator-widget-gallery"[\s\S]*?<\/section>/)?.[0] || '';
     const cards = [...gallery.matchAll(/<article class="creator-widget-card" data-widget-card data-widget-mode="([^"]+)">([\s\S]*?)<\/article>/g)];
     const modes = cards.map(([, mode]) => mode);
@@ -225,7 +247,10 @@ test('live widgets are presented as animated cards with per-widget links', () =>
         'voice-mask', 'face-avatar', 'live-goal', 'sub-goal', 'fireworks'
     ]);
     for (const [, , card] of cards) {
-        assert.match(card, /class="creator-widget-preview"><iframe[^>]+(?:overlay-preview\.html|masques-vocaux\.html|avatar-face-tracker\/index\.html|progress-overlay\.html)/);
+        assert.match(card, /class="creator-widget-preview overlay-preview" data-overlay-preview data-preview-src="[^"]+(?:overlay-preview\.html|masques-vocaux\.html|avatar-face-tracker\/index\.html|progress-overlay\.html)/);
+        assert.match(card, /class="overlay-preview-poster"[^>]+loading="lazy"/);
+        assert.match(card, /data-load-overlay-preview/);
+        assert.doesNotMatch(card, /<iframe/);
         assert.match(card, /data-widget-url/);
         assert.match(card, /data-widget-copy/);
         assert.match(card, /data-widget-preview-link/);
@@ -273,13 +298,16 @@ test('widget previews are public demos without a relay connection and the wheel 
 });
 
 test('firework thumbnails are silent until enlarged and stay silent in background tabs', () => {
-    const alertPreview = overlayPage.match(/<iframe title="Aperçu animé des alertes et sons"[^>]+>/)?.[0] || '';
-    const fireworkPreview = overlayPage.match(/<iframe title="Aperçu animé du feu d’artifice des cadeaux"[^>]+>/)?.[0] || '';
+    const widgetPreviews = [...overlayPage.matchAll(/<div class="creator-widget-preview overlay-preview"[^>]+>/g)].map(([preview]) => preview);
+    const alertPreview = widgetPreviews.find(preview => preview.includes('mode=alerts')) || '';
+    const fireworkPreview = widgetPreviews.find(preview => preview.includes('mode=fireworks')) || '';
 
     assert.ok(alertPreview);
     assert.ok(fireworkPreview);
     assert.doesNotMatch(alertPreview, /sound=1/);
     assert.doesNotMatch(fireworkPreview, /sound=1/);
+    assert.doesNotMatch(alertPreview, /&amp;amp;/);
+    assert.doesNotMatch(fireworkPreview, /&amp;amp;/);
     assert.match(homepage, /if \(mode === 'alerts' \|\| mode === 'fireworks'\) previewParams\.set\('sound', '1'\)/);
     assert.match(overlayRenderer, /volume: previewMode && \(params\.get\('sound'\) !== '1' \|\| document\.visibilityState !== 'visible'\) \? 0 : undefined/);
 });
