@@ -1,4 +1,6 @@
 (() => {
+    if (window.top !== window.self) return;
+
     const clientId = crypto.randomUUID();
     let stopped = false;
     let timer;
