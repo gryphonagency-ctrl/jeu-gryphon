@@ -2401,6 +2401,12 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
                             <p id="live-tts-existing" hidden></p>
                             <label id="live-tts-url-field" class="field"><span class="field-label">Lien privé à ajouter comme source navigateur</span><input id="live-tts-url" type="url" readonly></label>
                             <button id="live-tts-copy" class="button button-secondary" type="button">Copier le lien</button>
+                            <div id="live-tts-local-pocket-panel" hidden>
+                                <h4>Voix Pocket TTS locale · administrateur principal</h4>
+                                <p>Cette source utilise ton ordinateur, pas le calcul de Render. Installe Pocket TTS une fois avec <code>pip install pocket-tts</code>. Ensuite, double-clique sur <code>demarrer-pocket-tts-admin.bat</code> : il démarre les services locaux. Garde leurs fenêtres ouvertes pendant le live, puis copie le lien ci-dessous dans TikTok Live Studio.</p>
+                                <label class="field"><span class="field-label">Source navigateur locale (cet ordinateur uniquement)</span><input id="live-tts-local-pocket-url" type="url" readonly></label>
+                                <button id="live-tts-local-pocket-copy" class="button button-secondary" type="button">Copier le lien Pocket TTS local</button>
+                            </div>
                         </div>
                         <button id="live-tts-revoke" class="button button-danger" type="button" hidden>Supprimer et révoquer le lien</button>
                         <p class="checkout-status" data-admin-status="live-tts" role="status" aria-live="polite"></p>
@@ -3704,6 +3710,9 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
         const liveTtsUrlField = document.getElementById('live-tts-url-field');
         const liveTtsUrl = document.getElementById('live-tts-url');
         const liveTtsCopy = document.getElementById('live-tts-copy');
+        const liveTtsLocalPocketPanel = document.getElementById('live-tts-local-pocket-panel');
+        const liveTtsLocalPocketUrl = document.getElementById('live-tts-local-pocket-url');
+        const liveTtsLocalPocketCopy = document.getElementById('live-tts-local-pocket-copy');
         const liveTtsRevoke = document.getElementById('live-tts-revoke');
         const liveSessionsList = document.getElementById('live-sessions-list');
         const liveSessionsStatus = document.getElementById('live-sessions-status');
@@ -5977,6 +5986,8 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
                 liveTtsUrl.value = '';
                 liveTtsExisting.textContent = `Un lien privé est actif pour @${result.username}. Son adresse n’est pas conservée en clair ; génère un nouveau lien pour le remplacer.`;
             }
+            liveTtsLocalPocketPanel.hidden = true;
+            liveTtsLocalPocketUrl.value = '';
         }
 
         async function refreshCreatorTts() {
@@ -8400,6 +8411,8 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
             try {
                 const result = await submitLiveTtsAction('create', liveTtsUsername.value.trim());
                 liveTtsUrl.value = new URL(result.url, window.location.origin).href;
+                liveTtsLocalPocketUrl.value = result.localPocketTtsUrl || '';
+                liveTtsLocalPocketPanel.hidden = !result.localPocketTtsUrl;
                 liveTtsLinkPanel.hidden = false;
                 liveTtsRevoke.hidden = false;
                 liveTtsExisting.hidden = true;
@@ -8429,6 +8442,18 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
             }
         });
 
+        liveTtsLocalPocketCopy.addEventListener('click', async () => {
+            const status = liveTtsForm.querySelector('[data-admin-status="live-tts"]');
+            try {
+                await navigator.clipboard.writeText(liveTtsLocalPocketUrl.value);
+                status.className = 'checkout-status success';
+                status.textContent = 'Lien Pocket TTS local copié. Il ne fonctionne que sur cet ordinateur.';
+            } catch (error) {
+                status.className = 'checkout-status error';
+                status.textContent = 'Copie impossible : sélectionne et copie le lien local manuellement.';
+            }
+        });
+
         liveTtsRevoke.addEventListener('click', async () => {
             if (!window.confirm('Supprimer et révoquer ce lien privé ? La source navigateur connectée sera coupée et l’ancien lien ne pourra plus être utilisé.')) return;
             liveTtsRevoke.disabled = true;
@@ -8441,6 +8466,8 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
                 liveTtsLinkPanel.hidden = true;
                 liveTtsRevoke.hidden = true;
                 liveTtsExisting.hidden = true;
+                liveTtsLocalPocketPanel.hidden = true;
+                liveTtsLocalPocketUrl.value = '';
                 status.className = 'checkout-status success';
                 status.textContent = 'Lien révoqué. La source audio ne peut plus se connecter.';
                 refreshLiveSessions().catch(showLiveSessionsError);

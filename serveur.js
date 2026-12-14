@@ -4036,7 +4036,11 @@ const server = http.createServer((req, res) => {
                 store.saveLiveTtsSource({ username, tokenHash, accountUsername });
                 closeLiveTtsSockets();
                 res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-                res.end(JSON.stringify({ success: true, username, url: `/live-tts/${token}` }));
+                const response = { success: true, username, url: `/live-tts/${token}` };
+                if (access.isPrimaryAdmin(req)) {
+                    response.localPocketTtsUrl = `http://localhost:3000/?token=${token}`;
+                }
+                res.end(JSON.stringify(response));
             } catch (error) {
                 const status = error.statusCode || 500;
                 if (status === 500) console.error('Échec de configuration de la source TTS :', error.message);
@@ -5323,7 +5327,10 @@ server.on('upgrade', (req, socket, head) => {
     }
     if (publicPachinkoAdmission) socket.once('close', publicPachinkoAdmission.release);
     const isLiveTtsRequest = requestUrl.pathname === '/live-tts-relay';
-    const ttsSource = isLiveTtsRequest ? getLiveTtsSource(requestUrl.searchParams.get('token')) : null;
+    const isPocketTtsRequest = requestUrl.pathname === '/live-tts-pocket-relay';
+    const ttsSource = isLiveTtsRequest || isPocketTtsRequest
+        ? getLiveTtsSource(requestUrl.searchParams.get('token'))
+        : null;
     const isTreasureOverlayRequest = requestUrl.pathname === '/arcade-treasure-overlay-relay';
     const treasureOverlayOwner = isTreasureOverlayRequest
         ? store.getCreatorTreasureOverlayOwner(requestUrl.searchParams.get('token') || '')
@@ -5388,6 +5395,12 @@ server.on('upgrade', (req, socket, head) => {
         return;
     }
     if (isFaceAvatarRequest && !canUseFaceAvatar) {
+        socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
+        socket.destroy();
+        return;
+    }
+    if (isPocketTtsRequest &&
+        (!ttsSource || !access.isPrimaryAdminUser(ttsSource.accountUsername))) {
         socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
         socket.destroy();
         return;

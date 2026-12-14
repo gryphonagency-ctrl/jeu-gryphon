@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>Pocket TTS local · Griffon Arcade</title>
+    <style>
+        :root {
+            color-scheme: dark;
+            font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+            background: #101525;
+            color: #eef4ff;
+        }
+        * { box-sizing: border-box; }
+        body {
+            display: grid;
+            min-width: 300px;
+            min-height: 100vh;
+            place-items: center;
+            margin: 0;
+            padding: 24px;
+            background: radial-gradient(ellipse at 50% 0, rgba(62, 139, 255, .24), transparent 55%), #101525;
+        }
+        main {
+            width: min(100%, 480px);
+            padding: 28px;
+            border: 1px solid rgba(151, 185, 255, .22);
+            border-radius: 20px;
+            background: rgba(15, 25, 45, .96);
+            box-shadow: 0 24px 70px rgba(0, 0, 0, .35);
+        }
+        .eyebrow { color: #7ee8ff; font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+        h1 { margin: 8px 0; font-size: clamp(24px, 6vw, 32px); }
+        p { color: #b6c4dc; font-size: 13px; line-height: 1.65; }
+        .status { min-height: 48px; margin: 20px 0; padding: 13px 15px; border: 1px solid rgba(151, 185, 255, .2); border-radius: 12px; color: #dce7fa; font-size: 13px; }
+        .status[data-state="connected"] { border-color: rgba(67, 230, 160, .45); color: #8af0bf; }
+        .status[data-state="error"] { border-color: rgba(255, 102, 129, .5); color: #ff9aab; }
+        button { width: 100%; min-height: 48px; border: 0; border-radius: 12px; background: linear-gradient(115deg, #40d8ff, #7182ff); color: #061021; cursor: pointer; font: inherit; font-weight: 800; }
+        button:disabled { cursor: not-allowed; opacity: .55; }
+        .details { display: grid; grid-template-columns: 1fr auto; gap: 10px; margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(151, 185, 255, .15); color: #95a7c3; font-size: 12px; }
+        .details strong { color: #f5f8ff; }
+        code { color: #a4d8ff; }
+    </style>
+</head>
+<body>
+    <main>
+        <p class="eyebrow">Source navigateur · administrateur</p>
+        <h1>Voix Pocket TTS</h1>
+        <p>La voix est générée sur cet ordinateur par Pocket TTS. Cette page ne fonctionne que sur le PC où Pocket TTS et le relais local sont démarrés.</p>
+        <div id="status" class="status" role="status" aria-live="polite">Vérification de Pocket TTS…</div>
+        <button id="toggle-voice" type="button" disabled>Activer la voix</button>
+        <div class="details">
+            <span>Live TikTok</span><strong id="live-username">En attente</strong>
+            <span>Commentaires en file</span><strong id="queue-count">0</strong>
+        </div>
+        <p>Pour démarrer Pocket TTS : <code>pocket-tts serve --language french --default-voice estelle</code></p>
+    </main>
+    <script>
+        (() => {
+            const POCKET_TTS_URL = 'http://localhost:8000';
+            const LIVE_RELAY_URL = 'wss://jeu6boite.onrender.com/live-tts-pocket-relay';
+            const MAX_QUEUE_LENGTH = 12;
+            const HEARTBEAT_INTERVAL_MS = 20000;
+            const HEARTBEAT_TIMEOUT_MS = 60000;
+            const EMOJI_PATTERN = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\uFE0E\uFE0F\u200D\u20E3]/gu;
+            const status = document.getElementById('status');
+            const toggleVoice = document.getElementById('toggle-voice');
+            const liveUsername = document.getElementById('live-username');
+            const queueCount = document.getElementById('queue-count');
+            const token = new URLSearchParams(window.location.search).get('token') || '';
+            const queue = [];
+            let socket;
+            let reconnectTimer;
+            let heartbeatTimer;
+            let lastPongAt = 0;
+            let reconnectDelay = 3000;
+            let voiceEnabled = false;
+            let isSpeaking = false;
+            let playbackVersion = 0;
+            let audioContext;
+            let currentAudioSource;
+            let currentRequest;
+            let cancelPlayback;
+
+            function setStatus(message, state = '') {
+                status.textContent = message;
+                status.dataset.state = state;
+            }
+
+            function updateQueueCount() {
+                queueCount.textContent = String(queue.length + (isSpeaking ? 1 : 0));
+            }
+
+            async function speakNext() {
+                if (!voiceEnabled || isSpeaking || !queue.length) {
+                    updateQueueCount();
+                    return;
+                }
+                isSpeaking = true;
+                const currentVersion = ++playbackVersion;
+                const text = queue.shift();
+                updateQueueCount();
+                const requestController = new AbortController();
+                currentRequest = requestController;
+                try {
+                    const formData = new FormData();
+                    formData.append('text', text);
+                    formData.append('voice_url', 'estelle');
+                    const response = await fetch(`${POCKET_TTS_URL}/tts`, {
+                        method: 'POST',
+                        body: formData,
+                        signal: requestController.signal
+                    });
+                    if (!response.ok) {
+                        throw new Error(`Pocket TTS a répondu avec le statut ${response.status}.`);
+                    }
+                    if (!voiceEnabled || currentVersion !== playbackVersion) return;
+                    const audioBuffer = await audioContext.decodeAudioData(await response.arrayBuffer());
+                    if (!voiceEnabled || currentVersion !== playbackVersion) return;
+                    const source = audioContext.createBufferSource();
+                    source.buffer = audioBuffer;
+                    source.connect(audioContext.destination);
+                    currentAudioSource = source;
+                    await new Promise((resolve, reject) => {
+                        cancelPlayback = resolve;
+                        source.addEventListener('ended', resolve, { once: true });
+                        try {
+                            source.start();
+                        } catch (error) {
+                            reject(error);
+                        }
+                    });
+                } catch (error) {
+                    if (error.name !== 'AbortError' && currentVersion === playbackVersion && voiceEnabled) {
+                        console.error('Échec de la synthèse Pocket TTS :', error);
+                        setStatus(`Erreur Pocket TTS : ${error.message}`, 'error');
+                    }
+                } finally {
+                    if (currentRequest === requestController) currentRequest = null;
+                    currentAudioSource = null;
+                    cancelPlayback = null;
+                    isSpeaking = false;
+                    updateQueueCount();
+                    if (voiceEnabled) void speakNext();
+                }
+            }
+
+            function enqueueSpeech(text) {
+                if (!voiceEnabled) return;
+                const safeText = String(text || '').trim().replace(/\s+/g, ' ').slice(0, 180);
+                if (!safeText) return;
+                if (queue.length >= MAX_QUEUE_LENGTH) {
+                    queue.shift();
+                    setStatus('Chat très actif : un ancien message a été ignoré pour limiter le retard audio.', 'connected');
+                }
+                queue.push(safeText);
+                updateQueueCount();
+                void speakNext();
+            }
+
+            function speakComment(comment) {
+                const text = String(comment.comment || comment.content || '')
+                    .replace(/[#*0-9]\uFE0F?\u20E3/gu, ' ')
+                    .replace(EMOJI_PATTERN, ' ')
+                    .trim().replace(/\s+/g, ' ').slice(0, 180);
+                enqueueSpeech(text);
+            }
+
+            function thankFollower(follow) {
+                const name = String(follow.nickname || follow.username || '')
+                    .trim().replace(/^@/, '').slice(0, 80);
+                enqueueSpeech(name ? `Merci ${name} de me suivre !` : 'Merci de me suivre !');
+            }
+
+            async function checkPocketTts() {
+                try {
+                    const response = await fetch(`${POCKET_TTS_URL}/health`);
+                    if (!response.ok) throw new Error(`statut ${response.status}`);
+                    return true;
+                } catch (error) {
+                    setStatus('Pocket TTS est indisponible. Lance d’abord le serveur local sur le port 8000.', 'error');
+                    return false;
+                }
+            }
+
+            function connect() {
+                if (!/^[a-f0-9]{64}$/.test(token)) {
+                    setStatus('Lien local invalide. Regénère le lien depuis ton espace administrateur.', 'error');
+                    return;
+                }
+                socket = new WebSocket(`${LIVE_RELAY_URL}?token=${encodeURIComponent(token)}`);
+                socket.addEventListener('open', () => {
+                    reconnectDelay = 3000;
+                    lastPongAt = Date.now();
+                    setStatus('Relais connecté. En attente du live TikTok…', 'connected');
+                    clearInterval(heartbeatTimer);
+                    heartbeatTimer = setInterval(() => {
+                        if (socket.readyState !== WebSocket.OPEN) return;
+                        if (Date.now() - lastPongAt >= HEARTBEAT_TIMEOUT_MS) {
+                            setStatus('Relais sans réponse. Nouvelle connexion…', 'error');
+                            socket.close();
+                            return;
+                        }
+                        socket.send(JSON.stringify({ action: 'PING' }));
+                    }, HEARTBEAT_INTERVAL_MS);
+                });
+                socket.addEventListener('message', event => {
+                    let data;
+                    try {
+                        data = JSON.parse(event.data);
+                    } catch (error) {
+                        console.error('Message reçu du relais illisible :', error);
+                        setStatus('Message reçu du relais illisible.', 'error');
+                        return;
+                    }
+                    if (data.type === 'PONG') {
+                        lastPongAt = Date.now();
+                    } else if (data.type === 'TTS_CONFIG') {
+                        const username = String(data.username || '');
+                        liveUsername.textContent = username ? `@${username}` : 'En attente';
+                        socket.send(JSON.stringify({ action: 'CONNECT_TIKTOK', username }));
+                    } else if (data.type === 'STATUS') {
+                        const failed = /erreur|invalide|interrompue|réservé/i.test(data.message || '');
+                        setStatus(data.message || 'Statut du direct mis à jour.', failed ? 'error' : 'connected');
+                    } else if (data.type === 'comment' || data.type === 'chat') {
+                        speakComment(data.commentData || data);
+                    } else if (data.type === 'follow') {
+                        thankFollower(data.followData || data.eventData || {});
+                    }
+                });
+                socket.addEventListener('error', () => {
+                    setStatus('Relais inaccessible ou lien non autorisé pour Pocket TTS.', 'error');
+                    socket.close();
+                });
+                socket.addEventListener('close', () => {
+                    clearInterval(heartbeatTimer);
+                    heartbeatTimer = null;
+                    if (!/^[a-f0-9]{64}$/.test(token)) return;
+                    setStatus('Relais déconnecté. Nouvelle tentative…');
+                    clearTimeout(reconnectTimer);
+                    reconnectTimer = setTimeout(connect, reconnectDelay);
+                    reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+                });
+            }
+
+            toggleVoice.addEventListener('click', async () => {
+                if (voiceEnabled) {
+                    voiceEnabled = false;
+                    playbackVersion += 1;
+                    queue.length = 0;
+                    currentRequest?.abort();
+                    currentAudioSource?.stop();
+                    if (cancelPlayback) cancelPlayback();
+                    toggleVoice.textContent = 'Activer la voix';
+                    setStatus('Voix Pocket TTS désactivée. Le relais reste connecté.', 'connected');
+                    updateQueueCount();
+                    return;
+                }
+                const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+                if (!AudioContextConstructor) {
+                    setStatus('La lecture audio n’est pas prise en charge par ce navigateur.', 'error');
+                    return;
+                }
+                try {
+                    audioContext = audioContext || new AudioContextConstructor();
+                    await audioContext.resume();
+                } catch (error) {
+                    setStatus(`Impossible d’activer la sortie audio : ${error.message}`, 'error');
+                    return;
+                }
+                if (!await checkPocketTts()) return;
+                voiceEnabled = true;
+                toggleVoice.textContent = 'Désactiver la voix';
+                setStatus('Voix Pocket TTS activée. En attente des commentaires…', 'connected');
+                enqueueSpeech('La voix française est activée.');
+            });
+
+            window.addEventListener('beforeunload', () => {
+                clearTimeout(reconnectTimer);
+                clearInterval(heartbeatTimer);
+                socket?.close();
+                cancelPlayback?.();
+                if (audioContext) void audioContext.close();
+            });
+
+            checkPocketTts().then(() => {
+                toggleVoice.disabled = false;
+            });
+            connect();
+        })();
+    </script>
+</body>
+</html>
