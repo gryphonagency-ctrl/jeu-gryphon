@@ -466,6 +466,7 @@
         .creator-voice-choice select { width: min(100%,300px); min-height: 40px; padding: 8px 12px; border: 1px solid rgba(85,240,163,.38); border-radius: 10px; background: #081329; color: #fff; font: inherit; }
         .creator-voice-choice-status { margin: 0 0 12px !important; font-size: 11px !important; }
         .creator-voice-choice-status[data-state="error"] { color: #ffb5a6 !important; }
+        .creator-voice-choice-status[data-state="connected"] { color: #8bffc2 !important; }
         .creator-voice-actions { display: grid; gap: 9px; }
         .creator-voice-actions .button { width: 100%; }
         .creator-stars-card { grid-column: 1 / -1; min-width: 0; align-self: start; }
@@ -2161,6 +2162,8 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
                         </select>
                     </label>
                     <p id="creator-voice-choice-status" class="creator-voice-choice-status" role="status" aria-live="polite" data-state="">Chargement des voix disponibles…</p>
+                    <button id="creator-voice-test" class="button button-secondary" type="button" aria-describedby="creator-voice-test-status" disabled>Tester la voix sélectionnée</button>
+                    <p id="creator-voice-test-status" class="creator-voice-choice-status" role="status" aria-live="polite" data-state=""></p>
                     <div id="creator-voice-reference-panel" hidden>
                         <label class="creator-voice-choice" for="creator-voice-reference">
                             Référence de la voix clonée (MP3, 10 Mo maximum)
@@ -3778,6 +3781,8 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
         const creatorVoiceUsername = document.getElementById('creator-voice-username');
         const creatorVoiceSelect = document.getElementById('creator-voice-select');
         const creatorVoiceChoiceStatus = document.getElementById('creator-voice-choice-status');
+        const creatorVoiceTest = document.getElementById('creator-voice-test');
+        const creatorVoiceTestStatus = document.getElementById('creator-voice-test-status');
         const creatorVoiceReferencePanel = document.getElementById('creator-voice-reference-panel');
         const creatorVoiceReferenceInput = document.getElementById('creator-voice-reference');
         const creatorVoiceReferenceUpload = document.getElementById('creator-voice-reference-upload');
@@ -6070,6 +6075,7 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
                 );
                 creatorVoiceSelect.value = preferredOption ? preferredVoice : catalog.defaultVoice;
                 creatorVoiceSelect.disabled = false;
+                creatorVoiceTest.disabled = false;
                 if (!savedVoice && legacyVoice) {
                     try {
                         localStorage.setItem(creatorVoicePreferenceStorageKey, creatorVoiceSelect.value);
@@ -6083,11 +6089,85 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
                 }
             } catch (error) {
                 creatorVoiceSelect.disabled = true;
+                creatorVoiceTest.disabled = true;
                 creatorVoiceChoiceStatus.dataset.state = 'error';
                 creatorVoiceChoiceStatus.textContent = 'Impossible de charger les voix TTS. Actualise la page pour réessayer.';
                 console.error('Échec du chargement des voix TTS :', error);
             }
         }
+
+        function setCreatorVoiceTestStatus(message, state = '') {
+            creatorVoiceTestStatus.textContent = message;
+            creatorVoiceTestStatus.dataset.state = state;
+        }
+
+        creatorVoiceTest.addEventListener('click', async () => {
+            const voiceId = creatorVoiceSelect.value;
+            const voiceLabel = creatorVoiceSelect.selectedOptions[0]?.textContent || 'la voix sélectionnée';
+            const testMessage = 'Bonjour et bienvenue sur le live !';
+            if (!voiceId) {
+                setCreatorVoiceTestStatus('Choisis d’abord une voix.', 'error');
+                return;
+            }
+            if (creatorVoiceEnabled || creatorVoiceSpeaking) {
+                setCreatorVoiceTestStatus('Arrête le TTS du live avant de lancer ce test.', 'error');
+                return;
+            }
+
+            creatorVoiceTest.disabled = true;
+            setCreatorVoiceTestStatus(`Test en cours avec ${voiceLabel}…`);
+            if (voiceId === 'browser') {
+                if (!('speechSynthesis' in window)) {
+                    setCreatorVoiceTestStatus('La synthèse vocale du navigateur est indisponible.', 'error');
+                    creatorVoiceTest.disabled = false;
+                    return;
+                }
+                const utterance = new SpeechSynthesisUtterance(testMessage);
+                utterance.lang = 'fr-FR';
+                utterance.onend = () => {
+                    setCreatorVoiceTestStatus(`Test terminé avec ${voiceLabel}.`, 'connected');
+                    creatorVoiceTest.disabled = false;
+                };
+                utterance.onerror = event => {
+                    setCreatorVoiceTestStatus(`Erreur de synthèse vocale : ${event.error}.`, 'error');
+                    creatorVoiceTest.disabled = false;
+                };
+                try {
+                    window.speechSynthesis.speak(utterance);
+                } catch (error) {
+                    setCreatorVoiceTestStatus(error.message || 'Impossible de lancer la synthèse vocale.', 'error');
+                    creatorVoiceTest.disabled = false;
+                }
+                return;
+            }
+
+            let audioUrl = '';
+            try {
+                const response = await fetch('/api/tts/speak', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ voiceId, text: testMessage })
+                });
+                if (!response.ok) {
+                    const result = await response.json();
+                    throw new Error(result.message || `Le serveur a répondu avec le code ${response.status}.`);
+                }
+                audioUrl = URL.createObjectURL(await response.blob());
+                const audio = new Audio(audioUrl);
+                await new Promise((resolve, reject) => {
+                    audio.addEventListener('ended', resolve, { once: true });
+                    audio.addEventListener('error', () => reject(new Error('Le navigateur n’a pas pu lire l’audio généré.')), { once: true });
+                    audio.play().catch(reject);
+                });
+                setCreatorVoiceTestStatus(`Test terminé avec ${voiceLabel}.`, 'connected');
+            } catch (error) {
+                setCreatorVoiceTestStatus(error.message || 'Impossible de tester cette voix.', 'error');
+            } finally {
+                if (audioUrl) URL.revokeObjectURL(audioUrl);
+                creatorVoiceTest.disabled = false;
+            }
+        });
 
         creatorVoiceSelect.addEventListener('change', () => {
             try {
@@ -6096,6 +6176,7 @@ Rejouer</textarea></label><p>La roue se lance automatiquement à chaque cadeau. 
                 console.warn('Impossible de mémoriser la préférence de voix TTS.', error);
             }
             updateCreatorVoiceChoiceStatus();
+            setCreatorVoiceTestStatus('');
         });
         loadCreatorVoiceOptions();
         loadCreatorVoiceReferenceStatus();
