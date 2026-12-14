@@ -145,7 +145,6 @@ const starsGameFile = path.join(__dirname, 'qui-veut-gagner-des-etoiles.html');
 const footballImage = path.join(__dirname, 'ballon-foot-reel.jpg');
 const coinPusherFile = path.join(__dirname, 'coin-pusher-tiktok.html');
 const top3CoinPusherFile = path.join(__dirname, 'top-3-coin-pusher.html');
-const astraPush3dFile = path.join(__dirname, 'coin-pusher-3d-preview.html');
 const gryphonCoinPusher3dFile = path.join(__dirname, 'Gryphon_Agency_Coin_Pusher_3D(10).html');
 const boboPusherFile = path.join(__dirname, 'bobo-pusher.html');
 const coinPusherDuckFile = path.join(__dirname, 'coin-pusher-canard.html');
@@ -233,7 +232,6 @@ const protectedRoutes = new Set([
     '/coin-pusher-tiktok.html',
     '/carte-pusher.html',
     '/top-3-coin-pusher.html',
-    '/coin-pusher-3d-preview.html',
     '/gryphon-agency-coin-pusher-3d.html',
     '/coin-pusher-2000.html',
     '/pousse-pieces-arcade-nouveau.html',
@@ -267,7 +265,6 @@ const protectedRoutes = new Set([
     '/lion-temple-maya.html',
     '/mots-associes.html',
     '/mot-du-live.html',
-    '/dessiner-cest-gagne.html',
     '/squid-storm.html',
     '/tower-up.html',
     '/tir-a-la-corde.html',
@@ -278,14 +275,12 @@ const protectedRoutes = new Set([
     '/morpion_live.html',
     '/flipper-neon.html',
     '/gryphon-blackjack.html',
-    '/telepusher.html',
     '/machine-pusher.html',
     '/clowns-tomates.html',
     '/bouteilles-colorees.html',
     '/a-prendre-ou-a-laisser.html',
     '/vrai-ou-faux.html',
     '/course-de-billes.html',
-    '/billes-tour.html',
     '/peche-aux-canards.html',
     '/tir-aux-canards-fou.html',
     '/roue-du-cirque.html',
@@ -303,7 +298,6 @@ const protectedRoutes = new Set([
     '/index.html',
     '/plinko.html',
     '/pachinko-live.html',
-    '/live-photo-printer-studio.html',
     '/live-photo-printer-studio-realiste.html',
     '/gryphon-zombie.html',
     '/gryphon-box.html',
@@ -325,7 +319,6 @@ const freeTrialRoutes = new Set([
     '/pendu.html',
     '/mots-associes.html',
     '/mot-du-live.html',
-    '/dessiner-cest-gagne.html',
     '/qui-veut-gagner-des-etoiles.html',
     '/lion-temple-maya.html',
     '/petits-chevaux-tiktok.html',
@@ -336,14 +329,11 @@ const freeTrialRoutes = new Set([
     '/ambiance-stade-maximale.html',
     '/super-mario-live.html',
     '/course-de-billes.html',
-    '/billes-tour.html',
     '/course-de-billes-controle.html',
     '/flipper-neon.html',
     '/gryphon-blackjack.html',
-    '/telepusher.html',
     '/grand-prix-pokemon.html',
     '/pachinko-live.html',
-    '/live-photo-printer-studio.html',
     '/aegis-city-meteorites.html',
     '/roue-de-la-fortune-tiktok.html',
     '/bouteilles-colorees.html',
@@ -369,7 +359,6 @@ store.grantGameAccessToExistingCreators('/montgolfieres-tour.html');
 store.grantGameAccessToExistingCreators('/qui-veut-gagner-des-etoiles.html');
 store.grantGameAccessToExistingCreators('/escape-bunker.html');
 store.grantGameAccessToExistingCreators('/defi-des-questions.html');
-store.grantGameAccessToExistingCreators('/coin-pusher-3d-preview.html');
 store.grantGameAccessToExistingCreators('/gryphon-agency-coin-pusher-3d.html');
 store.grantGameAccessToExistingCreators('/coin-pusher-tiktok.html');
 store.grantGameAccessToExistingCreators('/carte-pusher.html');
@@ -392,10 +381,8 @@ store.grantGameAccessToExistingCreators('/lancer-de-cerceaux.html');
 store.grantGameAccessToExistingCreators('/lion-temple-maya.html');
 store.grantGameAccessToExistingCreators('/mots-associes.html');
 store.grantGameAccessToExistingCreators('/mot-du-live.html');
-store.grantGameAccessToExistingCreators('/dessiner-cest-gagne.html');
 store.grantGameAccessToExistingCreators('/flipper-neon.html');
 store.grantGameAccessToExistingCreators('/gryphon-blackjack.html');
-store.grantGameAccessToExistingCreators('/telepusher.html');
 store.grantGameAccessToExistingCreators('/machine-pusher.html');
 store.grantGameAccessToExistingCreators('/peche-en-mer.html');
 store.grantGameAccessToExistingCreators('/ile-au-tresor.html');
@@ -405,7 +392,6 @@ store.grantGameAccessToExistingCreators('/bouteilles-colorees.html');
 store.grantGameAccessToExistingCreators('/a-prendre-ou-a-laisser.html');
 store.grantGameAccessToExistingCreators('/vrai-ou-faux.html');
 store.grantGameAccessToExistingCreators('/course-de-billes.html');
-store.grantGameAccessToExistingCreators('/billes-tour.html');
 store.grantGameAccessToExistingCreators('/peche-aux-canards.html');
 store.grantGameAccessToExistingCreators('/tir-aux-canards-fou.html');
 store.grantGameAccessToExistingCreators('/roue-du-cirque.html');
@@ -435,7 +421,6 @@ store.grantGameAccessToExistingCreators('/grand-prix-pokemon.html');
 store.grantGameAccessToExistingCreators('/coffre-incandescent.html');
 store.grantGameAccessToExistingCreators('/train-gemini.html');
 store.grantGameAccessToExistingCreators('/pachinko-live.html');
-store.grantGameAccessToExistingCreators('/live-photo-printer-studio.html');
 store.grantGameAccessToExistingCreators('/live-photo-printer-studio-realiste.html');
 store.grantGameAccessToExistingCreators('/gryphon-zombie.html');
 store.grantGameAccessToExistingCreators('/gryphon-box.html');
@@ -464,7 +449,6 @@ const staticGameTitles = {
     '/pendu.html': 'Le Pendu',
     '/plinko.html': 'Gryphon Plinko',
     '/pachinko-live.html': 'Pachinko Live',
-    '/live-photo-printer-studio.html': 'Live Photo Printer Studio',
     '/live-photo-printer-studio-realiste.html': 'Live Photo Printer Studio réaliste',
     '/gryphon-zombie.html': 'GRYPHON ZOMBIE',
     '/gryphon-box.html': 'Gryphon Box',
@@ -480,7 +464,6 @@ const staticGameTitles = {
     '/carte-pusher.html': 'Carte Pusher',
     '/top-3-coin-pusher.html': 'Top 3 Coin Pusher',
     '/coin-pusher-2000.html': 'Coin Pusher 2000',
-    '/coin-pusher-3d-preview.html': 'Astra-Push Réacteur',
     '/gryphon-agency-coin-pusher-3d.html': 'Gryphon Agency Coin Pusher 3D',
     '/pousse-pieces-arcade-nouveau.html': 'Bobo Pusher',
     '/bobo-pusher.html': 'Bobo Pusher',
@@ -513,10 +496,8 @@ const staticGameTitles = {
     '/lion-temple-maya.html': 'Lion dans la Savane',
     '/mots-associes.html': 'Mots Associés',
     '/mot-du-live.html': 'Le Mot du Live',
-    '/dessiner-cest-gagne.html': 'Dessiner, c’est gagné ! — Live TikTok',
     '/flipper-neon.html': 'Flipper Néon',
     '/gryphon-blackjack.html': 'Gryphon Blackjack',
-    '/telepusher.html': 'A, ma télépusher',
     '/machine-pusher.html': 'Machine Pusher',
     '/clowns-tomates.html': 'Les Clowns et les Tomates',
     '/peche-en-mer.html': 'Pêche en mer',
@@ -526,7 +507,6 @@ const staticGameTitles = {
     '/a-prendre-ou-a-laisser.html': 'À prendre ou à laisser',
     '/vrai-ou-faux.html': 'Vrai ou Faux',
     '/course-de-billes.html': 'Course de Billes',
-    '/billes-tour.html': 'Billes Tour',
     '/peche-aux-canards.html': 'Pêche aux Canards',
     '/tir-aux-canards-fou.html': 'Tir aux Canards Fou',
     '/roue-du-cirque.html': 'La Roue du Cirque',
@@ -567,7 +547,6 @@ const gameRouteIds = new Map([
     ['/pendu.html', '/pendu.html'],
     ['/plinko.html', '/plinko.html'],
     ['/pachinko-live.html', '/pachinko-live.html'],
-    ['/live-photo-printer-studio.html', '/live-photo-printer-studio.html'],
     ['/live-photo-printer-studio-realiste.html', '/live-photo-printer-studio-realiste.html'],
     ['/gryphon-zombie.html', '/gryphon-zombie.html'],
     ['/gryphon-box.html', '/gryphon-box.html'],
@@ -583,7 +562,6 @@ const gameRouteIds = new Map([
     ['/carte-pusher.html', '/carte-pusher.html'],
     ['/top-3-coin-pusher.html', '/top-3-coin-pusher.html'],
     ['/coin-pusher-2000.html', '/coin-pusher-2000.html'],
-    ['/coin-pusher-3d-preview.html', '/coin-pusher-3d-preview.html'],
     ['/gryphon-agency-coin-pusher-3d.html', '/gryphon-agency-coin-pusher-3d.html'],
     ['/bobo-pusher.html', '/bobo-pusher.html'],
     ['/pousse-pieces-arcade-nouveau.html', '/bobo-pusher.html'],
@@ -615,10 +593,8 @@ const gameRouteIds = new Map([
     ['/lion-temple-maya.html', '/lion-temple-maya.html'],
     ['/mots-associes.html', '/mots-associes.html'],
     ['/mot-du-live.html', '/mot-du-live.html'],
-    ['/dessiner-cest-gagne.html', '/dessiner-cest-gagne.html'],
     ['/flipper-neon.html', '/flipper-neon.html'],
     ['/gryphon-blackjack.html', '/gryphon-blackjack.html'],
-    ['/telepusher.html', '/telepusher.html'],
     ['/machine-pusher.html', '/machine-pusher.html'],
     ['/clowns-tomates.html', '/clowns-tomates.html'],
     ['/peche-en-mer.html', '/peche-en-mer.html'],
@@ -628,7 +604,6 @@ const gameRouteIds = new Map([
     ['/a-prendre-ou-a-laisser.html', '/a-prendre-ou-a-laisser.html'],
     ['/vrai-ou-faux.html', '/vrai-ou-faux.html'],
     ['/course-de-billes.html', '/course-de-billes.html'],
-    ['/billes-tour.html', '/billes-tour.html'],
     ['/peche-aux-canards.html', '/peche-aux-canards.html'],
     ['/tir-aux-canards-fou.html', '/tir-aux-canards-fou.html'],
     ['/squid-storm.html', '/squid-storm.html'],
@@ -4388,7 +4363,6 @@ const server = http.createServer((req, res) => {
         ['/images-vitrine/overlay-coffre-cristal.png', [path.join(__dirname, 'images-vitrine', 'overlay-coffre-cristal.png'), 'image/png']],
         ['/images-vitrine/overlay-bocal.png', [path.join(__dirname, 'images-vitrine', 'overlay-bocal.png'), 'image/png']],
         ['/coin-pusher-2000.html', [path.join(coinPusher2000Directory, 'index.html'), 'text/html; charset=utf-8']],
-        ['/coin-pusher-3d-preview.html', [astraPush3dFile, 'text/html; charset=utf-8']],
         ['/gryphon-agency-coin-pusher-3d.html', [gryphonCoinPusher3dFile, 'text/html; charset=utf-8']],
         ['/bobo-pusher.html', [boboPusherFile, 'text/html; charset=utf-8']],
         ['/pousse-pieces-arcade-nouveau.html', [boboPusherFile, 'text/html; charset=utf-8']],
@@ -4435,10 +4409,8 @@ const server = http.createServer((req, res) => {
         ['/lion-temple-maya.html', [path.join(__dirname, 'lion-temple-maya.html'), 'text/html; charset=utf-8']],
         ['/mots-associes.html', [path.join(__dirname, 'mots-associes.html'), 'text/html; charset=utf-8']],
         ['/mot-du-live.html', [path.join(__dirname, 'mot-du-live.html'), 'text/html; charset=utf-8']],
-        ['/dessiner-cest-gagne.html', [path.join(__dirname, 'dessiner-cest-gagne.html'), 'text/html; charset=utf-8']],
         ['/flipper-neon.html', [path.join(__dirname, 'flipper-neon.html'), 'text/html; charset=utf-8']],
         ['/gryphon-blackjack.html', [path.join(__dirname, 'gryphon-blackjack.html'), 'text/html; charset=utf-8']],
-        ['/telepusher.html', [path.join(__dirname, 'telepusher.html'), 'text/html; charset=utf-8']],
         ['/machine-pusher.html', [path.join(__dirname, 'machine-pusher.html'), 'text/html; charset=utf-8']],
         ['/images-vitrine/clown-gauche-cut.png', [path.join(__dirname, 'images-vitrine', 'clown-gauche-cut.png'), 'image/png']],
         ['/images-vitrine/clown-gauche-basecut.png', [path.join(__dirname, 'images-vitrine', 'clown-gauche-basecut.png'), 'image/png']],
@@ -4453,7 +4425,6 @@ const server = http.createServer((req, res) => {
         ['/a-prendre-ou-a-laisser.html', [dealGameFile, 'text/html; charset=utf-8']],
         ['/vrai-ou-faux.html', [trueFalseGameFile, 'text/html; charset=utf-8']],
         ['/course-de-billes.html', [marbleRaceGameFile, 'text/html; charset=utf-8']],
-        ['/billes-tour.html', [path.join(__dirname, 'billes-tour.html'), 'text/html; charset=utf-8']],
         ['/course-de-billes-controle.html', [marbleRaceControlFile, 'text/html; charset=utf-8']],
         ['/peche-aux-canards.html', [duckFishingGameFile, 'text/html; charset=utf-8']],
         ['/tir-aux-canards-fou.html', [duckShootingGameFile, 'text/html; charset=utf-8']],
@@ -4488,7 +4459,6 @@ const server = http.createServer((req, res) => {
         ['/index.html', [gryphonPlinkoFile, 'text/html; charset=utf-8']],
         ['/plinko.html', [plinkoFile, 'text/html; charset=utf-8']],
         ['/pachinko-live.html', [path.join(__dirname, 'pachinko-live.html'), 'text/html; charset=utf-8']],
-        ['/live-photo-printer-studio.html', [path.join(__dirname, 'live-photo-printer-studio.html'), 'text/html; charset=utf-8']],
         ['/live-photo-printer-studio-realiste.html', [path.join(__dirname, 'live-photo-printer-studio-realiste.html'), 'text/html; charset=utf-8']],
         ['/gryphon-zombie.html', [path.join(__dirname, 'gryphon-zombie.html'), 'text/html; charset=utf-8']],
         ['/gryphon-box.html', [path.join(__dirname, 'gryphon-box.html'), 'text/html; charset=utf-8']],
@@ -4531,7 +4501,6 @@ const server = http.createServer((req, res) => {
         ['/images-vitrine/gryphon-zombie.png', [path.join(__dirname, 'images-vitrine', 'gryphon-zombie.png'), 'image/png']],
         ['/images-vitrine/zombie-unter.png', [path.join(__dirname, 'images-vitrine', 'zombie-unter.png'), 'image/png']],
         ['/images-vitrine/aegis-city-meteorites.png', [path.join(__dirname, 'images-vitrine', 'aegis-city-meteorites.png'), 'image/png']],
-        ['/images-vitrine/dessiner-cest-gagne.png', [path.join(__dirname, 'images-vitrine', 'dessiner-cest-gagne.png'), 'image/png']],
         ['/images-vitrine/gryphon-tiktok-profile.png', [path.join(__dirname, 'images-vitrine', 'gryphon-tiktok-profile.png'), 'image/png']],
         ['/images-vitrine/aquarium-live.png', [path.join(__dirname, 'images-vitrine', 'aquarium-live.png'), 'image/png']],
         ['/images-vitrine/quartier-des-veilleurs.png', [path.join(__dirname, 'images-vitrine', 'quartier-des-veilleurs.png'), 'image/png']],
@@ -4539,7 +4508,6 @@ const server = http.createServer((req, res) => {
         ['/images-vitrine/coin-pusher.png', [path.join(__dirname, 'images-vitrine', 'coin-pusher.png'), 'image/png']],
         ['/images-vitrine/carte-pusher.svg', [path.join(__dirname, 'images-vitrine', 'carte-pusher.svg'), 'image/svg+xml']],
         ['/images-vitrine/overlay-preview-statique.svg', [path.join(__dirname, 'images-vitrine', 'overlay-preview-statique.svg'), 'image/svg+xml']],
-        ['/images-vitrine/astra-push.png', [path.join(__dirname, 'images-vitrine', 'astra-push.png'), 'image/png']],
         ['/images-vitrine/gryphon-agency-coin-pusher-3d.png', [path.join(__dirname, 'images-vitrine', 'gryphon-agency-coin-pusher-3d.png'), 'image/png']],
         ['/images-vitrine/bobo-pusher.png', [path.join(__dirname, 'images-vitrine', 'bobo-pusher.png'), 'image/png']],
         ['/images-vitrine/coin-pusher-2000.png', [path.join(__dirname, 'images-vitrine', 'coin-pusher-2000.png'), 'image/png']],
@@ -4565,7 +4533,6 @@ const server = http.createServer((req, res) => {
         ['/images-vitrine/mots-associes.png', [path.join(__dirname, 'images-vitrine', 'mots-associes.png'), 'image/png']],
         ['/images-vitrine/flipper-neon.png', [path.join(__dirname, 'images-vitrine', 'flipper-neon.png'), 'image/png']],
         ['/images-vitrine/gryphon-blackjack.png', [path.join(__dirname, 'images-vitrine', 'gryphon-blackjack.png'), 'image/png']],
-        ['/images-vitrine/telepusher.png', [path.join(__dirname, 'images-vitrine', 'telepusher.png'), 'image/png']],
         ['/images-vitrine/machine-pusher.png', [path.join(__dirname, 'images-vitrine', 'machine-pusher.png'), 'image/png']],
         ['/images-vitrine/clowns-tomates.png', [path.join(__dirname, 'images-vitrine', 'clowns-tomates.png'), 'image/png']],
         ['/images-vitrine/peche-en-mer.png', [path.join(__dirname, 'images-vitrine', 'peche-en-mer.png'), 'image/png']],
@@ -4577,7 +4544,6 @@ const server = http.createServer((req, res) => {
         ['/images-vitrine/a-prendre-ou-a-laisser-apercu.png', [path.join(__dirname, 'images-vitrine', 'a-prendre-ou-a-laisser-apercu.png'), 'image/png']],
         ['/images-vitrine/vrai-ou-faux-apercu.png', [path.join(__dirname, 'images-vitrine', 'vrai-ou-faux-apercu.png'), 'image/png']],
         ['/images-vitrine/course-de-billes-apercu.png', [path.join(__dirname, 'images-vitrine', 'course-de-billes-apercu.png'), 'image/png']],
-        ['/images-vitrine/billes-tour.png', [path.join(__dirname, 'images-vitrine', 'billes-tour.png'), 'image/png']],
         ['/images-vitrine/course-de-billes-apercu.webm', [path.join(__dirname, 'images-vitrine', 'course-de-billes-apercu.webm'), 'video/webm']],
         ['/images-vitrine/peche-aux-canards-apercu.png', [path.join(__dirname, 'images-vitrine', 'peche-aux-canards-apercu.png'), 'image/png']],
         ['/images-vitrine/tir-aux-canards-fou.png', [path.join(__dirname, 'images-vitrine', 'tir-aux-canards-fou.png'), 'image/png']],

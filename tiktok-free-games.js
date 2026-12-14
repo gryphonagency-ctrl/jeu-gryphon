@@ -14,19 +14,15 @@ const FREE_GAME_IDS = Object.freeze([
     '/ambiance-stade-maximale.html',
     '/super-mario-live.html',
     '/course-de-billes.html',
-    '/billes-tour.html',
     '/flipper-neon.html',
     '/bouteilles-colorees.html',
     '/gryphon-blackjack.html',
-    '/telepusher.html',
     '/grand-prix-pokemon.html',
     '/pachinko-live.html',
-    '/live-photo-printer-studio.html',
     '/lunar-interstellar.html',
     '/monopoly-royal-tiktok-live.html',
     '/aegis-city-meteorites.html',
     '/roue-de-la-fortune-tiktok.html',
-    '/dessiner-cest-gagne.html'
 ]);
 
 const FREE_GAME_PATHS = new Map(FREE_GAME_IDS.map(gameId => [gameId, gameId]));
