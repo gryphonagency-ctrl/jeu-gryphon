@@ -186,7 +186,7 @@ async function synthesizeWithEdge(voice, text) {
     for (let attempt = 0; attempt < 2; attempt += 1) {
         try {
             const engine = await getEngine(voice);
-            const { audioStream } = engine.toStream(escapeSsml(text), voice.prosody || {});
+            const audioStream = engine.toStream(escapeSsml(text), voice.prosody || {});
             return await collectAudio(audioStream);
         } catch (error) {
             engines.delete(voice.edge);

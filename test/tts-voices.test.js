@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
+const Module = require('node:module');
 const test = require('node:test');
+const { Readable } = require('node:stream');
 
 const ttsVoices = require('../tts-voices');
 
@@ -76,6 +78,34 @@ test('cloned voice upload and synthesis use the authenticated private XTTS servi
         else process.env.XTTS_SERVICE_URL = previousUrl;
         if (previousToken === undefined) delete process.env.XTTS_SERVICE_TOKEN;
         else process.env.XTTS_SERVICE_TOKEN = previousToken;
+    }
+});
+
+test('Edge TTS collects the readable stream returned by msedge-tts', async () => {
+    const originalLoad = Module._load;
+    let receivedInput;
+    Module._load = function (request, parent, isMain) {
+        if (request === 'msedge-tts') {
+            return {
+                MsEdgeTTS: class {
+                    async setMetadata() {}
+                    toStream(input) {
+                        receivedInput = input;
+                        return Readable.from([Buffer.from('edge-audio')]);
+                    }
+                },
+                OUTPUT_FORMAT: { AUDIO_24KHZ_48KBITRATE_MONO_MP3: 'mp3' }
+            };
+        }
+        return originalLoad.call(this, request, parent, isMain);
+    };
+
+    try {
+        const audio = await ttsVoices.synthesizeSpeech('vivienne', 'Bonjour & bienvenue.');
+        assert.equal(receivedInput, 'Bonjour &amp; bienvenue.');
+        assert.equal(audio.toString(), 'edge-audio');
+    } finally {
+        Module._load = originalLoad;
     }
 });
 
