@@ -930,7 +930,9 @@ function getLiveTtsSource(token) {
             if (!source.accountUsername || !canUseCreatorOverlay(source.accountUsername)) return null;
             return {
                 ...source,
-                username: resolveCreatorTikTokUsername(source.accountUsername, source.username)
+                username: /^[a-zA-Z0-9._]{1,32}$/.test(String(source.username || '').trim())
+                    ? String(source.username).trim()
+                    : resolveCreatorTikTokUsername(source.accountUsername)
             };
         }
     }
