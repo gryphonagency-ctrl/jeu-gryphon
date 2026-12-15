@@ -154,10 +154,14 @@ function getTreasureOverlayTikTokUsername(owner) {
     );
 }
 
-const liveAlertTikTokUsername = resolveCreatorTikTokUsername(
-    'griffon',
-    process.env.LIVE_ALERT_TIKTOK_USERNAME || process.env.TIKTOK_USERNAME || 'cityhunter698'
-);
+const liveAlertEnvUsername = String(
+    process.env.LIVE_ALERT_TIKTOK_USERNAME ||
+    process.env.TIKTOK_USERNAME ||
+    ''
+).trim().replace(/^@/, '');
+const liveAlertTikTokUsername = /^[a-zA-Z0-9._]{1,32}$/.test(liveAlertEnvUsername)
+    ? liveAlertEnvUsername
+    : resolveCreatorTikTokUsername('griffon', 'cityhunter698');
 const liveTikTokDiagnostics = process.env.LIVE_TIKTOK_DIAGNOSTICS === 'true';
 const liveAlertVapidKeys = loadLiveAlertVapidKeys();
 webPush.setVapidDetails(

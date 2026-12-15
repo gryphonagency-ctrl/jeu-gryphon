@@ -35,3 +35,8 @@ test('an explicitly saved creator account still takes precedence', () => {
 test('the built-in account remains the last-resort fallback', () => {
     assert.equal(resolveUsername('', ''), 'cityhunter698');
 });
+
+test('the explicit Render username overrides an older saved creator username', () => {
+    assert.match(server, /process\.env\.LIVE_ALERT_TIKTOK_USERNAME[\s\S]*process\.env\.TIKTOK_USERNAME/);
+    assert.match(server, /\? liveAlertEnvUsername\s*: resolveCreatorTikTokUsername/);
+});
