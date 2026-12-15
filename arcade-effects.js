@@ -1285,11 +1285,14 @@
             let remaining = pending;
             let finished = false;
             let imageTimer;
+            let stallTimer;
+            let stallRetries = 0;
             const finishItem = () => {
                 if (finished || --remaining > 0) return;
                 finished = true;
                 clearTimeout(guard);
                 clearTimeout(imageTimer);
+                clearTimeout(stallTimer);
                 blockedMediaAlerts.delete(mediaAlertVideo);
                 const blockedAudio = mediaAlertAudio && blockedMediaAlerts.has(mediaAlertAudio)
                     ? mediaAlertAudio
@@ -1370,7 +1373,33 @@
                 mediaAlertVideo.muted = false;
                 mediaAlertVideo.src = alert.videoUrl;
                 mediaAlertVideo.style.display = 'block';
-                mediaAlertVideo.onended = mediaAlertVideo.onerror = finishItem;
+                const recoverStalledVideo = () => {
+                    clearTimeout(stallTimer);
+                    stallTimer = setTimeout(() => {
+                        if (finished || (!mediaAlertVideo.paused && mediaAlertVideo.readyState >= 3)) return;
+                        stallRetries++;
+                        if (stallRetries <= 1) {
+                            const source = mediaAlertVideo.src;
+                            mediaAlertVideo.pause();
+                            mediaAlertVideo.load();
+                            mediaAlertVideo.src = source;
+                            mediaAlertVideo.play().catch(error => {
+                                console.warn('Reprise de la vidéo bloquée impossible.', error);
+                                finishItem();
+                            });
+                            return;
+                        }
+                        console.warn('Vidéo bloquée trop longtemps : passage à l’alerte suivante.');
+                        finishItem();
+                    }, 4000);
+                };
+                mediaAlertVideo.onended = finishItem;
+                mediaAlertVideo.onerror = finishItem;
+                mediaAlertVideo.onwaiting = mediaAlertVideo.onstalled = recoverStalledVideo;
+                mediaAlertVideo.onplaying = () => {
+                    clearTimeout(stallTimer);
+                    stallRetries = 0;
+                };
                 mediaAlertVideo.play().catch(error => {
                     if (error.name !== 'NotAllowedError') {
                         console.warn('Lecture de la vidéo d’alerte impossible :', error);

@@ -38,6 +38,58 @@ if (typeof store.getWalletBalance !== 'function') {
 const port = Number(process.env.PORT) || 3000;
 const GAME_HTML_MAX_BYTES = 2 * 1024 * 1024;
 const GAME_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+
+function serveRangeFile(req, res, filePath, contentType, cacheControl = 'public, max-age=3600', extraHeaders = {}) {
+    fs.stat(filePath, (error, stat) => {
+        if (error || !stat.isFile()) {
+            res.writeHead(error?.code === 'ENOENT' ? 404 : 500);
+            res.end(error?.code === 'ENOENT' ? 'Fichier introuvable.' : 'Erreur lors de la lecture du fichier.');
+            return;
+        }
+        const headers = {
+            ...extraHeaders,
+            'Accept-Ranges': 'bytes',
+            'Cache-Control': cacheControl,
+            'Content-Type': contentType,
+            'X-Content-Type-Options': 'nosniff'
+        };
+        const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+        if (range && (range[1] || range[2])) {
+            let start;
+            let end;
+            if (range[1]) {
+                start = Number(range[1]);
+                end = range[2] ? Math.min(Number(range[2]), stat.size - 1) : stat.size - 1;
+            } else {
+                const suffixLength = Number(range[2]);
+                if (!Number.isSafeInteger(suffixLength) || suffixLength < 1) {
+                    res.writeHead(416, { 'Content-Range': `bytes */${stat.size}` });
+                    res.end();
+                    return;
+                }
+                start = Math.max(stat.size - suffixLength, 0);
+                end = stat.size - 1;
+            }
+            if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
+                start < 0 || end < start || start >= stat.size) {
+                res.writeHead(416, { 'Content-Range': `bytes */${stat.size}` });
+                res.end();
+                return;
+            }
+            res.writeHead(206, {
+                ...headers,
+                'Content-Length': end - start + 1,
+                'Content-Range': `bytes ${start}-${end}/${stat.size}`
+            });
+            if (req.method === 'HEAD') { res.end(); return; }
+            fs.createReadStream(filePath, { start, end }).pipe(res);
+            return;
+        }
+        res.writeHead(200, { ...headers, 'Content-Length': stat.size });
+        if (req.method === 'HEAD') { res.end(); return; }
+        fs.createReadStream(filePath).pipe(res);
+    });
+}
 const DEFAULT_TREASURE_LAYOUT = Object.freeze({ x: 50, y: 82, width: 38, giftSize: 72 });
 const DEFAULT_PROGRESS_OVERLAY_SETTINGS = Object.freeze({
     enabledLike: true,
@@ -4693,19 +4745,13 @@ const server = http.createServer((req, res) => {
             res.end('Image introuvable.');
             return;
         }
-        fs.readFile(path.join(__dirname, 'cadeaux-machine', file), (error, content) => {
-            if (error) {
-                res.writeHead(404);
-                res.end('Image introuvable.');
-                return;
-            }
-            res.writeHead(200, {
-                'Cache-Control': 'public, max-age=3600',
-                'Content-Type': file.endsWith('.svg') ? 'image/svg+xml' : file.endsWith('.png') ? 'image/png' : file.endsWith('.gif') ? 'image/gif' : file.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg',
-                'X-Content-Type-Options': 'nosniff'
-            });
-            res.end(content);
-        });
+        const filePath = path.join(__dirname, 'cadeaux-machine', file);
+        const contentType = file.endsWith('.svg') ? 'image/svg+xml'
+            : file.endsWith('.png') ? 'image/png'
+                : file.endsWith('.gif') ? 'image/gif'
+                    : file.endsWith('.mp4') ? 'video/mp4'
+                        : 'image/jpeg';
+        serveRangeFile(req, res, filePath, contentType);
         return;
     }
 
@@ -4798,6 +4844,10 @@ const server = http.createServer((req, res) => {
         // Si l'image n'est pas dans images-vitrine/ (import à plat sur GitHub), on la cherche à la racine.
         const flatFile = path.join(__dirname, path.basename(requestedFile));
         const sourceFile = !fs.existsSync(requestedFile) && fs.existsSync(flatFile) ? flatFile : requestedFile;
+        if (contentType.startsWith('video/') || contentType.startsWith('audio/')) {
+            serveRangeFile(req, res, sourceFile, contentType, 'public, max-age=3600');
+            return;
+        }
         fs.readFile(sourceFile, (error, content) => {
             if (error) {
                 res.writeHead(500);

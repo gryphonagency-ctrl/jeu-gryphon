@@ -842,19 +842,24 @@ function playAlert(alert) {
     let pending = 0;
     let finished = false;
     let imageTimer;
+    let stallTimer;
+    let stallRetries = 0;
     const done = () => {
       if (finished) return;
       if (--pending > 0) return;
       finished = true;
       clearTimeout(imageTimer);
+      clearTimeout(stallTimer);
+      video.pause();
       video.style.display = 'none';
       video.removeAttribute('src');
+      video.load();
       image.style.display = 'none';
       image.onload = image.onerror = null;
       image.removeAttribute('src');
       resolve();
     };
-    const guard = setTimeout(() => { pending = 1; done(); }, 60000);
+    const guard = setTimeout(() => { pending = 1; done(); }, 20000);
     const end = () => { clearTimeout(guard); done(); };
     if (alert.audioUrl) {
       pending++;
@@ -884,12 +889,38 @@ function playAlert(alert) {
       video.src = alert.videoUrl;
       video.style.display = 'block';
       alertVideoForUnlock = video;
+      const recoverStalledVideo = () => {
+        clearTimeout(stallTimer);
+        stallTimer = setTimeout(() => {
+          if (finished || (!video.paused && video.readyState >= 3)) return;
+          stallRetries++;
+          if (stallRetries <= 1) {
+            const source = video.src;
+            video.pause();
+            video.load();
+            video.src = source;
+            video.play().catch(error => {
+              console.warn('Reprise de la vidéo bloquée impossible.', error);
+              endVideo();
+            });
+            return;
+          }
+          console.warn('Vidéo bloquée trop longtemps : passage à l’alerte suivante.');
+          endVideo();
+        }, 4000);
+      };
       const endVideo = () => {
         if (alertVideoForUnlock === video) alertVideoForUnlock = null;
         alertVideoUnlockEl.hidden = true;
         end();
       };
-      video.onended = video.onerror = endVideo;
+      video.onended = endVideo;
+      video.onerror = endVideo;
+      video.onwaiting = video.onstalled = recoverStalledVideo;
+      video.onplaying = () => {
+        clearTimeout(stallTimer);
+        stallRetries = 0;
+      };
       video.play().catch(error => {
         if (error.name !== 'NotAllowedError') {
           console.warn('Impossible de lire la vidéo de l’alerte.', error);
