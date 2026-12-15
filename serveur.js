@@ -1565,6 +1565,16 @@ const handleMedia = createMediaAdmin({
     canManage: canManageMedia,
     canManageCarousel: req => access.isAuthenticated(req),
     canManageUser: username => canUseCreatorOverlay(username),
+    resolveOwner: tiktokUsername => {
+        const normalized = String(tiktokUsername || '').trim().replace(/^@/, '').toLocaleLowerCase();
+        if (!normalized) return '';
+        if (canUseCreatorOverlay(normalized)) return normalized;
+        for (const accountUsername of access.listConfiguredUsers()) {
+            if (getOverlayTiktokUsername(accountUsername).toLocaleLowerCase() !== normalized) continue;
+            if (canUseCreatorOverlay(accountUsername)) return accountUsername;
+        }
+        return '';
+    },
     isAdminUser: username => access.isAdminUser(username),
     canUseGriffon: (req, owner) => access.isAdmin(req) && access.isAdminUser(owner),
     onOverlayRevoke: username => closeCreatorMediaOverlaySockets(username),

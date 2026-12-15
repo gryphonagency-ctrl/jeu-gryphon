@@ -294,6 +294,7 @@ function createMediaAdmin({
     canManage,
     canManageCarousel = canManage,
     canManageUser,
+    resolveOwner = () => '',
     isAdminUser = () => false,
     canUseGriffon = () => false,
     onOverlayRevoke,
@@ -938,8 +939,12 @@ function createMediaAdmin({
             return true;
         }
         if (pathname === '/api/media-alerts' && req.method === 'GET') {
-            const owner = String(searchParams?.get('user') || '').trim().toLowerCase();
-            if (!OWNER_PATTERN.test(owner)) { send(res, 400, { message: 'Compte invalide.' }); return true; }
+            const requestedOwner = String(searchParams?.get('user') || '').trim().toLowerCase();
+            if (!OWNER_PATTERN.test(requestedOwner)) { send(res, 400, { message: 'Compte invalide.' }); return true; }
+            const resolvedOwner = resolveOwner(requestedOwner);
+            const owner = typeof resolvedOwner === 'string' && OWNER_PATTERN.test(resolvedOwner)
+                ? resolvedOwner
+                : requestedOwner;
             if (!canManageUser(owner)) {
                 send(res, 403, { message: 'L’accès média de ce compte est révoqué.' });
                 return true;
