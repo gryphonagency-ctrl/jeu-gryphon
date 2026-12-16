@@ -5,6 +5,7 @@ const MAX_AVATAR_BYTES = 512 * 1024;
 const FAN_CLUB_LEVEL_UP_BARRAGE_TYPE = 10;
 const WEBSOCKET_IDLE_TIMEOUT_MS = 90_000;
 const WEBSOCKET_WATCHDOG_INTERVAL_MS = 30_000;
+const DISCONNECT_TIMEOUT_MS = 10_000;
 
 function getAvatarUrls(user) {
     const candidates = [
@@ -145,7 +146,8 @@ async function getAvatarData(user, cache) {
 }
 
 function createTikTokSession(sendToClients, username, onRoomState = () => {}, { diagnostics = false } = {}) {
-    const connection = new TikTokLiveConnection(username, {});
+    let connection = new TikTokLiveConnection(username, {});
+    const connectionHandlers = [];
     const accountKey = String(username || '').trim().replace(/^@/, '').toLocaleLowerCase();
     const monitoredAccountKey = String(
         process.env.LIVE_TIKTOK_MONITOR_USERNAME || 'cityhunter698'
@@ -168,6 +170,7 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
     };
     let active = true;
     let connecting = false;
+    let connectingStartedAt = 0;
     let retryTimer = null;
     let watchdogTimer = null;
     let lastWebSocketDataAt = 0;
@@ -180,16 +183,67 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
         if (active) sendToClients(message);
     };
 
-    connection.on('websocketConnected', () => {
+    const registerConnectionHandler = (event, handler) => {
+        connectionHandlers.push({ event, handler });
+        connection.on(event, handler);
+    };
+
+    const replaceConnection = previousConnection => {
+        previousConnection.removeAllListeners();
+        previousConnection.on('error', error => {
+            console.warn(`Erreur sur l’ancienne connexion TikTok @${username} :`, error.message);
+        });
+        connection = new TikTokLiveConnection(username, {});
+        connecting = false;
+        connectingStartedAt = 0;
+        lastWebSocketDataAt = 0;
+        for (const { event, handler } of connectionHandlers) {
+            connection.on(event, handler);
+        }
+        logDiagnostic('connexion', {
+            account: username,
+            state: 'instance-remplacee',
+            timestamp: new Date().toISOString()
+        });
+    };
+
+    const disconnectConnection = async (context, { replaceOnFailure = true } = {}) => {
+        const connectionToDisconnect = connection;
+        let timeoutTimer = null;
+        const outcome = await Promise.race([
+            Promise.resolve()
+                .then(() => connectionToDisconnect.disconnect())
+                .then(() => 'disconnected')
+                .catch(error => {
+                    console.warn(`${context} :`, error.message);
+                    return 'failed';
+                }),
+            new Promise(resolve => {
+                timeoutTimer = setTimeout(() => resolve('timed-out'), DISCONNECT_TIMEOUT_MS);
+                timeoutTimer.unref?.();
+            })
+        ]);
+        if (timeoutTimer) clearTimeout(timeoutTimer);
+        if (outcome === 'timed-out') {
+            console.warn(`${context} dépasse ${DISCONNECT_TIMEOUT_MS / 1000} s.`);
+        }
+        if (outcome !== 'disconnected' && replaceOnFailure && active) {
+            replaceConnection(connectionToDisconnect);
+        }
+    };
+
+    registerConnectionHandler('websocketConnected', () => {
         streamEnded = false;
+        connecting = false;
+        connectingStartedAt = 0;
         lastWebSocketDataAt = Date.now();
     });
 
-    connection.on('websocketData', () => {
+    registerConnectionHandler('websocketData', () => {
         lastWebSocketDataAt = Date.now();
     });
 
-    connection.on('error', error => {
+    registerConnectionHandler('error', error => {
         logDiagnostic('erreur-transport', {
             account: username,
             errorType: String(error?.exception?.name || error?.name || 'Error'),
@@ -265,23 +319,42 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
         retryTimer.unref?.();
     };
 
-    const disconnectAndReconnect = statusMessage => {
+    const disconnectAndReconnect = (statusMessage, { replaceAfterDisconnect = false } = {}) => {
         if (!active || recoveryInProgress) return;
         recoveryInProgress = true;
         lastWebSocketDataAt = 0;
+        currentRoomId = '';
+        onRoomState({ connected: false, roomId: null, avatarUrl: null });
         send({ type: 'STATUS', message: statusMessage });
-        connection.disconnect()
-            .catch(error => {
-                console.warn(`Reconnexion du flux TikTok impossible pour @${username} :`, error.message);
-            })
+        const connectionToRecover = connection;
+        disconnectConnection(`Déconnexion avant reconnexion TikTok impossible pour @${username}`)
             .finally(() => {
+                if (replaceAfterDisconnect && active && connection === connectionToRecover) {
+                    replaceConnection(connectionToRecover);
+                }
                 recoveryInProgress = false;
                 scheduleReconnect();
             });
     };
 
     watchdogTimer = setInterval(() => {
-        if (!active || connecting || streamEnded || recoveryInProgress || !lastWebSocketDataAt) return;
+        if (!active || streamEnded || recoveryInProgress) return;
+        if (connecting) {
+            const attemptDurationMs = Date.now() - connectingStartedAt;
+            if (attemptDurationMs < WEBSOCKET_IDLE_TIMEOUT_MS) return;
+            logDiagnostic('connexion', {
+                account: username,
+                state: 'tentative-inactive',
+                attemptDurationMs,
+                timestamp: new Date().toISOString()
+            });
+            disconnectAndReconnect(
+                `Connexion TikTok bloquée · nouvelle tentative automatique · @${username}`,
+                { replaceAfterDisconnect: true }
+            );
+            return;
+        }
+        if (!lastWebSocketDataAt) return;
         const inactiveMs = Date.now() - lastWebSocketDataAt;
         if (inactiveMs < WEBSOCKET_IDLE_TIMEOUT_MS) return;
 
@@ -295,13 +368,13 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
     }, WEBSOCKET_WATCHDOG_INTERVAL_MS);
     watchdogTimer.unref?.();
 
-    connection.on('linkMicBattle', battle => {
+    registerConnectionHandler('linkMicBattle', battle => {
         const action = Number(battle.action);
         if (action === 4 || action === 7) liveMatchActive = true;
         else if ([3, 5, 6, 11].includes(action)) liveMatchActive = false;
     });
 
-    connection.on('streamEnd', event => {
+    registerConnectionHandler('streamEnd', event => {
         if (!active || streamEnded) return;
         liveMatchActive = false;
         streamEnded = true;
@@ -315,14 +388,11 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
             action: Number(event?.action) || null
         });
         onRoomState({ connected: false, roomId: null, avatarUrl: null });
-        connection.disconnect()
-            .catch(error => {
-                console.warn(`Impossible de fermer l’ancien flux TikTok pour @${username} :`, error.message);
-            })
+        disconnectConnection(`Fermeture de l’ancien flux TikTok impossible pour @${username}`)
             .finally(scheduleReconnect);
     });
 
-    connection.on('gift', async gift => {
+    registerConnectionHandler('gift', async gift => {
         const receivedAt = Date.now();
         const providerTimestamp = Number(gift.common?.createTime);
         const sentAt = Number.isSafeInteger(providerTimestamp)
@@ -418,7 +488,7 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
         trackTeamMemberLevel(gift.user, messageId, sentAt);
     });
 
-    connection.on('member', message => {
+    registerConnectionHandler('member', message => {
         const providerTimestamp = Number(message?.common?.createTime ?? message?.createTime);
         const sentAt = Number.isSafeInteger(providerTimestamp)
             ? providerTimestamp < 1_000_000_000_000 ? providerTimestamp * 1000 : providerTimestamp
@@ -427,7 +497,7 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
         trackTeamMemberLevel(message?.user || message, messageId, sentAt);
     });
 
-    connection.on('barrage', message => {
+    registerConnectionHandler('barrage', message => {
         const msgType = Number(message?.msgType);
         const fansLevel = message?.fansLevelParam;
         const reportedLevel = Number(fansLevel?.currentGrade);
@@ -456,7 +526,7 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
         });
     });
 
-    connection.on('chat', message => {
+    registerConnectionHandler('chat', message => {
         const identity = getTikTokIdentity(message.user);
         const username = identity.username;
         send({
@@ -510,7 +580,7 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
         });
     };
 
-    connection.on('share', handleShare);
+    registerConnectionHandler('share', handleShare);
 
     const handleFollow = message => {
         if (!rememberSocialMessage(processedFollowMessageIds, message)) return;
@@ -525,8 +595,8 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
         });
     };
 
-    connection.on('follow', handleFollow);
-    connection.on('social', message => {
+    registerConnectionHandler('follow', handleFollow);
+    registerConnectionHandler('social', message => {
         const socialText = [
             message.common?.displayText?.key,
             message.displayType,
@@ -538,7 +608,7 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
         else handleFollow(message);
     });
 
-    connection.on('subNotify', message => {
+    registerConnectionHandler('subNotify', message => {
         const identity = getTikTokIdentity(message.user);
         send({
             type: 'subscribe',
@@ -546,7 +616,7 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
         });
     });
 
-    connection.on('roomUser', message => {
+    registerConnectionHandler('roomUser', message => {
         const viewerCount = Number(message.viewerCount);
         if (!Number.isSafeInteger(viewerCount) || viewerCount < 0) return;
         send({ type: 'viewerCount', viewerCount });
@@ -558,7 +628,7 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
         });
     });
 
-    connection.on('like', async message => {
+    registerConnectionHandler('like', async message => {
         const likeCount = Math.floor(Number(message.likeCount ?? message.count) || 0);
         if (likeCount < 1) {
             logDiagnostic('like', {
@@ -596,7 +666,7 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
         });
     });
 
-    connection.on('disconnected', () => {
+    registerConnectionHandler('disconnected', () => {
         liveMatchActive = false;
         lastWebSocketDataAt = 0;
         currentRoomId = '';
@@ -632,17 +702,19 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
 
     function connect() {
         if (!active || connecting) return;
+        const connectionToConnect = connection;
         connecting = true;
-        connection.connect()
+        connectingStartedAt = Date.now();
+        connectionToConnect.connect()
             .then(state => {
-                if (!active) return;
+                if (!active || connectionToConnect !== connection) return;
                 streamEnded = false;
                 lastWebSocketDataAt = Date.now();
                 currentRoomId = String(state.roomId || '');
                 onRoomState({
                     connected: true,
                     roomId: currentRoomId,
-                    avatarUrl: getTikTokProfileAvatarUrl(state.roomInfo || connection.roomInfo)
+                    avatarUrl: getTikTokProfileAvatarUrl(state.roomInfo || connectionToConnect.roomInfo)
                 });
                 logDiagnostic('connexion', {
                     account: username,
@@ -662,7 +734,7 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
                 });
             })
             .catch(error => {
-                if (!active) return;
+                if (!active || connectionToConnect !== connection) return;
                 currentRoomId = '';
                 onRoomState({ connected: false, roomId: null, avatarUrl: null });
                 const detail = error instanceof Error
@@ -679,7 +751,10 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
                 scheduleReconnect();
             })
             .finally(() => {
-                connecting = false;
+                if (connectionToConnect === connection) {
+                    connecting = false;
+                    connectingStartedAt = 0;
+                }
             });
     }
 
@@ -690,11 +765,10 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
         currentRoomId = '';
         if (retryTimer) clearTimeout(retryTimer);
         if (watchdogTimer) clearInterval(watchdogTimer);
-        try {
-            await connection.disconnect();
-        } catch (error) {
-            console.warn(`Déconnexion TikTok impossible pour @${username} :`, error.message);
-        }
+        await disconnectConnection(
+            `Déconnexion TikTok impossible pour @${username}`,
+            { replaceOnFailure: false }
+        );
     };
     disconnect.refreshAvailableGifts = () => refreshAvailableGifts();
     return disconnect;

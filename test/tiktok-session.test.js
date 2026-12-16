@@ -12,6 +12,8 @@ class MockTikTokLiveConnection extends EventEmitter {
         this.disconnectCalls = 0;
         this.connectCalls = 0;
         this.giftRequest = null;
+        this.connectPromise = null;
+        this.disconnectPromise = null;
         this.webClient = {
             clientParams: { aid: '1988' },
             getJsonObjectFromWebcastApi: (...args) => {
@@ -29,6 +31,7 @@ class MockTikTokLiveConnection extends EventEmitter {
 
     connect() {
         this.connectCalls++;
+        if (this.connectPromise) return this.connectPromise;
         this.emit('websocketConnected');
         return Promise.resolve({
             roomId: 'test-room',
@@ -44,7 +47,7 @@ class MockTikTokLiveConnection extends EventEmitter {
 
     disconnect() {
         this.disconnectCalls++;
-        return Promise.resolve();
+        return this.disconnectPromise || Promise.resolve();
     }
 }
 
@@ -69,6 +72,8 @@ function createHarness() {
     let watchdog;
     let reconnectCallback = null;
     let reconnectTimer = null;
+    let disconnectTimeoutCallback = null;
+    let disconnectTimeoutTimer = null;
     const originalNow = Date.now;
     const originalSetInterval = global.setInterval;
     const originalClearInterval = global.clearInterval;
@@ -90,12 +95,22 @@ function createHarness() {
             reconnectTimer = { unref() {} };
             return reconnectTimer;
         }
+        if (delay === 10_000) {
+            disconnectTimeoutCallback = () => callback(...args);
+            disconnectTimeoutTimer = { unref() {} };
+            return disconnectTimeoutTimer;
+        }
         return originalSetTimeout(callback, delay, ...args);
     };
     global.clearTimeout = timer => {
         if (timer === reconnectTimer) {
             reconnectCallback = null;
             reconnectTimer = null;
+            return;
+        }
+        if (timer === disconnectTimeoutTimer) {
+            disconnectTimeoutCallback = null;
+            disconnectTimeoutTimer = null;
             return;
         }
         return originalClearTimeout(timer);
@@ -110,6 +125,7 @@ function createHarness() {
         messages,
         roomStates,
         connection: connectionInstance,
+        get currentConnection() { return connectionInstance; },
         stop,
         get now() { return now; },
         set now(value) { now = value; },
@@ -117,6 +133,11 @@ function createHarness() {
         reconnect() {
             const callback = reconnectCallback;
             reconnectCallback = null;
+            callback?.();
+        },
+        expireDisconnectTimeout() {
+            const callback = disconnectTimeoutCallback;
+            disconnectTimeoutCallback = null;
             callback?.();
         },
         async restore() {
@@ -293,6 +314,79 @@ test('disconnects and reconnects after a websocket transport error', async () =>
         await new Promise(resolve => setImmediate(resolve));
         assert.equal(harness.connection.connectCalls, 2);
     } finally {
+        await harness.restore();
+    }
+});
+
+test('replaces a connection whose disconnect hangs and reconnects on the new instance', async () => {
+    const harness = createHarness();
+    const originalConnection = harness.connection;
+    const originalWarn = console.warn;
+    let finishDisconnect;
+    console.warn = () => {};
+    try {
+        await new Promise(resolve => setImmediate(resolve));
+        originalConnection.disconnectPromise = new Promise(resolve => {
+            finishDisconnect = resolve;
+        });
+        originalConnection.emit('error', {
+            info: 'WebSocket Error after connecting',
+            exception: new Error('socket closed')
+        });
+        await new Promise(resolve => setImmediate(resolve));
+        assert(harness.roomStates.some(state => state.connected === false));
+
+        harness.expireDisconnectTimeout();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.notEqual(harness.currentConnection, originalConnection);
+        assert.equal(originalConnection.listenerCount('disconnected'), 0);
+
+        harness.reconnect();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(harness.currentConnection.connectCalls, 1);
+        harness.currentConnection.emit('roomUser', { viewerCount: 17 });
+        originalConnection.emit('roomUser', { viewerCount: 18 });
+        assert(harness.messages.some(message =>
+            message.type === 'viewerCount' && message.viewerCount === 17
+        ));
+        assert(!harness.messages.some(message =>
+            message.type === 'viewerCount' && message.viewerCount === 18
+        ));
+    } finally {
+        originalConnection.disconnectPromise = null;
+        finishDisconnect?.();
+        console.warn = originalWarn;
+        await harness.restore();
+    }
+});
+
+test('replaces a connection whose connect attempt hangs and ignores its late result', async () => {
+    const harness = createHarness();
+    const originalConnection = harness.connection;
+    let finishConnect;
+    try {
+        await new Promise(resolve => setImmediate(resolve));
+        originalConnection.emit('disconnected');
+        originalConnection.connectPromise = new Promise(resolve => {
+            finishConnect = resolve;
+        });
+        harness.reconnect();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(originalConnection.connectCalls, 2);
+
+        harness.now += 90_000;
+        harness.watchdog();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.notEqual(harness.currentConnection, originalConnection);
+
+        harness.reconnect();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(harness.currentConnection.connectCalls, 1);
+        finishConnect({ roomId: 'stale-room' });
+        await new Promise(resolve => setImmediate(resolve));
+        assert(!harness.roomStates.some(state => state.roomId === 'stale-room'));
+    } finally {
+        finishConnect?.({ roomId: 'stale-room' });
         await harness.restore();
     }
 });
