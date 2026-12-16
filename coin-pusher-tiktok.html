@@ -675,6 +675,7 @@
     let heartOfDayVideoPendingPlay = false;
     let heartOfDayVideoUnavailableReason = '';
     let heartOfDayVideoSettings = {};
+    const handledHeartOfDayGiftIds = new Set();
     const STORAGE_KEY = 'tiktok-coin-pusher-v1';
     const DEFAULT_PUSHER_TRAVEL = 35;
     const LEGACY_PUSHER_FULL_TRAVEL_CONTROL = 32;
@@ -2669,7 +2670,17 @@
           .normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
         if (Number(gift.giftId ?? gift.gift?.id) === HEART_OF_DAY_GIFT_ID ||
             giftName === 'heart me' || giftName === 'coeur du jour') {
-          playHeartOfDayVideo();
+          const messageId = String(gift.messageId || '');
+          const alreadyHandled = messageId && handledHeartOfDayGiftIds.has(messageId);
+          if (!data.suppressInGameHeartOfDayVideo && !alreadyHandled) {
+            if (messageId) {
+              handledHeartOfDayGiftIds.add(messageId);
+              if (handledHeartOfDayGiftIds.size > 500) {
+                handledHeartOfDayGiftIds.delete(handledHeartOfDayGiftIds.values().next().value);
+              }
+            }
+            playHeartOfDayVideo();
+          }
         }
         const count = gift.coinCount ?? gift.count ?? gift.repeatCount ?? 1;
         const username = gift.username || gift.nickname || 'Spectateur';
@@ -3106,6 +3117,7 @@
 
     function playHeartOfDayVideo() {
       const video = videoLayers.get('heartOfDayVideo');
+      if (video && !video.paused && !video.ended) return;
       if (!video) {
         if (!heartOfDayVideoLoadFinished && !heartOfDayVideoPendingPlay) {
           heartOfDayVideoPendingPlay = true;

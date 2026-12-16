@@ -5911,11 +5911,20 @@ function deliverTikTokMessage(session, messageData) {
             matchLive: session.isLive && sourceMessage.gift?.liveMatchActive === true
         })
         : encoded;
-    const gameEncoded = ['comment', 'level-up'].includes(sourceMessage.type) &&
+    const hasMediaAlertOverlay = ['comment', 'level-up', 'gift'].includes(sourceMessage.type) &&
         Array.from(session.clients).some(client =>
             client.readyState === WebSocket.OPEN && mediaAlertOverlaySockets.has(client)
-        )
-        ? JSON.stringify({ ...sourceMessage, suppressInGameMediaAlert: true })
+        );
+    const gameMessage = { ...sourceMessage };
+    if (hasMediaAlertOverlay && ['comment', 'level-up'].includes(sourceMessage.type)) {
+        gameMessage.suppressInGameMediaAlert = true;
+    }
+    if (hasMediaAlertOverlay && sourceMessage.type === 'gift') {
+        gameMessage.suppressInGameHeartOfDayVideo = true;
+    }
+    const gameEncoded = gameMessage.suppressInGameMediaAlert ||
+        gameMessage.suppressInGameHeartOfDayVideo
+        ? JSON.stringify(gameMessage)
         : encoded;
     let recipients = 0;
     for (const client of session.clients) {
