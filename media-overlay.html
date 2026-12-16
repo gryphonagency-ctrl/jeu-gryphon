@@ -842,20 +842,46 @@ function playAlert(alert) {
     let pending = 0;
     let finished = false;
     let imageTimer;
+    let stallTimer;
+    let stablePlaybackTimer;
+    let pendingResumeHandler = null;
+    let stallRetries = 0;
+    let videoFinished = false;
+    let guard;
+    const maxStallRetries = 2;
+    const stallRecoveryDelay = 6000;
+    const stablePlaybackDuration = 15000;
+    const cleanupVideo = () => {
+      clearTimeout(stallTimer);
+      clearTimeout(stablePlaybackTimer);
+      stallTimer = stablePlaybackTimer = null;
+      if (pendingResumeHandler) {
+        video.removeEventListener('loadedmetadata', pendingResumeHandler);
+        pendingResumeHandler = null;
+      }
+      video.onended = video.onerror = video.onwaiting = video.onstalled = video.onplaying = null;
+      video.pause();
+      video.style.display = 'none';
+      video.removeAttribute('src');
+      video.load();
+      if (alertVideoForUnlock === video) alertVideoForUnlock = null;
+      alertVideoUnlockEl.hidden = true;
+      videoFinished = true;
+    };
     const done = () => {
       if (finished) return;
       if (--pending > 0) return;
       finished = true;
       clearTimeout(imageTimer);
-      video.style.display = 'none';
-      video.removeAttribute('src');
+      clearTimeout(guard);
+      cleanupVideo();
       image.style.display = 'none';
       image.onload = image.onerror = null;
       image.removeAttribute('src');
       resolve();
     };
-    const guard = setTimeout(() => { pending = 1; done(); }, 60000);
-    const end = () => { clearTimeout(guard); done(); };
+    guard = setTimeout(() => { pending = 1; done(); }, 60000);
+    const end = () => done();
     if (alert.audioUrl) {
       pending++;
       const audio = new Audio(alert.audioUrl);
@@ -885,28 +911,81 @@ function playAlert(alert) {
       video.style.display = 'block';
       alertVideoForUnlock = video;
       const endVideo = () => {
+        if (videoFinished) return;
+        cleanupVideo();
         if (alertVideoForUnlock === video) alertVideoForUnlock = null;
         alertVideoUnlockEl.hidden = true;
         end();
       };
-      video.onended = video.onerror = endVideo;
-      video.play().catch(error => {
-        if (error.name !== 'NotAllowedError') {
-          console.warn('Impossible de lire la vidéo de l’alerte.', error);
-          endVideo();
-          return;
-        }
-        video.muted = true;
-        video.play().then(() => {
-          if (alertVideoForUnlock === video) {
-            alertVideoUnlockEl.hidden = false;
-            setStatus('Vidéo lancée sans son. Clique sur « Activer le son » pour l’entendre.');
+      const startVideo = () => {
+        video.play().catch(error => {
+          if (error.name !== 'NotAllowedError') {
+            console.warn('Impossible de lire la vidéo de l’alerte.', error);
+            endVideo();
+            return;
           }
-        }).catch(retryError => {
-          console.warn('Impossible de lancer la vidéo, même sans son.', retryError);
-          endVideo();
+          video.muted = true;
+          video.play().then(() => {
+            if (alertVideoForUnlock === video) {
+              alertVideoUnlockEl.hidden = false;
+              setStatus('Vidéo lancée sans son. Clique sur « Activer le son » pour l’entendre.');
+            }
+          }).catch(retryError => {
+            console.warn('Impossible de lancer la vidéo, même sans son.', retryError);
+            endVideo();
+          });
         });
-      });
+      };
+      const recoverStalledVideo = () => {
+        if (finished || videoFinished || stallTimer) return;
+        clearTimeout(stablePlaybackTimer);
+        stablePlaybackTimer = null;
+        const stalledAt = video.currentTime;
+        stallTimer = setTimeout(() => {
+          stallTimer = null;
+          if (finished || videoFinished) return;
+          if (!video.paused && video.readyState >= 3 && video.currentTime > stalledAt + 0.25) return;
+          if (stallRetries >= maxStallRetries) {
+            console.warn('Vidéo toujours bloquée après plusieurs reprises : passage à l’alerte suivante.');
+            endVideo();
+            return;
+          }
+          stallRetries++;
+          const resumeAt = video.currentTime;
+          pendingResumeHandler = () => {
+            pendingResumeHandler = null;
+            if (finished || videoFinished) return;
+            if (resumeAt > 0) {
+              const resumeLimit = Number.isFinite(video.duration)
+                ? Math.max(0, video.duration - 0.25)
+                : resumeAt;
+              video.currentTime = Math.min(resumeAt, resumeLimit);
+            }
+            startVideo();
+          };
+          video.addEventListener('loadedmetadata', pendingResumeHandler, { once: true });
+          video.pause();
+          video.src = alert.videoUrl;
+          video.load();
+        }, stallRecoveryDelay);
+      };
+      const onVideoPlaying = () => {
+        clearTimeout(stallTimer);
+        stallTimer = null;
+        clearTimeout(stablePlaybackTimer);
+        const progressAtStart = video.currentTime;
+        stablePlaybackTimer = setTimeout(() => {
+          stablePlaybackTimer = null;
+          if (!finished && !videoFinished && !video.paused &&
+              video.currentTime > progressAtStart + 1) {
+            stallRetries = 0;
+          }
+        }, stablePlaybackDuration);
+      };
+      video.onended = video.onerror = endVideo;
+      video.onwaiting = video.onstalled = recoverStalledVideo;
+      video.onplaying = onVideoPlaying;
+      startVideo();
     } else if (alert.imageUrl) {
       pending++;
       const width = Number.isFinite(alert.videoWidth) ? Math.min(150, Math.max(25, alert.videoWidth)) : 100;
