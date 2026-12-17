@@ -372,7 +372,8 @@ test('replaces a connection whose connect attempt hangs and ignores its late res
         });
         harness.reconnect();
         await new Promise(resolve => setImmediate(resolve));
-        assert.equal(originalConnection.connectCalls, 2);
+        assert.equal(originalConnection.connectCalls, 1);
+        assert.notEqual(harness.currentConnection, originalConnection);
 
         harness.now += 90_000;
         harness.watchdog();
@@ -404,6 +405,46 @@ test('does not reconnect for a non-transport websocket error', async () => {
         assert.equal(harness.connection.disconnectCalls, 0);
         harness.reconnect();
         assert.equal(harness.connection.connectCalls, 1);
+    } finally {
+        await harness.restore();
+    }
+});
+
+test('replaces the TikTok instance after a normal disconnected event', async () => {
+    const harness = createHarness();
+    const originalConnection = harness.connection;
+    try {
+        await new Promise(resolve => setImmediate(resolve));
+        originalConnection.emit('disconnected');
+        await new Promise(resolve => setImmediate(resolve));
+
+        assert.equal(originalConnection.disconnectCalls, 1);
+        assert(harness.messages.some(message =>
+            message.type === 'STATUS' && message.message.includes('reconnexion automatique')
+        ));
+        harness.reconnect();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.notEqual(harness.currentConnection, originalConnection);
+    } finally {
+        await harness.restore();
+    }
+});
+
+test('replaces the TikTok instance when a live stream ends', async () => {
+    const harness = createHarness();
+    const originalConnection = harness.connection;
+    try {
+        await new Promise(resolve => setImmediate(resolve));
+        originalConnection.emit('streamEnd', { action: 1 });
+        await new Promise(resolve => setImmediate(resolve));
+
+        assert(harness.messages.some(message => message.type === 'LIVE_END'));
+        assert(harness.messages.some(message =>
+            message.type === 'STATUS' && message.message.includes('Direct TikTok terminé')
+        ));
+        harness.reconnect();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.notEqual(harness.currentConnection, originalConnection);
     } finally {
         await harness.restore();
     }

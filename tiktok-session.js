@@ -387,9 +387,10 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
             type: 'LIVE_END',
             action: Number(event?.action) || null
         });
-        onRoomState({ connected: false, roomId: null, avatarUrl: null });
-        disconnectConnection(`Fermeture de l’ancien flux TikTok impossible pour @${username}`)
-            .finally(scheduleReconnect);
+        disconnectAndReconnect(
+            `Direct TikTok terminé · reconnexion automatique en attente · @${username}`,
+            { replaceAfterDisconnect: true }
+        );
     });
 
     registerConnectionHandler('gift', async gift => {
@@ -675,9 +676,10 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
             state: 'interrompue',
             timestamp: new Date().toISOString()
         });
-        onRoomState({ connected: false, roomId: null, avatarUrl: null });
-        send({ type: 'STATUS', message: `Connexion TikTok interrompue · @${username}` });
-        scheduleReconnect();
+        disconnectAndReconnect(
+            `Connexion TikTok interrompue · reconnexion automatique en cours · @${username}`,
+            { replaceAfterDisconnect: true }
+        );
     });
 
     async function refreshAvailableGifts(roomId = currentRoomId) {
@@ -748,6 +750,9 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
                 });
                 console.error(`Erreur de connexion TikTok @${username} :`, error);
                 send({ type: 'STATUS', message: `Erreur de connexion TikTok · @${username} : ${detail || 'Cause inconnue.'}` });
+                if (connectionToConnect === connection) {
+                    replaceConnection(connectionToConnect);
+                }
                 scheduleReconnect();
             })
             .finally(() => {
