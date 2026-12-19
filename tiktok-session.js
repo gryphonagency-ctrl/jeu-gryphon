@@ -530,12 +530,16 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
     registerConnectionHandler('chat', message => {
         const identity = getTikTokIdentity(message.user);
         const username = identity.username;
+        const common = message.common || {};
         send({
             type: 'comment',
             commentData: {
                 ...identity,
                 messageId: String(message.common?.msgId || ''),
-                comment: message.comment || message.content || ''
+                comment: message.comment || message.content || '',
+                replyToId: String(common.replyToMsgId || common.replyToId || message.replyToMsgId || message.replyTo?.msgId || ''),
+                replyToUsername: String(common.replyToUniqueId || common.replyToUsername || message.replyToUniqueId || message.replyTo?.uniqueId || '').replace(/^@/, ''),
+                replyToComment: String(common.replyToContent || common.replyToComment || message.replyToContent || message.replyToComment || message.replyTo?.content || '').slice(0, 240)
             }
         });
         logDiagnostic('commentaire', {

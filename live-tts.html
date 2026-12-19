@@ -47,6 +47,9 @@
         .voice-controls .button { min-height: 44px; font-size: 12px; }
         .voice-controls .button[aria-pressed="true"] { outline: 2px solid #fff; outline-offset: 2px; }
         .voice-controls .button-secondary { border: 1px solid rgba(143, 190, 255, .28); background: rgba(255, 255, 255, .06); color: #e8f2ff; }
+        .joke-controls { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 14px 0 0; }
+        .joke-controls label { color: #90a3c0; font-size: 11px; font-weight: 800; }
+        .joke-controls select { width: 100%; min-height: 42px; border: 1px solid rgba(143, 190, 255, .28); border-radius: 10px; background: #0d1b37; color: #f5f8ff; padding: 0 10px; font: inherit; }
         .details { display: grid; grid-template-columns: 1fr auto; gap: 10px; margin-top: 18px; padding-top: 17px; border-top: 1px solid rgba(143, 190, 255, .15); color: #90a3c0; font-size: 11px; }
         .details strong { color: #f5f8ff; }
         .hint { margin: 18px 0 0; color: #7f90aa; font-size: 11px; line-height: 1.65; }
@@ -57,7 +60,7 @@
     <main>
         <p class="eyebrow">Source audio · TikTok Live</p>
         <h1>Lecture vocale du chat</h1>
-        <p class="description">Cette source se connecte directement au live configuré, lit les commentaires en français et remercie les nouveaux abonnés. Elle fonctionne indépendamment des jeux.</p>
+        <p class="description">Cette source se connecte directement au live configuré, lit les commentaires en français et répond aux spectateurs avec des blagues. Elle fonctionne indépendamment des jeux.</p>
         <label class="voice-choice" for="voice-choice">
             Voix de lecture
             <select id="voice-choice" disabled>
@@ -70,17 +73,29 @@
             <button id="enable-voice" class="button" type="button" aria-pressed="false">Activer la voix</button>
             <button id="disable-voice" class="button button-secondary" type="button" aria-pressed="true">Désactiver la voix</button>
         </div>
+        <div class="joke-controls">
+            <label for="joke-tone">Style des blagues</label>
+            <select id="joke-tone" aria-label="Style des blagues">
+                <option value="adaptatif">Variable selon les commentaires</option>
+                <option value="gentil">Gentil</option>
+                <option value="drole">Drôle</option>
+                <option value="sarcastique">Sarcastique</option>
+                <option value="absurde">Absurde</option>
+            </select>
+        </div>
         <div class="details">
             <span>Direct TikTok</span><strong id="live-username">En attente</strong>
             <span>Commentaires en file</span><strong id="queue-count">0</strong>
         </div>
         <p class="hint">Clique sur le bouton une fois pour autoriser le son. Dans TikTok Live Studio, ajoute cette page en source navigateur et active sa sortie audio.</p>
     </main>
+    <script src="/tts-joke-engine.js"></script>
     <script>
         (() => {
             const status = document.getElementById('status');
             const enableVoice = document.getElementById('enable-voice');
             const disableVoice = document.getElementById('disable-voice');
+            const jokeTone = document.getElementById('joke-tone');
             const liveUsername = document.getElementById('live-username');
             const queueCount = document.getElementById('queue-count');
             const voiceSelect = document.getElementById('voice-choice');
@@ -105,6 +120,7 @@
             let audioPlayer = null;
             let audioObjectUrl = '';
             let defaultVoice = 'vivienne';
+            const recentComments = new Map();
 
             function setStatus(message, state = '') {
                 status.textContent = message;
@@ -288,13 +304,24 @@
                     .replace(/[#*0-9]\uFE0F?\u20E3/gu, ' ')
                     .replace(EMOJI_PATTERN, ' ')
                     .trim().replace(/\s+/g, ' ').slice(0, 180);
-                enqueueSpeech(text);
-            }
-
-            function thankFollower(follow) {
-                const name = String(follow.nickname || follow.username || '')
-                    .trim().replace(/^@/, '').slice(0, 80);
-                enqueueSpeech(name ? `Merci ${name} de me suivre !` : 'Merci de me suivre !');
+                if (!text) return;
+                const messageId = String(comment.messageId || '');
+                if (messageId) recentComments.set(messageId, text);
+                if (recentComments.size > 100) {
+                    const oldest = recentComments.keys().next().value;
+                    recentComments.delete(oldest);
+                }
+                const replyToId = String(comment.replyToId || '');
+                const replyToComment = String(comment.replyToComment || '')
+                    || (replyToId ? String(recentComments.get(replyToId) || '') : '');
+                const generated = window.TtsJokeEngine?.generate({
+                    comment: text,
+                    username: String(comment.username || comment.uniqueId || '').replace(/^@/, ''),
+                    replyToComment,
+                    replyToUsername: String(comment.replyToUsername || '').replace(/^@/, ''),
+                    tone: jokeTone.value
+                });
+                enqueueSpeech(generated?.text || text);
             }
 
             function connect() {
@@ -339,8 +366,6 @@
                         setStatus(data.message || 'Statut du direct mis à jour.', failed ? 'error' : 'connected');
                     } else if (data.type === 'comment' || data.type === 'chat') {
                         speakComment(data.commentData || data);
-                    } else if (data.type === 'follow') {
-                        thankFollower(data.followData || data.eventData || {});
                     }
                 });
                 socket.addEventListener('error', () => {

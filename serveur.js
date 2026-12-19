@@ -4298,6 +4298,7 @@ const server = http.createServer((req, res) => {
         ['/deepface-live.html', [path.join(__dirname, 'deepface-live.html'), 'text/html; charset=utf-8']],
         ['/live-alerts-sw.js', [path.join(__dirname, 'live-alerts-sw.js'), 'text/javascript; charset=utf-8']],
         ['/arcade-treasure-overlay.html', [path.join(__dirname, 'arcade-treasure-overlay.html'), 'text/html; charset=utf-8']],
+        ['/tts-joke-engine.js', [path.join(__dirname, 'tts-joke-engine.js'), 'text/javascript; charset=utf-8']],
         ['/overlay-maison-hantee.html', [path.join(__dirname, 'overlay-maison-hantee.html'), 'text/html; charset=utf-8']],
         ['/overlay-traineau-pere-noel.html', [path.join(__dirname, 'overlay-traineau-pere-noel.html'), 'text/html; charset=utf-8']],
         ['/overlay-gryphon-agency.html', [path.join(__dirname, 'overlay-gryphon-agency.html'), 'text/html; charset=utf-8']],
