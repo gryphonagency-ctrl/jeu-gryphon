@@ -277,6 +277,7 @@ const protectedRoutes = new Set([
     '/coffres',
     '/coffres.html',
     '/coffre-incandescent.html',
+    '/crack-the-safe-tiktok.html',
     '/train-gemini.html',
     '/jeu-foot-tiktok.html',
     '/ambiance-stade-maximale.html',
@@ -475,6 +476,7 @@ store.grantGameAccessToExistingCreators('/city-hunter-tiktok.html');
 store.grantGameAccessToExistingCreators('/pokefight-live.html');
 store.grantGameAccessToExistingCreators('/grand-prix-pokemon.html');
 store.grantGameAccessToExistingCreators('/coffre-incandescent.html');
+store.grantGameAccessToExistingCreators('/crack-the-safe-tiktok.html');
 store.grantGameAccessToExistingCreators('/train-gemini.html');
 store.grantGameAccessToExistingCreators('/pachinko-live.html');
 store.grantGameAccessToExistingCreators('/live-photo-printer-studio-realiste.html');
@@ -574,6 +576,7 @@ const staticGameTitles = {
     '/pokefight-live.html': 'PokéFight x TikTok Live',
     '/grand-prix-pokemon.html': 'Grand Prix Poké',
     '/coffre-incandescent.html': 'Le Coffre Incandescent',
+    '/crack-the-safe-tiktok.html': 'Crack the Safe — Coffre Mystère',
     '/train-gemini.html': 'Train Gemini',
     '/squid-storm.html': 'SQUID STORM',
     '/tower-up.html': 'Tower Up — La tour du LIVE',
@@ -679,6 +682,7 @@ const gameRouteIds = new Map([
     ['/pokefight-live.html', '/pokefight-live.html'],
     ['/grand-prix-pokemon.html', '/grand-prix-pokemon.html'],
     ['/coffre-incandescent.html', '/coffre-incandescent.html'],
+    ['/crack-the-safe-tiktok.html', '/crack-the-safe-tiktok.html'],
     ['/train-gemini.html', '/train-gemini.html'],
     ['/wish-lab.html', '/wish-lab.html'],
     ['/coffres', '/coffres'],
@@ -4515,6 +4519,7 @@ const server = http.createServer((req, res) => {
         ['/images-vitrine/pokefight-space-loop.mp4', [path.join(__dirname, 'images-vitrine', 'pokefight-space-loop.mp4'), 'video/mp4']],
         ['/images-vitrine/pokefight-live-arena.mp4', [path.join(__dirname, 'images-vitrine', 'pokefight-live-arena.mp4'), 'video/mp4']],
         ['/coffre-incandescent.html', [path.join(__dirname, 'coffre-incandescent.html'), 'text/html; charset=utf-8']],
+        ['/crack-the-safe-tiktok.html', [path.join(__dirname, 'crack-the-safe-tiktok.html'), 'text/html; charset=utf-8']],
         ['/train-gemini.html', [path.join(__dirname, 'train-gemini.html'), 'text/html; charset=utf-8']],
         ['/images-vitrine/coffre-incandescent.png', [path.join(__dirname, 'images-vitrine', 'coffre-incandescent.png'), 'image/png']],
         ['/images-vitrine/apex-formula.jpg', [path.join(__dirname, 'images-vitrine', 'apex-formula.jpg'), 'image/jpeg']],
