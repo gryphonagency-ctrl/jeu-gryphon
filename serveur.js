@@ -4362,7 +4362,6 @@ const server = http.createServer((req, res) => {
         ['/voice-mask-assets/deadpool/scene.bin', [path.join(__dirname, 'voice-mask-assets', 'deadpool', 'scene.bin'), 'application/octet-stream']],
         ['/voice-mask-assets/deadpool/license.txt', [path.join(__dirname, 'voice-mask-assets', 'deadpool', 'license.txt'), 'text/plain; charset=utf-8']],
         ['/voice-mask-assets/deadpool/textures/Material_0_baseColor.jpeg', [path.join(__dirname, 'voice-mask-assets', 'deadpool', 'textures', 'Material_0_baseColor.jpeg'), 'image/jpeg']],
-        ['/images-vitrine/overlay-coffre-tresor.png', [path.join(__dirname, 'images-vitrine', 'overlay-coffre-tresor.png'), 'image/png']],
         ['/arcade-mobile-controls.js', [path.join(__dirname, 'arcade-mobile-controls.js'), 'text/javascript; charset=utf-8']],
         ['/overlay-firework.js', [path.join(__dirname, 'overlay-firework.js'), 'text/javascript; charset=utf-8']],
         ['/arcade-stars.js', [arcadeStarsFile, 'text/javascript; charset=utf-8']],
