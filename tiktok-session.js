@@ -251,7 +251,8 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
         });
         if (error?.info === 'WebSocket Error after connecting') {
             disconnectAndReconnect(
-                `Connexion TikTok interrompue · reconnexion automatique en cours · @${username}`
+                `Connexion TikTok interrompue · reconnexion automatique en cours · @${username}`,
+                { replaceAfterDisconnect: true }
             );
         }
     });

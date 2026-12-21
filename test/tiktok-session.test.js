@@ -297,22 +297,25 @@ test('reconnects after websocket frames stop arriving', async () => {
 
 test('disconnects and reconnects after a websocket transport error', async () => {
     const harness = createHarness();
+    const originalConnection = harness.connection;
     try {
         await new Promise(resolve => setImmediate(resolve));
-        harness.connection.emit('error', {
+        originalConnection.emit('error', {
             info: 'WebSocket Error after connecting',
             exception: new Error('socket closed')
         });
         await new Promise(resolve => setImmediate(resolve));
 
-        assert.equal(harness.connection.disconnectCalls, 1);
+        assert.equal(originalConnection.disconnectCalls, 1);
         assert(harness.messages.some(message =>
             message.type === 'STATUS' && message.message.includes('reconnexion automatique')
         ));
 
         harness.reconnect();
         await new Promise(resolve => setImmediate(resolve));
-        assert.equal(harness.connection.connectCalls, 2);
+        assert.notEqual(harness.currentConnection, originalConnection);
+        assert.equal(originalConnection.connectCalls, 1);
+        assert.equal(harness.currentConnection.connectCalls, 1);
     } finally {
         await harness.restore();
     }
