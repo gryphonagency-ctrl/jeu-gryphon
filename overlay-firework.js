@@ -586,6 +586,15 @@
     }
 
     window.OverlayFirework = {
+        clear() {
+            effects.length = 0;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            if (audioContext?.state === 'running') {
+                audioContext.suspend().catch(error => {
+                    console.warn('Impossible d’arrêter le son du feu d’artifice.', error);
+                });
+            }
+        },
         launch({ name, giftId, giftName, imageUrl, avatarUrl, volume = 0.15 } = {}) {
             if (effects.length >= MAX_EFFECTS) return;
             const x = innerWidth * 0.5;

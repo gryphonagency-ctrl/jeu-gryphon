@@ -1535,7 +1535,7 @@ const handleMedia = createMediaAdmin({
     },
     isAdminUser: username => access.isAdminUser(username),
     canUseGriffon: (req, owner) => access.isAdmin(req) && access.isAdminUser(owner),
-    onOverlayRevoke: username => closeCreatorMediaOverlaySockets(username),
+    onOverlayRevoke: username => closeCreatorMediaOverlaySockets(username, true),
     onOverlayUsernameChange: (username, tiktokUsername) => {
         const previousUsername = store.getCreatorSettings(username).tiktokUsername || '';
         store.setCreatorTiktokUsername(username, tiktokUsername);
@@ -3522,7 +3522,7 @@ const server = http.createServer((req, res) => {
                         if (session.username.toLowerCase() === username) applicationPresence.delete(clientId);
                     }
                     closeAuthenticatedSockets(username);
-                    closeCreatorTikTokOverlaySockets(username);
+                    closeCreatorTikTokOverlaySockets(username, true);
                     if (removedSources.ttsSource) closeLiveTtsSockets(removedSources.ttsSource.username);
                     if (removedSources.legacyTtsSource) closeLiveTtsSockets(removedSources.legacyTtsSource.username);
                 } else if (body.action === 'room-open') {
@@ -3543,7 +3543,7 @@ const server = http.createServer((req, res) => {
                             if (session.username.toLowerCase() === username) applicationPresence.delete(clientId);
                         }
                         closeAuthenticatedSockets(username);
-                        closeCreatorTikTokOverlaySockets(username);
+                        closeCreatorTikTokOverlaySockets(username, true);
                         const ttsSource = store.getAccountLiveTts(username);
                         if (ttsSource) closeLiveTtsSockets(ttsSource.username);
                         const legacySource = store.getLiveTtsSource();
@@ -3604,7 +3604,7 @@ const server = http.createServer((req, res) => {
                             store.saveAccountLiveTts(username, null);
                             closeLiveTtsSockets(existing.username);
                         }
-                        closeCreatorTikTokOverlaySockets(username);
+                        closeCreatorTikTokOverlaySockets(username, true);
                         closeTtsControlSockets(username);
                     }
                     if (service === 'games' && !body.enabled) {
@@ -3665,7 +3665,7 @@ const server = http.createServer((req, res) => {
                     }
                     store.saveAccountLiveTts(username, null);
                     store.setAccountTtsLinkRevoked(username, true);
-                    closeCreatorTikTokOverlaySockets(username);
+                    closeCreatorTikTokOverlaySockets(username, true);
                     closeLiveTtsSockets(existing.username);
                     closeTtsControlSockets(username);
                 } else if (body.action === 'legacy-tts-revoke') {
@@ -5141,36 +5141,44 @@ function closeAuthenticatedSockets(username) {
     }
 }
 
-function closeTreasureOverlaySockets(username) {
+function closeCreatorOverlaySocket(socket, accessRevoked) {
+    if (accessRevoked && socket.readyState === WebSocket.OPEN) {
+        socket.close(4003, 'Access revoked');
+        return;
+    }
+    socket.terminate();
+}
+
+function closeTreasureOverlaySockets(username, accessRevoked = false) {
     const normalizedUsername = username.toLowerCase();
     for (const [socket, owner] of treasureOverlaySocketOwners) {
-        if (owner.toLowerCase() === normalizedUsername) socket.terminate();
+        if (owner.toLowerCase() === normalizedUsername) closeCreatorOverlaySocket(socket, accessRevoked);
     }
 }
 
-function closeCreatorMediaOverlaySockets(username) {
+function closeCreatorMediaOverlaySockets(username, accessRevoked = false) {
     const normalizedUsername = username.toLowerCase();
     for (const [socket, owner] of overlaySockets) {
-        if (owner.toLowerCase() === normalizedUsername) socket.terminate();
+        if (owner.toLowerCase() === normalizedUsername) closeCreatorOverlaySocket(socket, accessRevoked);
     }
     for (const [socket, connection] of voiceMaskSockets) {
-        if (connection.owner.toLowerCase() === normalizedUsername) socket.terminate();
+        if (connection.owner.toLowerCase() === normalizedUsername) closeCreatorOverlaySocket(socket, accessRevoked);
     }
 }
 
-function closeCreatorOverlaySockets(username) {
+function closeCreatorOverlaySockets(username, accessRevoked = false) {
     const normalizedUsername = username.toLowerCase();
-    closeCreatorMediaOverlaySockets(normalizedUsername);
-    closeTreasureOverlaySockets(normalizedUsername);
+    closeCreatorMediaOverlaySockets(normalizedUsername, accessRevoked);
+    closeTreasureOverlaySockets(normalizedUsername, accessRevoked);
     for (const [socket, connection] of faceAvatarSockets) {
-        if (connection.owner.toLowerCase() === normalizedUsername) socket.terminate();
+        if (connection.owner.toLowerCase() === normalizedUsername) closeCreatorOverlaySocket(socket, accessRevoked);
     }
 }
 
-function closeCreatorTikTokOverlaySockets(username) {
+function closeCreatorTikTokOverlaySockets(username, accessRevoked = false) {
     const normalizedUsername = username.toLowerCase();
     closeAccountLiveTtsSockets(normalizedUsername);
-    closeCreatorOverlaySockets(normalizedUsername);
+    closeCreatorOverlaySockets(normalizedUsername, accessRevoked);
 }
 
 function sendTreasureLiveState(session, socket) {
@@ -6359,7 +6367,7 @@ function sweepExpiredSubscriptionAccounts(now = Date.now()) {
             if (session.username.toLowerCase() === username) applicationPresence.delete(clientId);
         }
         closeAuthenticatedSockets(username);
-        closeCreatorTikTokOverlaySockets(username);
+        closeCreatorTikTokOverlaySockets(username, true);
         closeTtsControlSockets(username);
         const source = store.getAccountLiveTts(username);
         if (source) closeLiveTtsSockets(source.username);

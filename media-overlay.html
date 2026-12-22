@@ -143,6 +143,7 @@ const alertAudioUnlockEl = document.getElementById('alert-audio-unlock');
 const alertVideoUnlockEl = document.getElementById('alert-video-unlock');
 let alertVideoForUnlock = null;
 const blockedAlertAudio = new Map();
+const activeAlertAudio = new Set();
 const params = new URLSearchParams(location.search);
 const previewMode = params.get('preview') === '1';
 const showStatus = params.get('statut') !== '0';
@@ -156,6 +157,8 @@ const showStatsOverlay = overlayMode === 'stats';
 const showTimerOverlay = overlayMode === 'timer';
 const showWheelOverlay = overlayMode === 'wheel';
 const showGiftCarousel = overlayMode === 'carousel';
+let previewDemoStartTimer = null;
+let previewDemoTimer = null;
 function colorParam(name, fallback) {
   const value = params.get(name);
   return value && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
@@ -192,12 +195,13 @@ if ((showAlertOverlay || showFireworkOverlay) && params.get('test') === '1') {
     giftName: 'Cadeau',
     volume: previewMode && (params.get('sound') !== '1' || document.visibilityState !== 'visible') ? 0 : undefined
   });
-  setTimeout(demo, 500);
-  setInterval(demo, 4000);
+  previewDemoStartTimer = setTimeout(demo, 500);
+  previewDemoTimer = setInterval(demo, 4000);
 }
 let alerts = {};
 let queue = [];
 let playing = false;
+let cancelCurrentAlert = null;
 let reconnectDelay = 3000;
 let hideTimer = null;
 const viewerAvatars = new Map();
@@ -546,6 +550,7 @@ function renderWheel() {
 renderWheel();
 let wheelRotation = 0;
 let wheelSpinning = false;
+let wheelSpinTimer = null;
 function spinWheel() {
   if (!showWheelOverlay || wheelSpinning) return;
   wheelSpinning = true;
@@ -559,10 +564,11 @@ function spinWheel() {
   svg.style.transition = 'transform 6s cubic-bezier(.12,.72,.12,1)';
   svg.style.transform = `rotate(${wheelRotation}deg)`;
   svg.querySelector('.wheel-winner')?.classList.remove('wheel-winner');
-  window.setTimeout(() => {
+  wheelSpinTimer = window.setTimeout(() => {
     svg.querySelector(`.wheel-segment[data-index="${chosenIndex}"]`)?.classList.add('wheel-winner');
     wheelSpinning = false;
     wheelOverlayEl.hidden = !previewMode;
+    wheelSpinTimer = null;
   }, 6200);
 }
 document.getElementById('wheel-spin').addEventListener('click', spinWheel);
@@ -728,6 +734,27 @@ function setStatus(text) {
   if (/connecté/i.test(text) && !/erreur/i.test(text)) hideTimer = setTimeout(() => statusEl.classList.add('hide'), 5000);
 }
 
+function disableRevokedOverlay() {
+  stopActiveAlertPlayback();
+  clearTimeout(previewDemoStartTimer);
+  clearInterval(previewDemoTimer);
+  clearTimeout(wheelSpinTimer);
+  wheelSpinTimer = null;
+  wheelSpinning = false;
+  window.OverlayFirework?.clear?.();
+  clearTimeout(hideTimer);
+  liveEffectsEl.replaceChildren();
+  chatOverlayEl.replaceChildren();
+  giftLeaderboard.clear();
+  renderGiftLeaderboard();
+  liveStatsEl.replaceChildren();
+  liveStatsEl.classList.remove('visible');
+  timerOverlayEl.hidden = true;
+  wheelOverlayEl.hidden = true;
+  giftCarouselEl.hidden = true;
+  alertVideoUnlockEl.hidden = true;
+}
+
 async function loadAlerts() {
   if (previewMode) return;
   try {
@@ -807,19 +834,26 @@ alertAudioUnlockEl.addEventListener('click', () => {
 function playAlertAudio(audio, onEnd) {
   let finished = false;
   const finishAudio = () => {
-    if (finished) return;
+    if (finished) {
+      activeAlertAudio.delete(audio);
+      return;
+    }
     finished = true;
+    activeAlertAudio.delete(audio);
     blockedAlertAudio.delete(audio);
     alertAudioUnlockEl.hidden = blockedAlertAudio.size === 0;
     onEnd();
   };
   audio.onended = audio.onerror = finishAudio;
+  activeAlertAudio.add(audio);
   const retry = () => {
     audio.play().then(() => {
+      if (!activeAlertAudio.has(audio)) return;
       blockedAlertAudio.delete(audio);
       alertAudioUnlockEl.hidden = blockedAlertAudio.size === 0;
       if (alertAudioUnlockEl.hidden) setStatus('Son de l’alerte activé.');
     }, error => {
+      if (!activeAlertAudio.has(audio)) return;
       if (error.name === 'NotAllowedError') {
         blockedAlertAudio.set(audio, retry);
         alertAudioUnlockEl.hidden = false;
@@ -837,6 +871,18 @@ function playAlertAudio(audio, onEnd) {
   retry();
 }
 
+function stopActiveAlertPlayback() {
+  queue.length = 0;
+  for (const audio of activeAlertAudio) {
+    audio.pause();
+    audio.onended = audio.onerror = null;
+  }
+  activeAlertAudio.clear();
+  blockedAlertAudio.clear();
+  alertAudioUnlockEl.hidden = true;
+  cancelCurrentAlert?.();
+}
+
 function playAlert(alert) {
   return new Promise(resolve => {
     let pending = 0;
@@ -848,6 +894,7 @@ function playAlert(alert) {
     let stallRetries = 0;
     let videoFinished = false;
     let guard;
+    let cancel;
     const maxStallRetries = 2;
     const stallRecoveryDelay = 6000;
     const stablePlaybackDuration = 15000;
@@ -878,8 +925,15 @@ function playAlert(alert) {
       image.style.display = 'none';
       image.onload = image.onerror = null;
       image.removeAttribute('src');
+      if (cancelCurrentAlert === cancel) cancelCurrentAlert = null;
       resolve();
     };
+    cancel = () => {
+      if (finished) return;
+      pending = 1;
+      done();
+    };
+    cancelCurrentAlert = cancel;
     guard = setTimeout(() => { pending = 1; done(); }, 60000);
     const end = () => done();
     if (alert.audioUrl) {
@@ -1014,7 +1068,11 @@ function playAlert(alert) {
       image.src = alert.imageUrl;
       image.style.display = 'block';
     }
-    if (!pending) { clearTimeout(guard); resolve(); }
+    if (!pending) {
+      clearTimeout(guard);
+      if (cancelCurrentAlert === cancel) cancelCurrentAlert = null;
+      resolve();
+    }
   });
 }
 
@@ -1149,7 +1207,12 @@ function connect() {
       }
     }
   });
-  socket.addEventListener('close', () => {
+  socket.addEventListener('close', event => {
+    if (event.code === 4003) {
+      disableRevokedOverlay();
+      setStatus('Accès révoqué. Overlay désactivé.');
+      return;
+    }
     setStatus('Overlay déconnecté. Nouvelle tentative…');
     setTimeout(connect, reconnectDelay);
     reconnectDelay = Math.min(reconnectDelay * 2, 30000);

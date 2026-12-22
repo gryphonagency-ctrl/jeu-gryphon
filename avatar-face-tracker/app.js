@@ -171,7 +171,16 @@ function connectFaceAvatarRelay() {
       setRelayStatus(message.message || "Le relais facial a refusé la commande.", "error");
     }
   });
-  faceAvatarSocket.addEventListener("close", () => {
+  faceAvatarSocket.addEventListener("close", event => {
+    if (event.code === 4003) {
+      shouldReconnectFaceAvatarRelay = false;
+      window.clearTimeout(faceAvatarReconnectTimer);
+      for (const name of blendshapeNames) scores[name] = 0;
+      targetRotation.set(0, 0, 0);
+      setStatus("Accès révoqué. Suivi facial désactivé.", "error");
+      if (isFaceAvatarControl) setRelayStatus("Accès révoqué.", "error");
+      return;
+    }
     if (!shouldReconnectFaceAvatarRelay) return;
     if (isFaceAvatarControl) setRelayStatus("Connexion au relais perdue · reconnexion…", "error");
     faceAvatarReconnectTimer = window.setTimeout(connectFaceAvatarRelay, 2500);
