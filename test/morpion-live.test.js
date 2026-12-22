@@ -9,7 +9,7 @@ const game = fs.readFileSync(path.join(root, 'morpion_live.html'), 'utf8');
 const server = fs.readFileSync(path.join(root, 'serveur.js'), 'utf8');
 const homepage = fs.readFileSync(path.join(root, 'accueil.html'), 'utf8');
 
-test('Morpion Live is registered as a subscriber game with its own gallery art', () => {
+test('Morpion Live is registered as a member game with its own gallery art', () => {
     assert.match(server, /const protectedRoutes = new Set\([\s\S]*?['"]\/morpion_live\.html['"]/);
     assert.match(server, /grantGameAccessToExistingCreators\(['"]\/morpion_live\.html['"]\)/);
     assert.match(server, /staticGameTitles[\s\S]*?['"]\/morpion_live\.html['"]:\s*['"]Morpion Live['"]/);
@@ -17,7 +17,7 @@ test('Morpion Live is registered as a subscriber game with its own gallery art',
     assert.match(server, /['"]\/morpion_live\.html['"],\s*\[path\.join\(__dirname,\s*['"]morpion_live\.html['"]/);
     assert.match(server, /['"]\/images-vitrine\/morpion-live\.png['"]/);
     assert.ok(fs.existsSync(path.join(root, 'images-vitrine', 'morpion-live.png')));
-    assert.match(homepage, /data-game-id="\/morpion_live\.html"[\s\S]*?NOUVEAU \/ ABONNEMENT/);
+    assert.match(homepage, /data-game-id="\/morpion_live\.html"[\s\S]*?NOUVEAU \/ MEMBRE/);
 });
 
 test('TikTok connects through Griffon Arcade without showing the WebSocket address', () => {

@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, '..');
 const server = fs.readFileSync(path.join(root, 'serveur.js'), 'utf8');
 const homepage = fs.readFileSync(path.join(root, 'accueil.html'), 'utf8');
 
-test('Gryphon Box est protégé par abonnement et enregistré dans la vitrine', () => {
+test('Gryphon Box est protégé et enregistré dans la vitrine des membres', () => {
     assert.match(server, /const protectedRoutes = new Set\([\s\S]*?['"]\/gryphon-box\.html['"]/);
     assert.match(server, /grantGameAccessToExistingCreators\(['"]\/gryphon-box\.html['"]\)/);
     assert.match(server, /gameRouteIds[\s\S]*?['"]\/gryphon-box\.html['"],\s*['"]\/gryphon-box\.html['"]/);
@@ -20,6 +20,6 @@ test('Gryphon Box est protégé par abonnement et enregistré dans la vitrine', 
 
     const gameCard = homepage.match(/<a class="game-card" data-game-id="\/gryphon-box\.html"[\s\S]*?<\/a>/)?.[0];
     assert.ok(gameCard);
-    assert.match(gameCard, /NOUVEAU \/ ABONNEMENT/);
-    assert.match(gameCard, /\/images-vitrine\/gryphon-box\.svg/);
+    assert.match(gameCard, /NOUVEAU \/ MEMBRE/);
+    assert.match(gameCard, /\/images-vitrine\/gryphon-box\.webp/);
 });

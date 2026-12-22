@@ -9,13 +9,13 @@ const server = fs.readFileSync(path.join(root, 'serveur.js'), 'utf8');
 const homepage = fs.readFileSync(path.join(root, 'accueil.html'), 'utf8');
 const game = fs.readFileSync(path.join(root, 'tir_a_la_corde_tiktok_realiste.html'), 'utf8');
 
-test('registers the realistic rope game for subscribers and serves its vitrine image', () => {
+test('registers the realistic rope game for members and serves its vitrine image', () => {
     assert.match(server, /const protectedRoutes = new Set\([\s\S]*?['"]\/tir_a_la_corde_tiktok_realiste\.html['"]/);
     assert.match(server, /grantGameAccessToExistingCreators\(['"]\/tir_a_la_corde_tiktok_realiste\.html['"]\)/);
     assert.match(server, /gameRouteIds[\s\S]*?['"]\/tir_a_la_corde_tiktok_realiste\.html['"],\s*['"]\/tir_a_la_corde_tiktok_realiste\.html['"]/);
     assert.match(server, /['"]\/tir_a_la_corde_tiktok_realiste\.html['"],\s*\[path\.join\(__dirname,\s*['"]tir_a_la_corde_tiktok_realiste\.html['"]/);
     assert.match(server, /images-vitrine\/tir-a-la-corde-tiktok-realiste\.png/);
-    assert.match(homepage, /data-game-id="\/tir_a_la_corde_tiktok_realiste\.html"[\s\S]*?NOUVEAU \/ ABONNEMENT/);
+    assert.match(homepage, /data-game-id="\/tir_a_la_corde_tiktok_realiste\.html"[\s\S]*?NOUVEAU \/ MEMBRE/);
 });
 
 test('keeps game scripts parseable and uses a save key distinct from the other rope game', () => {

@@ -18,7 +18,7 @@ function extractFunction(startMarker, endMarker) {
     return gameScript.slice(start, end);
 }
 
-test('enregistre le jeu protégé, son visuel et sa carte d’abonnement', () => {
+test('enregistre le jeu protégé, son visuel et sa carte de membre', () => {
     assert.match(server, /const protectedRoutes = new Set\([\s\S]*?['"]\/bonneteau-urbain\.html['"]/);
     assert.match(server, /grantGameAccessToExistingCreators\(['"]\/bonneteau-urbain\.html['"]\)/);
     assert.match(server, /gameRouteIds[\s\S]*?['"]\/bonneteau-urbain\.html['"],\s*['"]\/bonneteau-urbain\.html['"]/);

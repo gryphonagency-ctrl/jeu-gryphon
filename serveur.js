@@ -12,7 +12,6 @@ const {
     PUBLIC_PACHINKO_RELAY_PATH,
     PublicPachinkoRelayGate
 } = require('./public-pachinko-relay');
-const paypal = require('./paypal');
 const store = require('./account-store');
 const dbSync = require('./db-sync');
 const ttsVoices = require('./tts-voices');
@@ -110,7 +109,6 @@ const adminDashboardWidgetIds = [
     'partner-access',
     'host-room',
     'homepage-notice',
-    'paypal-link',
     'live-tts',
     'live-sessions',
     'game-image',
@@ -121,7 +119,6 @@ const adminDashboardWidgetIds = [
 const configuredMaxTikTokSessions = Number(process.env.MAX_TIKTOK_SESSIONS);
 const maxTikTokSessions = Number.isSafeInteger(configuredMaxTikTokSessions) &&
     configuredMaxTikTokSessions > 0 ? configuredMaxTikTokSessions : 25;
-const expiredManualAccountsHandled = new Set();
 const expiredSubscriptionAccountsHandled = new Set();
 const ttsRequestWindows = new Map();
 const TTS_REQUEST_WINDOW_MS = 60_000;
@@ -704,7 +701,7 @@ const apexFormulaAssetRoutes = fs.readdirSync(apexFormulaAssetsDirectory, { with
     ]);
 const defaultHomepageNotice = Object.freeze({
     label: 'Nouveautés de l’arcade',
-    text: 'Bienvenue dans l’univers de Griffon Arcade 🐉🎮 Découvrez nos jeux déjà disponibles : de nouvelles aventures arrivent bientôt ! 🚀 Une idée de jeu à créer ensemble ? Écrivez-moi en privé sur Snapchat 💬 L’abonnement inclut aussi le TTS : faites lire gratuitement tous vos commentaires en direct et donnez vie à vos lives 🎙️✨',
+    text: 'Bienvenue dans l’univers de Griffon Arcade 🐉🎮 Découvrez nos jeux et outils pour vos lives. Une idée de jeu à créer ensemble ? Écrivez-moi en privé sur Snapchat 💬',
     fontSize: 11,
     widthPercent: 100,
     placement: 'hero'
@@ -716,24 +713,6 @@ function invalidAdminInput(message) {
     const error = new Error(message);
     error.statusCode = 400;
     return error;
-}
-
-function normalizePaypalLink(value) {
-    const input = typeof value === 'string' ? value.trim() : '';
-    if (!input) return null;
-    if (input.length > 2048) throw invalidAdminInput('Le lien PayPal est trop long.');
-    let url;
-    try {
-        url = new URL(input);
-    } catch {
-        throw invalidAdminInput('Saisis une adresse PayPal valide en HTTPS.');
-    }
-    const allowedHosts = new Set(['paypal.com', 'www.paypal.com', 'paypal.me', 'www.paypal.me']);
-    if (url.protocol !== 'https:' || !allowedHosts.has(url.hostname.toLowerCase()) ||
-        url.username || url.password || url.pathname === '/') {
-        throw invalidAdminInput('Le lien doit être une adresse HTTPS PayPal personnelle ou de paiement.');
-    }
-    return url.href;
 }
 
 function canUseCreatorTts(username) {
@@ -827,28 +806,17 @@ function normalizeProgressOverlaySettings(settings, current) {
     return { ...merged, layout: normalizedLayout };
 }
 
-function isManualAccountExpired(account, now = Date.now()) {
-    if (account?.accessMode !== 'MANUAL' || account.accessExpiresAt === undefined) return false;
-    if (access.hasActiveSubscription(account, now)) return false;
-    const expiresAt = Date.parse(account.accessExpiresAt);
-    return !Number.isFinite(expiresAt) || expiresAt <= now;
-}
-
 function canUseCreatorRoom(username) {
     if (access.isAdminUser(username)) return true;
-    const account = store.getAccount(username);
-    if (isManualAccountExpired(account)) return false;
-    return account?.accessMode === 'MANUAL' ||
-        access.hasConfiguredUser(username) ||
-        access.hasActiveSubscription(account);
+    return access.hasManualAccess(username) &&
+        !store.isCreatorRemoved(username) &&
+        !store.isUserRevoked(username);
 }
 
 function canManageCreatorAccess(username) {
-    const account = store.getAccount(username);
-    if (isManualAccountExpired(account)) return false;
-    return account?.accessMode === 'MANUAL' ||
-        access.hasConfiguredUser(username) ||
-        access.hasActiveSubscription(account);
+    return access.hasManualAccess(username) &&
+        !store.isCreatorRemoved(username) &&
+        !store.isUserRevoked(username);
 }
 
 function getCreatorRoomNumber(username) {
@@ -1079,37 +1047,23 @@ function listCreatorAccounts() {
         const source = store.getAccountLiveTts(username);
         const settings = store.getCreatorSettings(username);
         const manualAccount = account?.accessMode === 'MANUAL';
-        const managedPlayer = manualAccount || access.hasConfiguredUser(username);
-        const subscriptionActive = access.hasActiveSubscription(account);
-        const paidAt = Date.parse(account?.lastPaymentAt || account?.createdAt || '');
-        const subscriptionExpiresAt = account?.subscriptionId && Number.isFinite(paidAt)
-            ? new Date(paidAt + (account.plan === 'annuel' ? 365 : 30) * 24 * 60 * 60 * 1000).toISOString()
-            : null;
-        const accessExpiresAt = manualAccount && Number.isFinite(Date.parse(account.accessExpiresAt || ''))
-            ? account.accessExpiresAt
-            : null;
         return {
             username,
-            subscriptionStatus: account?.status === 'ACTIVE' && !subscriptionActive
-                ? 'EXPIRED'
-                : account?.status || 'MANUEL',
+            subscriptionStatus: 'DESACTIVE',
             plan: account?.plan || null,
-            hasSubscription: Boolean(account?.subscriptionId),
-            subscriptionActive,
-            subscriptionExpiresAt,
-            accessExpiresAt,
-            accessDurationDays: manualAccount && Number.isSafeInteger(account.durationDays)
-                ? account.durationDays
-                : null,
+            hasSubscription: false,
+            subscriptionActive: false,
+            subscriptionExpiresAt: null,
+            accessExpiresAt: null,
+            accessDurationDays: null,
             protectedAdmin: access.isAdminUser(username),
             progressOverlay: getProgressOverlaySettings(username),
             accessEnabled: access.isAdminUser(username) ||
-                (!store.isUserRevoked(username) &&
-                    (access.canUseCreatorService(username, 'games') || canUseCreatorTts(username))),
+                (access.hasManualAccess(username) && !store.isUserRevoked(username)),
             roomClosed: store.isUserRevoked(username),
             gamesAccessEnabled: access.canUseCreatorService(username, 'games'),
             manualAccount,
-            managedPlayer,
+            managedPlayer: access.hasManualAccess(username),
             ttsAccessEnabled: canUseCreatorTts(username),
             ttsActive: Boolean(source),
             ttsUsername: source?.username || settings.tiktokUsername || null,
@@ -3173,7 +3127,7 @@ const server = http.createServer((req, res) => {
                     owner = access.usernameForRequest(req);
                     if (!canUseCreatorTts(owner)) {
                         res.writeHead(403, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-                        res.end(JSON.stringify({ message: 'Un abonnement actif est requis pour utiliser le TTS.' }));
+                        res.end(JSON.stringify({ message: 'Un accès TTS accordé par l’administrateur est requis.' }));
                         return;
                     }
                 }
@@ -3225,7 +3179,7 @@ const server = http.createServer((req, res) => {
         const username = access.usernameForRequest(req);
         if (!canUseCreatorTts(username)) {
             res.writeHead(403, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ message: 'Un abonnement actif est requis et l’accès TTS ne doit pas avoir été révoqué par l’administrateur.' }));
+            res.end(JSON.stringify({ message: 'Un accès TTS accordé par l’administrateur et non révoqué est requis.' }));
             return;
         }
         if (req.method === 'GET') {
@@ -3244,8 +3198,7 @@ const server = http.createServer((req, res) => {
             res.end(JSON.stringify({
                 active: Boolean(source),
                 revoked: !access.isAdminUser(username) &&
-                    store.isAccountTtsLinkRevoked(username) &&
-                    !access.hasActiveSubscription(store.getAccount(username)),
+                    store.isAccountTtsLinkRevoked(username),
                 username: tiktokUsername,
                 locked: creatorSettings.locked === true,
                 roomNumber: getCreatorRoomNumber(username),
@@ -3279,8 +3232,7 @@ const server = http.createServer((req, res) => {
                     throw error;
                 }
                 if (!access.isAdminUser(username) &&
-                    store.isAccountTtsLinkRevoked(username) &&
-                    !access.hasActiveSubscription(store.getAccount(username))) {
+                    store.isAccountTtsLinkRevoked(username)) {
                     const error = new Error('Le lien TTS a été révoqué par l’administrateur. Contacte-le pour rétablir ton accès.');
                     error.statusCode = 403;
                     throw error;
@@ -3395,32 +3347,22 @@ const server = http.createServer((req, res) => {
                         ? body.username.trim().toLowerCase()
                         : '';
                     const password = typeof body.password === 'string' ? body.password : '';
-                    const durationDays = Number(body.durationDays);
                     if (!/^[a-zA-Z0-9._@-]{1,64}$/.test(username) ||
                         access.isAdminUser(username)) {
                         throw invalidAdminInput('Choisis un identifiant valide qui n’est pas déjà utilisé.');
                     }
-                    if (!Number.isSafeInteger(durationDays) || durationDays < 1 || durationDays > 3650) {
-                        throw invalidAdminInput('La durée d’accès doit être un nombre entier de 1 à 3 650 jours.');
-                    }
                     const existingAccount = store.getAccount(username);
                     if (existingAccount) {
-                        if (existingAccount.accessMode !== 'MANUAL' &&
-                            access.hasActiveSubscription(existingAccount)) {
-                            throw invalidAdminInput('Ce compte a un abonnement actif. Gère son accès dans sa fiche membre.');
-                        }
-                        const renewed = store.grantManualAccess(username, durationDays);
-                        if (!renewed) {
+                        const granted = store.grantManualAccess(username);
+                        if (!granted) {
                             throw invalidAdminInput('Impossible de réactiver ce compte.');
                         }
-                        store.setCreatorServiceAccess(username, 'games', true);
-                        store.setCreatorServiceAccess(username, 'tts', true);
                         access.revokeUserSessions(username);
                         res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
                         res.end(JSON.stringify({
                             success: true,
                             username,
-                            ...renewed,
+                            ...granted,
                             renewed: true
                         }));
                         return;
@@ -3428,6 +3370,7 @@ const server = http.createServer((req, res) => {
 
                     if (access.hasConfiguredUser(username)) {
                         store.restoreCreatorAccess(username);
+                        store.setCreatorGameAccess(username, null);
                         store.setCreatorServiceAccess(username, 'games', true);
                         store.setCreatorServiceAccess(username, 'tts', true);
                         access.revokeUserSessions(username);
@@ -3446,7 +3389,6 @@ const server = http.createServer((req, res) => {
                     }
                     const salt = crypto.randomBytes(16).toString('hex');
                     const createdAt = new Date();
-                    const accessExpiresAt = new Date(createdAt.getTime() + durationDays * 24 * 60 * 60 * 1000);
                     const created = store.createManualAccount(username, {
                         salt,
                         passwordHash: crypto.scryptSync(password, salt, 64).toString('hex'),
@@ -3455,8 +3397,6 @@ const server = http.createServer((req, res) => {
                         plan: 'Accès manuel',
                         accessMode: 'MANUAL',
                         createdAt: createdAt.toISOString(),
-                        accessExpiresAt: accessExpiresAt.toISOString(),
-                        durationDays,
                         updatedAt: createdAt.toISOString()
                     });
                     if (!created) {
@@ -3468,8 +3408,7 @@ const server = http.createServer((req, res) => {
                     res.end(JSON.stringify({
                         success: true,
                         username,
-                        durationDays,
-                        accessExpiresAt: accessExpiresAt.toISOString()
+                        permanent: true
                     }));
                     return;
                 }
@@ -3501,7 +3440,7 @@ const server = http.createServer((req, res) => {
                             throw invalidAdminInput('Le numéro de salon doit être compris entre 1 et 9999.');
                         }
                         if (roomNumber !== null && !canUseCreatorRoom(username)) {
-                            throw invalidAdminInput('Un abonnement actif ou un compte créé manuellement par l’administrateur est requis pour attribuer un salon.');
+                            throw invalidAdminInput('Un accès manuel permanent accordé par l’administrateur est requis pour attribuer un salon.');
                         }
                         const tiktokUsername = typeof body.tiktokUsername === 'string'
                             ? body.tiktokUsername.trim().replace(/^@/, '')
@@ -3516,10 +3455,6 @@ const server = http.createServer((req, res) => {
                                 !gameCatalog.some(game => game.id === gameId)) ||
                             new Set(body.gameIds).size !== body.gameIds.length) {
                             throw invalidAdminInput('La sélection des jeux est invalide.');
-                        }
-                        if (access.hasActiveSubscription(store.getAccount(username)) &&
-                            body.gameIds.length === 0) {
-                            throw invalidAdminInput('Un abonné actif doit conserver l’accès à au moins un jeu.');
                         }
                         const previousTikTokUsername =
                             store.getCreatorSettings(username).tiktokUsername ||
@@ -3579,9 +3514,6 @@ const server = http.createServer((req, res) => {
                     if (access.isAdminUser(username)) {
                         throw invalidAdminInput('Le salon et le compte de l’administrateur principal sont protégés.');
                     }
-                    if (access.hasActiveSubscription(store.getAccount(username))) {
-                        throw invalidAdminInput('Les accès de l’abonné restent actifs jusqu’à la fin de la période payée.');
-                    }
                     const removedSources = body.action === 'room-close'
                         ? store.closeCreatorRoom(username)
                         : store.removeCreator(username);
@@ -3597,13 +3529,13 @@ const server = http.createServer((req, res) => {
                     if (access.isAdminUser(username)) {
                         throw invalidAdminInput('Le salon de l’administrateur principal ne peut pas être fermé ici.');
                     }
+                    if (!access.hasManualGrant(username) || store.isCreatorRemoved(username)) {
+                        throw invalidAdminInput('Accorde d’abord un accès manuel permanent à ce compte.');
+                    }
                     store.setUserRevoked(username, false);
                     access.revokeUserSessions(username);
                 } else if (body.action === 'access') {
                     if (typeof body.enabled !== 'boolean') throw invalidAdminInput('État d’accès invalide.');
-                    if (!body.enabled && access.hasActiveSubscription(store.getAccount(username))) {
-                        throw invalidAdminInput('Les accès de l’abonné restent actifs jusqu’à la fin de la période payée.');
-                    }
                     store.setUserRevoked(username, !body.enabled);
                     access.revokeUserSessions(username);
                     if (!body.enabled) {
@@ -3612,6 +3544,16 @@ const server = http.createServer((req, res) => {
                         }
                         closeAuthenticatedSockets(username);
                         closeCreatorTikTokOverlaySockets(username);
+                        const ttsSource = store.getAccountLiveTts(username);
+                        if (ttsSource) closeLiveTtsSockets(ttsSource.username);
+                        const legacySource = store.getLiveTtsSource();
+                        if (legacySource?.accountUsername?.toLowerCase() === username) {
+                            closeLiveTtsSockets(legacySource.username);
+                        }
+                        closeTtsControlSockets(username);
+                    } else if (!access.hasManualAccess(username)) {
+                        store.setUserRevoked(username, true);
+                        throw invalidAdminInput('Accorde d’abord un accès manuel permanent à ce compte.');
                     }
                 } else if (body.action === 'room') {
                     const roomNumber = body.roomNumber;
@@ -3646,10 +3588,6 @@ const server = http.createServer((req, res) => {
                     if (access.isAdminUser(username)) {
                         throw invalidAdminInput('Les droits de service de l’administrateur principal ne peuvent pas être modifiés.');
                     }
-                    const targetAccount = store.getAccount(username);
-                    if (!body.enabled && access.hasActiveSubscription(targetAccount)) {
-                        throw invalidAdminInput('Les accès aux jeux et au TTS restent obligatoires jusqu’à la fin de la période payée.');
-                    }
                     if (body.enabled && !canManageCreatorAccess(username)) {
                         throw invalidAdminInput('Un compte joueur autorisé est requis.');
                     }
@@ -3679,7 +3617,6 @@ const server = http.createServer((req, res) => {
                     if (access.isAdminUser(username)) {
                         throw invalidAdminInput('Les droits de jeu de l’administrateur principal ne peuvent pas être modifiés.');
                     }
-                    const targetAccount = store.getAccount(username);
                     if (!canManageCreatorAccess(username)) {
                         throw invalidAdminInput('Un compte joueur autorisé est requis.');
                     }
@@ -3692,9 +3629,6 @@ const server = http.createServer((req, res) => {
                         new Set(body.gameIds).size !== body.gameIds.length) {
                         throw invalidAdminInput('La sélection des jeux est invalide.');
                     }
-                    if (access.hasActiveSubscription(targetAccount) && !body.gameIds.length) {
-                        throw invalidAdminInput('Un abonné actif doit conserver l’accès à au moins un jeu.');
-                    }
                     store.setCreatorGameAccess(username, body.gameIds);
                     if (!body.gameIds.length) {
                         for (const [clientId, session] of applicationPresence) {
@@ -3704,7 +3638,7 @@ const server = http.createServer((req, res) => {
                     }
                 } else if (body.action === 'tts-create') {
                     if (!canUseCreatorTts(username)) {
-                        throw invalidAdminInput('Un abonnement actif est requis et l’accès TTS ne doit pas avoir été révoqué par l’administrateur.');
+                        throw invalidAdminInput('Un accès TTS accordé par l’administrateur et non révoqué est requis.');
                     }
                     const existing = store.getAccountLiveTts(username);
                     if (existing) {
@@ -3723,9 +3657,6 @@ const server = http.createServer((req, res) => {
                     res.end(JSON.stringify({ success: true, ...result }));
                     return;
                 } else if (body.action === 'tts-revoke') {
-                    if (access.hasActiveSubscription(store.getAccount(username))) {
-                        throw invalidAdminInput('Le TTS reste obligatoire jusqu’à la fin de la période payée.');
-                    }
                     const existing = store.getAccountLiveTts(username);
                     if (!existing) {
                         const error = new Error('Aucun lien TTS actif pour ce créateur.');
@@ -3819,8 +3750,7 @@ const server = http.createServer((req, res) => {
             metadata: catalogData.metadata,
             hidden: hiddenGames,
             allowedGameIds: session.authenticated ? allowedGameIds : null,
-            homepageNotice,
-            paypalLink: catalogData.paypalLink
+            homepageNotice
         }));
         return;
     }
@@ -3903,31 +3833,6 @@ const server = http.createServer((req, res) => {
         }
         return;
     }
-    if (pathname === '/api/admin/paypal-link' && req.method === 'POST') {
-        if (!access.isAdmin(req)) {
-            res.writeHead(403, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ message: 'Accès réservé à l’administrateur Gryphon Agency.' }));
-            return;
-        }
-        readJsonBody(req, res, body => {
-            try {
-                const url = normalizePaypalLink(body.url);
-                store.savePaypalLink(url);
-                res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-                res.end(JSON.stringify({ success: true, url }));
-            } catch (error) {
-                const status = error.statusCode || 500;
-                if (status === 500) console.error('Échec de sauvegarde du lien PayPal :', error.message);
-                res.writeHead(status, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-                res.end(JSON.stringify({
-                    message: status === 500
-                        ? 'Impossible d’enregistrer le lien PayPal.'
-                        : error.message
-                }));
-            }
-        }, 4096);
-        return;
-    }
     if (pathname === '/api/admin/live-tts' && req.method === 'GET') {
         if (!access.isAuthenticated(req) || !access.isAdmin(req)) {
             res.writeHead(403, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
@@ -3971,15 +3876,6 @@ const server = http.createServer((req, res) => {
         const accountSources = store.listAccountLiveTtsSources()
             .filter(([accountUsername]) => canUseCreatorOverlay(accountUsername))
             .map(([, item]) => item);
-        const protectedSubscriberTtsNames = new Set([
-            ...(activeSource &&
-                access.hasActiveSubscription(store.getAccount(activeSource.accountUsername))
-                ? [activeSource.username.toLocaleLowerCase()]
-                : []),
-            ...store.listAccountLiveTtsSources()
-                .filter(([accountUsername]) => access.hasActiveSubscription(store.getAccount(accountUsername)))
-                .map(([, item]) => item.username.toLocaleLowerCase())
-        ]);
         const lockedTtsNames = new Set([
             ...(source?.accountUsername &&
                 store.getCreatorSettings(source.accountUsername).locked === true
@@ -3996,7 +3892,7 @@ const server = http.createServer((req, res) => {
                 roomId: session.roomId,
                 hasTtsLink: [activeSource, ...accountSources].some(item =>
                     item?.username.toLocaleLowerCase() === session.username.toLocaleLowerCase()),
-                subscriptionActive: protectedSubscriberTtsNames.has(session.username.toLocaleLowerCase()),
+                subscriptionActive: false,
                 settingsLocked: lockedTtsNames.has(session.username.toLocaleLowerCase())
             }));
         res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
@@ -4035,17 +3931,10 @@ const server = http.createServer((req, res) => {
                             store.getCreatorSettings(legacySource.accountUsername).locked === true) {
                             throw invalidAdminInput('Les réglages TTS de ce membre sont verrouillés. Déverrouille-les avant de révoquer son lien.');
                         }
-                        if (legacySource.accountUsername &&
-                            access.hasActiveSubscription(store.getAccount(legacySource.accountUsername))) {
-                            throw invalidAdminInput('Le TTS reste obligatoire jusqu’à la fin de la période payée.');
-                        }
                         store.saveLiveTtsSource(null);
                     } else if (accountSource) {
                         if (store.getCreatorSettings(accountSource[0]).locked === true) {
                             throw invalidAdminInput('Les réglages TTS de ce membre sont verrouillés. Déverrouille-les avant de révoquer son lien.');
-                        }
-                        if (access.hasActiveSubscription(store.getAccount(accountSource[0]))) {
-                            throw invalidAdminInput('Le TTS reste obligatoire jusqu’à la fin de la période payée.');
                         }
                         store.saveAccountLiveTts(accountSource[0], null);
                         store.setAccountTtsLinkRevoked(accountSource[0], true);
@@ -4084,10 +3973,6 @@ const server = http.createServer((req, res) => {
                         store.getCreatorSettings(existing.accountUsername).locked === true) {
                         throw invalidAdminInput('Les réglages TTS de ce membre sont verrouillés. Déverrouille-les avant de révoquer son lien.');
                     }
-                    if (existing?.accountUsername &&
-                        access.hasActiveSubscription(store.getAccount(existing.accountUsername))) {
-                        throw invalidAdminInput('Le TTS reste obligatoire jusqu’à la fin de la période payée.');
-                    }
                     store.saveLiveTtsSource(null);
                     closeLiveTtsSockets();
                     res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
@@ -4101,7 +3986,7 @@ const server = http.createServer((req, res) => {
                 }
                 const accountUsername = access.usernameForRequest(req);
                 if (!canUseCreatorTts(accountUsername)) {
-                    throw invalidAdminInput('Un abonnement actif est requis et l’accès TTS ne doit pas avoir été révoqué par l’administrateur.');
+                    throw invalidAdminInput('Un accès TTS accordé par l’administrateur et non révoqué est requis.');
                 }
                 const token = crypto.randomBytes(32).toString('hex');
                 const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
@@ -4185,86 +4070,37 @@ const server = http.createServer((req, res) => {
         return;
     }
     if (pathname === '/api/paypal/config' && req.method === 'GET') {
-        paypal.getPublicConfiguration()
-            .then(configuration => {
-                res.writeHead(200, {
-                    'Cache-Control': 'no-store',
-                    'Content-Type': 'application/json; charset=utf-8'
-                });
-                res.end(JSON.stringify(configuration));
-            })
-            .catch(error => {
-                console.error('Impossible de configurer les formules PayPal :', error.message);
-                res.writeHead(503, {
-                    'Cache-Control': 'no-store',
-                    'Content-Type': 'application/json; charset=utf-8'
-                });
-                res.end(JSON.stringify({
-                    configured: false,
-                    message: 'Le paiement PayPal est temporairement indisponible.'
-                }));
-            });
-        return;
-    }
-    if (pathname === '/api/paypal/checkout' && req.method === 'POST') {
-        readJsonBody(req, res, async body => {
-            try {
-                const checkout = await paypal.createCheckout(body.username, body.password, body.plan, req);
-                res.writeHead(200, {
-                    'Cache-Control': 'no-store',
-                    'Content-Type': 'application/json; charset=utf-8'
-                });
-                res.end(JSON.stringify(checkout));
-            } catch (error) {
-                res.writeHead(400, {
-                    'Cache-Control': 'no-store',
-                    'Content-Type': 'application/json; charset=utf-8'
-                });
-                res.end(JSON.stringify({ message: error.message }));
-            }
+        res.writeHead(410, {
+            'Cache-Control': 'no-store',
+            'Content-Type': 'application/json; charset=utf-8'
         });
+        res.end(JSON.stringify({
+            configured: false,
+            message: 'Les abonnements sont désactivés. L’accès est accordé par l’administrateur.'
+        }));
         return;
     }
-    if (pathname === '/api/paypal/confirm' && req.method === 'POST') {
-        readJsonBody(req, res, async body => {
-            try {
-                const result = await paypal.confirmSubscription(
-                    body.subscriptionID,
-                    body.checkoutId,
-                    body.password,
-                    req,
-                    res
-                );
-                res.writeHead(result.status, {
-                    'Cache-Control': 'no-store',
-                    'Content-Type': 'application/json; charset=utf-8'
-                });
-                res.end(JSON.stringify(result));
-            } catch (error) {
-                console.error('La confirmation de l’abonnement PayPal a échoué :', error.message);
-                res.writeHead(502, {
-                    'Cache-Control': 'no-store',
-                    'Content-Type': 'application/json; charset=utf-8'
-                });
-                res.end(JSON.stringify({
-                    success: false,
-                    message: 'Impossible de vérifier le paiement pour le moment.'
-                }));
-            }
+    if ((pathname === '/api/paypal/checkout' || pathname === '/api/paypal/confirm') &&
+        req.method === 'POST') {
+        readJsonBody(req, res, () => {
+            res.writeHead(410, {
+                'Cache-Control': 'no-store',
+                'Content-Type': 'application/json; charset=utf-8'
+            });
+            res.end(JSON.stringify({
+                success: false,
+                message: 'Les abonnements sont désactivés. Contacte l’administrateur pour obtenir un accès.'
+            }));
         });
         return;
     }
     if (pathname === '/api/paypal/webhook' && req.method === 'POST') {
-        readJsonBody(req, res, async event => {
-            try {
-                const result = await paypal.verifyWebhook(event, req.headers);
-                res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-                res.end(JSON.stringify(result));
-            } catch (error) {
-                console.error('Webhook PayPal refusé :', error.message);
-                res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-                res.end(JSON.stringify({ received: false }));
-            }
+        readJsonBody(req, res, () => {
+            res.writeHead(200, {
+                'Cache-Control': 'no-store',
+                'Content-Type': 'application/json; charset=utf-8'
+            });
+            res.end(JSON.stringify({ received: true, ignored: true }));
         });
         return;
     }
@@ -6509,28 +6345,6 @@ function restoreStarsFromSeed() {
     }
 }
 
-function sweepExpiredManualAccounts(now = Date.now()) {
-    for (const [username, account] of store.listAccounts()) {
-        if (!isManualAccountExpired(account, now)) {
-            expiredManualAccountsHandled.delete(username);
-            continue;
-        }
-        if (expiredManualAccountsHandled.has(username)) continue;
-        expiredManualAccountsHandled.add(username);
-        access.revokeUserSessions(username);
-        for (const [clientId, session] of applicationPresence) {
-            if (session.username.toLowerCase() === username) applicationPresence.delete(clientId);
-        }
-        closeAuthenticatedSockets(username);
-        closeTtsControlSockets(username);
-        closeTreasureOverlaySockets(username);
-        closeCreatorTikTokOverlaySockets(username);
-        const ttsSource = store.getAccountLiveTts(username);
-        if (ttsSource) closeLiveTtsSockets(ttsSource.username);
-        console.info(`Accès du compte manuel ${username} suspendu après expiration; ses réglages et liens sont conservés.`);
-    }
-}
-
 function sweepExpiredSubscriptionAccounts(now = Date.now()) {
     for (const [username, account] of store.listAccounts()) {
         if (!account.subscriptionId || access.hasActiveSubscription(account, now) ||
@@ -6553,6 +6367,5 @@ function sweepExpiredSubscriptionAccounts(now = Date.now()) {
 }
 
 function sweepExpiredAccess(now = Date.now()) {
-    sweepExpiredManualAccounts(now);
     sweepExpiredSubscriptionAccounts(now);
 }

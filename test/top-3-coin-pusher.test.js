@@ -90,13 +90,13 @@ function createBannerElements() {
     };
 }
 
-test('enregistre le jeu protégé, son image et sa carte avec abonnement', () => {
+test('enregistre le jeu protégé, son image et sa carte de membre', () => {
     assert.match(server, /const protectedRoutes = new Set\([\s\S]*?['"]\/top-3-coin-pusher\.html['"]/);
     assert.match(server, /grantGameAccessToExistingCreators\(['"]\/top-3-coin-pusher\.html['"]\)/);
     assert.match(server, /gameRouteIds[\s\S]*?['"]\/top-3-coin-pusher\.html['"],\s*['"]\/top-3-coin-pusher\.html['"]/);
     assert.match(server, /['"]\/top-3-coin-pusher\.html['"],\s*\[top3CoinPusherFile,/);
     assert.match(server, /['"]\/images-vitrine\/top-3-coin-pusher\.png['"]/);
-    assert.match(homepage, /data-game-id="\/top-3-coin-pusher\.html"[\s\S]*?NOUVEAU \/ ABONNEMENT/);
+    assert.match(homepage, /data-game-id="\/top-3-coin-pusher\.html"[\s\S]*?NOUVEAU \/ MEMBRE/);
     const top3Card = homepage.match(/<a class="game-card" data-game-id="\/top-3-coin-pusher\.html"[\s\S]*?<\/a>/)?.[0];
     assert.ok(top3Card);
     assert.match(top3Card, /class="game-visual custom-game-image"/);

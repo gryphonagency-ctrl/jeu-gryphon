@@ -31,4 +31,4 @@ Dans Coin Pusher 2000, seules les cartes et les lingots réellement récupérés
 
 Sur Render, configurez un disque persistant monté sur `/var/data` pour conserver les profils, les étoiles et les photos après un redémarrage ou un nouveau déploiement.
 
-Les comptes Arcade créés manuellement par l’administrateur enregistrent également leur durée d’accès et leur date d’expiration dans ce stockage. Le serveur refuse l’accès dès l’échéance, puis supprime le compte et ses droits lors de son nettoyage automatique périodique ou au prochain démarrage. Les anciens comptes manuels sans date d’expiration restent inchangés. Les profils TikTok sont communs pour reconnaître les spectateurs; leurs soldes sont stockés séparément par compte de créateur.
+Les comptes Arcade autorisés par l’administrateur conservent leur accès sans échéance jusqu’à révocation manuelle. L’accès complet et les révocations sont stockés avec les comptes dans le stockage persistant. Les profils TikTok sont communs pour reconnaître les spectateurs; leurs soldes sont stockés séparément par compte de créateur.

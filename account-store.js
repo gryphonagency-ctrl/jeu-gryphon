@@ -1386,33 +1386,31 @@ function createManualAccount(username, account) {
     });
 }
 
-function grantManualAccess(username, durationDays, now = new Date()) {
-    if (!Number.isSafeInteger(durationDays) || durationDays < 1 || durationDays > 3650 ||
-        !(now instanceof Date) || !Number.isFinite(now.getTime())) return null;
+function grantManualAccess(username, now = new Date()) {
+    if (!(now instanceof Date) || !Number.isFinite(now.getTime())) return null;
 
     return updateStore(store => {
         const key = username.toLowerCase();
         const account = store.users[key];
         if (!account) return null;
 
-        const currentExpiry = account.accessMode === 'MANUAL'
-            ? Date.parse(account.accessExpiresAt || '')
-            : NaN;
-        const renewalStartsAt = Number.isFinite(currentExpiry) && currentExpiry > now.getTime()
-            ? currentExpiry
-            : now.getTime();
-        const accessExpiresAt = new Date(
-            renewalStartsAt + durationDays * 24 * 60 * 60 * 1000
-        ).toISOString();
         account.accessMode = 'MANUAL';
-        account.accessExpiresAt = accessExpiresAt;
-        account.durationDays = durationDays;
+        account.status = 'ACTIVE';
         account.updatedAt = now.toISOString();
+        store.gameAccess[key] = null;
+        store.serviceAccess[key] = {
+            ...store.serviceAccess[key],
+            games: true,
+            tts: true
+        };
+        delete store.serviceRevocations[key];
         delete store.removedUsers[key];
         delete store.revokedUsers[key];
         delete store.revokedTtsLinks[key];
+        delete account.accessExpiresAt;
+        delete account.durationDays;
 
-        return { durationDays, accessExpiresAt };
+        return { permanent: true };
     });
 }
 

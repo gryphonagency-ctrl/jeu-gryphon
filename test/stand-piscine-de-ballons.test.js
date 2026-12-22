@@ -59,7 +59,7 @@ test('enregistre et protège la route du stand tout en masquant le champ WebSock
     const gridStart = homepage.indexOf('<div class="games-grid">');
     const gridEnd = homepage.indexOf('</div>', gridStart);
     assert.ok(cardStart > gridStart && cardStart < gridEnd, 'expected the game card inside the catalog grid');
-    assert.match(homepage.slice(cardStart), /NOUVEAU \/ ABONNEMENT/);
+    assert.match(homepage.slice(cardStart), /NOUVEAU \/ MEMBRE/);
     assert.doesNotMatch(game, /wsEndpointInput|localhost:21213|connectWebSocketBridge/);
     assert.match(game, /new WebSocket\(relayUrl\)/);
 });
