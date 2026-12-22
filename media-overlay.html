@@ -848,7 +848,10 @@ function playAlertAudio(audio, onEnd) {
   activeAlertAudio.add(audio);
   const retry = () => {
     audio.play().then(() => {
-      if (!activeAlertAudio.has(audio)) return;
+      if (!activeAlertAudio.has(audio)) {
+        audio.pause();
+        return;
+      }
       blockedAlertAudio.delete(audio);
       alertAudioUnlockEl.hidden = blockedAlertAudio.size === 0;
       if (alertAudioUnlockEl.hidden) setStatus('Son de l’alerte activé.');
@@ -972,7 +975,11 @@ function playAlert(alert) {
         end();
       };
       const startVideo = () => {
-        video.play().catch(error => {
+        if (finished || videoFinished) return;
+        video.play().then(() => {
+          if (finished || videoFinished) video.pause();
+        }, error => {
+          if (finished || videoFinished) return;
           if (error.name !== 'NotAllowedError') {
             console.warn('Impossible de lire la vidéo de l’alerte.', error);
             endVideo();
@@ -980,11 +987,16 @@ function playAlert(alert) {
           }
           video.muted = true;
           video.play().then(() => {
+            if (finished || videoFinished) {
+              video.pause();
+              return;
+            }
             if (alertVideoForUnlock === video) {
               alertVideoUnlockEl.hidden = false;
               setStatus('Vidéo lancée sans son. Clique sur « Activer le son » pour l’entendre.');
             }
           }).catch(retryError => {
+            if (finished || videoFinished) return;
             console.warn('Impossible de lancer la vidéo, même sans son.', retryError);
             endVideo();
           });
