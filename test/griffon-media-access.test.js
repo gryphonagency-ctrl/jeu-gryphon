@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { Writable } = require('node:stream');
 const test = require('node:test');
 const { createMediaAdmin } = require('../media-admin');
 
@@ -44,7 +45,7 @@ function createFixture(t, readJsonBody = () => {}, mediaAdminOptions = {}) {
         writeHead(status) { this.statusCode = status; },
         end(body) { this.body = body; }
     });
-    return { handle, response };
+    return { handle, response, mediaDirectory };
 }
 
 test('only admin overlays expose the Griffon alert; other comment alerts remain available', t => {
@@ -65,6 +66,79 @@ test('only admin overlays expose the Griffon alert; other comment alerts remain 
     assert.ok(adminAlerts.comment_griffon);
     assert.ok(adminAlerts.comment_bobo);
     assert.ok(adminAlerts.comment_city);
+});
+
+test('revoked account access blocks existing overlay links and the carousel API', t => {
+    let authorized = true;
+    const { handle, response } = createFixture(t, undefined, {
+        canManageUser: username => username === 'admin' || authorized,
+        canManageCarousel: (_req, username) => username === 'admin' || authorized
+    });
+
+    assert.equal(handle.findOverlayOwner(creatorToken), 'alice');
+    const beforeRevocation = response();
+    handle({ method: 'GET', headers: {} }, beforeRevocation, '/api/overlay-alerts',
+        new URLSearchParams(`token=${creatorToken}`));
+    assert.equal(beforeRevocation.statusCode, 200);
+
+    authorized = false;
+    assert.equal(handle.findOverlayOwner(creatorToken), null);
+    const overlayAfterRevocation = response();
+    handle({ method: 'GET', headers: {} }, overlayAfterRevocation, '/api/overlay-alerts',
+        new URLSearchParams(`token=${creatorToken}`));
+    assert.equal(overlayAfterRevocation.statusCode, 403);
+
+    const linkedMediaAfterRevocation = response();
+    handle({ method: 'GET', headers: {} }, linkedMediaAfterRevocation,
+        `/media-files/alice/${'f'.repeat(36)}.mp3`, new URLSearchParams());
+    assert.equal(linkedMediaAfterRevocation.statusCode, 404);
+
+    const carouselAfterRevocation = response();
+    handle({ method: 'GET', headers: {}, username: 'alice' }, carouselAfterRevocation,
+        '/api/gift-carousel', new URLSearchParams());
+    assert.equal(carouselAfterRevocation.statusCode, 403);
+});
+
+test('private media links are not cached and stop serving after access is revoked', async t => {
+    let authorized = true;
+    const { handle, mediaDirectory } = createFixture(t, undefined, {
+        canManageUser: username => username === 'admin' || authorized
+    });
+    const fileId = `${'f'.repeat(36)}.mp3`;
+    fs.writeFileSync(path.join(mediaDirectory, 'users', 'alice', fileId), Buffer.from('audio'));
+
+    const result = new Writable({
+        write(_chunk, _encoding, callback) {
+            callback();
+        }
+    });
+    result.writeHead = (status, headers = {}) => {
+        result.statusCode = status;
+        result.headers = headers;
+    };
+    const finished = new Promise((resolve, reject) => {
+        result.once('finish', resolve);
+        result.once('error', reject);
+    });
+    handle({ method: 'GET', headers: {} }, result, `/media-files/alice/${fileId}`,
+        new URLSearchParams());
+    await finished;
+
+    assert.equal(result.statusCode, 200);
+    assert.equal(result.headers['Cache-Control'], 'private, no-store');
+
+    authorized = false;
+    const denied = {
+        writeHead(status, headers = {}) {
+            this.statusCode = status;
+            this.headers = headers;
+        },
+        end() {}
+    };
+    handle({ method: 'GET', headers: {} }, denied, `/media-files/alice/${fileId}`,
+        new URLSearchParams());
+    assert.equal(denied.statusCode, 404);
+    assert.equal(denied.headers['Cache-Control'], 'no-store');
 });
 
 test('the game media API never exposes Griffon alerts to non-admin requests', t => {

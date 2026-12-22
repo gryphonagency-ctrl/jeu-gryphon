@@ -892,13 +892,21 @@ function createMediaAdmin({
 
     function serveFile(req, res, owner, id) {
         const type = OWNER_PATTERN.test(owner) && FILE_PATTERN.test(id) && MEDIA_TYPES[path.extname(id).slice(1)];
-        if (!type || !canManageUser(owner)) { res.writeHead(404); res.end('Média introuvable.'); return; }
+        if (!type || !canManageUser(owner)) {
+            res.writeHead(404, { 'Cache-Control': 'no-store' });
+            res.end('Média introuvable.');
+            return;
+        }
         const filePath = path.join(ownerDir(owner), id);
         fs.stat(filePath, (error, stat) => {
-            if (error) { res.writeHead(404); res.end('Média introuvable.'); return; }
+            if (error) {
+                res.writeHead(404, { 'Cache-Control': 'no-store' });
+                res.end('Média introuvable.');
+                return;
+            }
             const headers = {
                 'Accept-Ranges': 'bytes',
-                'Cache-Control': 'public, max-age=3600',
+                'Cache-Control': 'private, no-store',
                 'Content-Type': type[1],
                 'X-Content-Type-Options': 'nosniff',
                 'Access-Control-Allow-Origin': '*'
@@ -908,7 +916,10 @@ function createMediaAdmin({
                 const start = range[1] ? Number(range[1]) : Math.max(stat.size - Number(range[2]), 0);
                 const end = range[1] && range[2] ? Math.min(Number(range[2]), stat.size - 1) : stat.size - 1;
                 if (start > end || start >= stat.size) {
-                    res.writeHead(416, { 'Content-Range': `bytes */${stat.size}` });
+                    res.writeHead(416, {
+                        'Cache-Control': 'no-store',
+                        'Content-Range': `bytes */${stat.size}`
+                    });
                     res.end();
                     return;
                 }

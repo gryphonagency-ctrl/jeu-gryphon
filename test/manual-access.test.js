@@ -128,6 +128,8 @@ test('revoking a manual grant invalidates its current session and blocks another
 
     store.setUserRevoked(username, true);
     assert.equal(access.isAuthenticated(request), false);
+    assert.equal(access.canUseCarousel(username), false);
+    assert.equal(access.canUseCreatorService(username, 'tts'), false);
     assert.equal(access.hasManualGrant(username), true);
     assert.equal(access.hasManualAccess(username), false);
     assert.equal(access.getSessionContext(request).authenticated, false);
