@@ -13,9 +13,16 @@ function createGameHarness() {
     const drawnText = [];
     const frameCallbacks = [];
     const elements = new Map();
+    const sockets = [];
+    const timeouts = new Map();
+    const intervals = new Map();
     let now = 0;
     let socket;
     let reward;
+    let timerId = 0;
+    class TestDate extends Date {
+        static now() { return now; }
+    }
 
     const context = new Proxy({
         createLinearGradient: () => ({ addColorStop() {} }),
@@ -65,11 +72,37 @@ function createGameHarness() {
     };
 
     class MockWebSocket {
-        constructor() { socket = this; }
-        send() {}
-        close() {}
+        static OPEN = 1;
+        static CLOSING = 2;
+        constructor(url) {
+            socket = this;
+            this.url = url;
+            this.readyState = 0;
+            this.sent = [];
+            sockets.push(this);
+        }
+        send(message) { this.sent.push(message); }
+        open() {
+            this.readyState = MockWebSocket.OPEN;
+            this.onopen?.();
+        }
+        close() {
+            this.readyState = 3;
+            this.onclose?.();
+        }
     }
-
+    const setTimeout = (callback, delay) => {
+        const id = ++timerId;
+        timeouts.set(id, { callback, delay });
+        return id;
+    };
+    const clearTimeout = id => timeouts.delete(id);
+    const setInterval = (callback, delay) => {
+        const id = ++timerId;
+        intervals.set(id, { callback, delay });
+        return id;
+    };
+    const clearInterval = id => intervals.delete(id);
     const window = {
         WebSocket: MockWebSocket,
         ArcadeStars: {
@@ -79,8 +112,10 @@ function createGameHarness() {
             }
         },
         addEventListener() {},
-        setTimeout() { return 1; },
-        clearTimeout() {},
+        setTimeout,
+        clearTimeout,
+        setInterval,
+        clearInterval,
         innerWidth: 960,
         innerHeight: 540,
         devicePixelRatio: 1
@@ -106,9 +141,11 @@ function createGameHarness() {
         URL: { createObjectURL: () => 'blob:test', revokeObjectURL() {} },
         console,
         Math,
-        Date,
-        setTimeout: window.setTimeout,
-        clearTimeout: window.clearTimeout
+        Date: TestDate,
+        setTimeout,
+        clearTimeout,
+        setInterval,
+        clearInterval
     }, { filename: 'city-hunter-tiktok.html' });
 
     function advanceFrame() {
@@ -121,6 +158,18 @@ function createGameHarness() {
         getElement,
         drawnText,
         advanceFrame,
+        advanceTime(milliseconds) { now += milliseconds; },
+        runNextTimeout() {
+            const [id, timer] = timeouts.entries().next().value || [];
+            if (!timer) return null;
+            timeouts.delete(id);
+            timer.callback();
+            return timer.delay;
+        },
+        runIntervals() {
+            for (const { callback } of [...intervals.values()]) callback();
+        },
+        get sockets() { return sockets; },
         get socket() { return socket; },
         get reward() { return reward; }
     };
@@ -132,7 +181,7 @@ test('all gift values attack a team and the awarded stars use the live wallet', 
     game.getElement('soundToggle').click();
     game.getElement('tiktokUser').value = 'cityhunter698';
     game.getElement('con').click();
-    game.socket.onopen();
+    game.socket.open();
 
     game.socket.onmessage({
         data: JSON.stringify({
@@ -191,4 +240,53 @@ test('all gift values attack a team and the awarded stars use the live wallet', 
         })
     });
     assert.equal(game.getElement('walletStars').textContent, '17');
+});
+
+test('a dropped game relay reconnects automatically and rejoins the TikTok session', () => {
+    const game = createGameHarness();
+    game.getElement('tiktokUser').value = 'cityhunter698';
+    game.getElement('con').click();
+    game.socket.open();
+    game.socket.close();
+
+    assert.match(game.getElement('st').textContent, /nouvel essai automatique|nouvel essai dans/i);
+    assert.equal(game.runNextTimeout(), 1000);
+    assert.equal(game.sockets.length, 2);
+    game.socket.open();
+    assert.deepEqual(JSON.parse(game.socket.sent[0]), {
+        action: 'CONNECT_TIKTOK',
+        username: 'cityhunter698'
+    });
+});
+
+test('a relay that stops answering heartbeats is reconnected', () => {
+    const game = createGameHarness();
+    game.getElement('tiktokUser').value = 'cityhunter698';
+    game.getElement('con').click();
+    game.socket.open();
+
+    game.runIntervals();
+    assert.deepEqual(JSON.parse(game.socket.sent.at(-1)), { action: 'PING' });
+    game.advanceTime(25000);
+    game.runIntervals();
+
+    assert.equal(game.sockets.length, 1);
+    assert.match(game.getElement('st').textContent, /nouvel essai/i);
+    assert.equal(game.runNextTimeout(), 1000);
+    assert.equal(game.sockets.length, 2);
+});
+
+test('a relay heartbeat response keeps the current connection alive', () => {
+    const game = createGameHarness();
+    game.getElement('tiktokUser').value = 'cityhunter698';
+    game.getElement('con').click();
+    game.socket.open();
+
+    game.runIntervals();
+    game.socket.onmessage({ data: JSON.stringify({ type: 'PONG' }) });
+    game.advanceTime(25000);
+    game.runIntervals();
+
+    assert.equal(game.sockets.length, 1);
+    assert.deepEqual(JSON.parse(game.socket.sent.at(-1)), { action: 'PING' });
 });

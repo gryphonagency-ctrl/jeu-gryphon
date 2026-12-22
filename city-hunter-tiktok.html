@@ -721,7 +721,91 @@ document.addEventListener('keydown',e=>{const k=e.key.toLowerCase();
 
 /* Live TikTok : commentaires, cadeaux et commandes du portefeuille alimentent le jeu. */
 const WS_URL='wss://jeu6boite.onrender.com';
-const teams=new Map();let ws;
+const WS_HEARTBEAT_INTERVAL_MS=25000,WS_HEARTBEAT_TIMEOUT_MS=12000;
+const teams=new Map(),st=document.getElementById('st');let ws,reconnectTimer=null,reconnectAttempts=0,desiredTikTokUsername='',heartbeatTimer=null;
+function scheduleTikTokReconnect(username){
+  if(reconnectTimer||desiredTikTokUsername!==username)return;
+  const delay=Math.min(30000,1000*2**Math.min(reconnectAttempts,5));reconnectAttempts++;
+  st.textContent=`Relais coupé · nouvel essai dans ${Math.ceil(delay/1000)} s`;
+  reconnectTimer=setTimeout(()=>{reconnectTimer=null;if(desiredTikTokUsername===username)openTikTokSocket(username)},delay);
+}
+function openTikTokSocket(username){
+  let socket,pingSentAt=null;
+  try{socket=new WebSocket(WS_URL)}catch(error){
+    console.error('Connexion WebSocket impossible.',error);
+    st.textContent='Connexion WebSocket impossible · nouvelle tentative automatique.';
+    scheduleTikTokReconnect(username);return;
+  }
+  ws=socket;st.textContent=`Connexion au live de @${username}…`;
+  socket.onopen=()=>{
+    if(ws!==socket||desiredTikTokUsername!==username){socket.close();return}
+    try{
+      socket.send(JSON.stringify({action:'CONNECT_TIKTOK',username}));
+      st.textContent=`Relais connecté · attente du live de @${username}…`;
+      heartbeatTimer=setInterval(()=>{
+        if(ws!==socket||socket.readyState!==WebSocket.OPEN)return;
+        if(pingSentAt!==null&&Date.now()-pingSentAt>=WS_HEARTBEAT_TIMEOUT_MS){socket.close();return}
+        try{pingSentAt=Date.now();socket.send(JSON.stringify({action:'PING'}))}
+        catch(error){console.warn('Envoi du contrôle de connexion City Hunter impossible.',error);socket.close()}
+      },WS_HEARTBEAT_INTERVAL_MS);
+    }catch(error){
+      console.error('Envoi de la demande TikTok impossible.',error);
+      st.textContent='Erreur lors de la demande TikTok · reconnexion automatique.';
+      socket.close();
+    }
+  };
+  socket.onclose=()=>{
+    if(ws!==socket)return;
+    ws=null;
+    if(heartbeatTimer){clearInterval(heartbeatTimer);heartbeatTimer=null}
+    if(desiredTikTokUsername===username)scheduleTikTokReconnect(username);
+    else st.textContent='Déconnecté';
+  };
+  socket.onerror=()=>{
+    if(ws!==socket)return;
+    st.textContent='Erreur WebSocket · reconnexion automatique.';
+    socket.close();
+  };
+  socket.onmessage=message=>{
+    if(ws!==socket)return;
+    let d;try{d=JSON.parse(message.data)}catch(error){console.warn('Message WebSocket invalide.',error);return}
+    if(d.type==='PONG'){pingSentAt=null;reconnectAttempts=0;return}
+    handleTikTokMessage(d);
+  };
+}
+function handleTikTokMessage(d){
+  if(d.type==='WALLET_BALANCE'){showWalletBalance(d.player);return}
+  if(d.type==='STATUS'){st.textContent=d.message||'Statut TikTok indisponible.';return}
+  const event=d.type==='comment'?(d.commentData||d):d.type==='gift'?(d.gift||d):d;
+  const eventUser=event.user&&typeof event.user==='object'?event.user:{};
+  const envelopeUser=d.user&&typeof d.user==='object'?d.user:{};
+  const envelopeName=typeof d.user==='string'?d.user:'';
+  const user=String(event.username||event.uniqueId||event.nickname||eventUser.username||eventUser.uniqueId||eventUser.nickname||envelopeUser.username||envelopeUser.uniqueId||envelopeUser.nickname||envelopeName||'');
+  const userKey=String(event.uniqueId||event.username||event.nickname||eventUser.uniqueId||eventUser.username||envelopeUser.uniqueId||envelopeUser.username||envelopeName||'').trim().replace(/^@/,'').toLocaleLowerCase();
+  if((d.type==='comment'||d.type==='chat')&&userKey){
+    const message=String(event.comment||event.text||d.text||d.comment||'').trim().toLocaleLowerCase();
+    const choice=message.match(/^(?:!|\/)?(loup|reine|renne)$/);
+    if(choice){
+      const team=choice[1]==='loup'?'L':'R';
+      teams.set(userKey,team);
+      st.textContent=`@${user} a choisi le camp ${team==='L'?'Loup':'Reine'}.`;
+    }
+  }
+  else if(d.type==='gift'){
+    const coinCount=Number(event.coinCount??event.diamonds??event.diamondCount??d.diamonds);
+    if(!Number.isSafeInteger(coinCount)||coinCount<1){
+      st.textContent=`Valeur du cadeau de @${user||'Spectateur'} invalide : attaque ignorée.`;
+      return;
+    }
+    let team=teams.get(userKey);
+    if(!team){
+      team=S.L<=S.R?'L':'R';
+      if(userKey)teams.set(userKey,team);
+    }
+    const walletPlayer=d.walletPlayer&&typeof d.walletPlayer==='object'?d.walletPlayer:{};
+    fire(team,coinCount,user,{userKey,playerId:String(walletPlayer.playerId||''),avatarUrl:getGiftAvatarUrl(event,d)});
+  }
+}
 function getGiftAvatarUrl(event,envelope){
   const eventUser=event.user&&typeof event.user==='object'?event.user:{};
   const envelopeUser=envelope.user&&typeof envelope.user==='object'?envelope.user:{};
@@ -742,42 +826,14 @@ function getGiftAvatarUrl(event,envelope){
   return '';
 }
 document.getElementById('con').onclick=()=>{
-  const st=document.getElementById('st'),username=document.getElementById('tiktokUser').value.trim().replace(/^@/,'');
+  const username=document.getElementById('tiktokUser').value.trim().replace(/^@/,'');
   if(!/^[a-zA-Z0-9._]{1,32}$/.test(username)){st.textContent='Saisis un pseudo TikTok valide (1 à 32 caractères).';return}
-  try{ws&&ws.close();ws=new WebSocket(WS_URL)}catch(e){st.textContent='Connexion WebSocket impossible.';return}
-  ws.onopen=()=>{ws.send(JSON.stringify({action:'CONNECT_TIKTOK',username}));st.textContent=`Connexion au live de @${username}…`};
-  ws.onclose=()=>st.textContent='Déconnecté';ws.onerror=()=>st.textContent='Erreur de connexion';
-  ws.onmessage=m=>{let d;try{d=JSON.parse(m.data)}catch(e){console.warn('Message WebSocket invalide.',e);return}
-    if(d.type==='WALLET_BALANCE'){showWalletBalance(d.player);return}
-    if(d.type==='STATUS'){st.textContent=d.message||'Statut TikTok indisponible.';return}
-    const event=d.type==='comment'?(d.commentData||d):d.type==='gift'?(d.gift||d):d;
-    const eventUser=event.user&&typeof event.user==='object'?event.user:{};
-    const envelopeUser=d.user&&typeof d.user==='object'?d.user:{};
-    const envelopeName=typeof d.user==='string'?d.user:'';
-    const user=String(event.username||event.uniqueId||event.nickname||eventUser.username||eventUser.uniqueId||eventUser.nickname||envelopeUser.username||envelopeUser.uniqueId||envelopeUser.nickname||envelopeName||'');
-    const userKey=String(event.uniqueId||event.username||event.nickname||eventUser.uniqueId||eventUser.username||envelopeUser.uniqueId||envelopeUser.username||envelopeName||'').trim().replace(/^@/,'').toLocaleLowerCase();
-    if((d.type==='comment'||d.type==='chat')&&userKey){
-      const message=String(event.comment||event.text||d.text||d.comment||'').trim().toLocaleLowerCase();
-      const choice=message.match(/^(?:!|\/)?(loup|reine|renne)$/);
-      if(choice){
-        const team=choice[1]==='loup'?'L':'R';
-        teams.set(userKey,team);
-        st.textContent=`@${user} a choisi le camp ${team==='L'?'Loup':'Reine'}.`;
-      }
-    }
-    else if(d.type==='gift'){
-      const coinCount=Number(event.coinCount??event.diamonds??event.diamondCount??d.diamonds);
-      if(!Number.isSafeInteger(coinCount)||coinCount<1){
-        st.textContent=`Valeur du cadeau de @${user||'Spectateur'} invalide : attaque ignorée.`;
-        return;
-      }
-      let team=teams.get(userKey);
-      if(!team){
-        team=S.L<=S.R?'L':'R';
-        if(userKey)teams.set(userKey,team);
-      }
-      const walletPlayer=d.walletPlayer&&typeof d.walletPlayer==='object'?d.walletPlayer:{};
-      fire(team,coinCount,user,{userKey,playerId:String(walletPlayer.playerId||''),avatarUrl:getGiftAvatarUrl(event,d)})}};
+  if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null}
+  reconnectAttempts=0;desiredTikTokUsername=username;
+  const previousSocket=ws;ws=null;
+  if(previousSocket&&previousSocket.readyState<WebSocket.CLOSING)previousSocket.close();
+  if(heartbeatTimer){clearInterval(heartbeatTimer);heartbeatTimer=null}
+  openTikTokSocket(username);
 };
 window.addEventListener('arcade:wallet-run',event=>{
   const detail=event.detail||{},player=detail.player||{},spent=Number(detail.spent);

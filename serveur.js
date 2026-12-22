@@ -6204,7 +6204,7 @@ wss.on('connection', (socket, req) => {
             handleFaceAvatarMessage(socket, faceAvatarConnection, request);
             return;
         }
-        if (request.action === 'PING' && liveTtsUsername) {
+        if (request.action === 'PING') {
             socket.send(JSON.stringify({ type: 'PONG' }));
             return;
         }
