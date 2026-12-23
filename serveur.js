@@ -5,7 +5,6 @@ const crypto = require('crypto');
 const WebSocket = require('ws');
 const webPush = require('web-push');
 const { createTikTokSession } = require('./tiktok-session');
-const tiktokFreeGames = require('./tiktok-free-games');
 const access = require('./access-control');
 const {
     PUBLIC_PACHINKO_GAME_ID,
@@ -239,8 +238,6 @@ const homepageFile = path.join(__dirname, 'accueil.html');
 const liveTtsFile = path.join(__dirname, 'live-tts.html');
 const presenceScriptFile = path.join(__dirname, 'arcade-presence.js');
 const arcadeStarsFile = path.join(__dirname, 'arcade-stars.js');
-const freeGameSessionScriptFile = path.join(__dirname, 'free-game-session.js');
-const freeGamesAdminScriptFile = path.join(__dirname, 'free-games-admin.js');
 const retroFightFile = path.join(__dirname, 'combat-retro.html');
 const ringRunFile = path.join(__dirname, 'course-anneaux.html');
 const arenaGameFile = path.join(__dirname, 'tir-corde-goku.html');
@@ -364,35 +361,6 @@ const protectedRoutes = new Set([
     '/epee-fanfan-detouree.png',
     '/aquarium-fish-boss.png',
     '/ballon-foot-reel.jpg'
-]);
-// Jeux d'essai ouverts à tous, sans compte ni abonnement.
-const freeTrialRoutes = new Set([
-    '/course-anneaux.html',
-    '/combat-retro.html',
-    '/pendu',
-    '/pendu.html',
-    '/mots-associes.html',
-    '/mot-du-live.html',
-    '/qui-veut-gagner-des-etoiles.html',
-    '/lion-temple-maya.html',
-    '/petits-chevaux-tiktok.html',
-    '/petits-chevaux.html',
-    '/lunar-interstellar.html',
-    '/monopoly-royal-tiktok-live.html',
-    '/jeu-foot-tiktok.html',
-    '/ambiance-stade-maximale.html',
-    '/super-mario-live.html',
-    '/course-de-billes.html',
-    '/course-de-billes-controle.html',
-    '/flipper-neon.html',
-    '/gryphon-blackjack.html',
-    '/grand-prix-pokemon.html',
-    '/pachinko-live.html',
-    '/aegis-city-meteorites.html',
-    '/roue-de-la-fortune-tiktok.html',
-    '/bouteilles-colorees.html',
-    '/coin-pusher-tiktok.html',
-    '/griffon-gauche.jpg'
 ]);
 const fixedGameImageIds = new Set([
     '/qui-veut-gagner-des-etoiles.html',
@@ -866,7 +834,7 @@ function getPublicTikTokPlayer(player, owner) {
     };
 }
 
-function injectArcadeScripts(html, pathname, hasArcadeGameAccess = false) {
+function injectArcadeScripts(html, pathname) {
     if (pathname === '/coin-pusher-2000/views/index.html' || pathname === '/confidentialite.html') return html;
     const insertBeforeDocumentEnd = (content, script) => {
         // Le premier </body> peut appartenir a un document embarque dans un script.
@@ -916,10 +884,6 @@ function injectArcadeScripts(html, pathname, hasArcadeGameAccess = false) {
     const mobileControlsScript = '<script src="/arcade-mobile-controls.js" defer></script>';
     if (!/<script\b[^>]*src=["']\/arcade-mobile-controls\.js["']/i.test(content)) {
         content = insertBeforeDocumentEnd(content, mobileControlsScript);
-    }
-    if (tiktokFreeGames.requiresTikTokAccess(pathname, hasArcadeGameAccess) &&
-        !/<script\b[^>]*src=["']\/free-game-session\.js["']/i.test(content)) {
-        content = insertBeforeDocumentEnd(content, '<script src="/free-game-session.js" defer></script>');
     }
     return content;
 }
@@ -1776,134 +1740,6 @@ const server = http.createServer((req, res) => {
             });
             res.end(JSON.stringify(result.body));
         }, 2048);
-        return;
-    }
-    if (pathname === '/auth/tiktok' && req.method === 'GET') {
-        tiktokFreeGames.startLogin(req, res, requestUrl.searchParams.get('returnTo'));
-        return;
-    }
-    if (pathname === '/auth/tiktok/callback' && req.method === 'GET') {
-        void tiktokFreeGames.completeLogin(req, res, requestUrl, store);
-        return;
-    }
-    if (pathname === '/auth/tiktok/logout' && req.method === 'POST') {
-        tiktokFreeGames.logout(req, res);
-        return;
-    }
-    if (pathname === '/api/free-games/status' && req.method === 'GET') {
-        const status = tiktokFreeGames.getPlayerStatus(req, store, getApplicationDate());
-        if (!status) {
-            res.writeHead(401, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ authenticated: false, message: 'Connecte-toi avec TikTok pour utiliser les jeux gratuits.' }));
-            return;
-        }
-        res.writeHead(status.allowed ? 200 : 403, {
-            'Cache-Control': 'no-store',
-            'Content-Type': 'application/json; charset=utf-8'
-        });
-        res.end(JSON.stringify({ authenticated: true, ...status }));
-        return;
-    }
-    if (pathname === '/api/free-games/heartbeat' && req.method === 'POST') {
-        const identity = tiktokFreeGames.getIdentity(req);
-        if (!identity) {
-            res.writeHead(401, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ authenticated: false, message: 'La session TikTok a expiré.' }));
-            return;
-        }
-        readJsonBody(req, res, body => {
-            if (typeof body.active !== 'boolean') {
-                res.writeHead(400, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-                res.end(JSON.stringify({ message: 'Signal de temps de jeu invalide.' }));
-                return;
-            }
-            try {
-                const current = store.getTikTokFreeGameStatus(identity.playerId, getApplicationDate());
-                if (!current) {
-                    res.writeHead(401, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-                    res.end(JSON.stringify({ authenticated: false, message: 'Session TikTok introuvable.' }));
-                    return;
-                }
-                const result = current.allowed && !current.banned
-                    ? store.recordTikTokFreeGameHeartbeat(
-                        identity.playerId,
-                        getApplicationDate(),
-                        Date.now(),
-                        body.active
-                    )
-                    : current;
-                const status = result && result.allowed && !result.banned ? 200 : 403;
-                res.writeHead(status, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-                res.end(JSON.stringify({ authenticated: true, ...result }));
-            } catch (error) {
-                console.error('Échec de suivi du temps de jeu TikTok :', error.message);
-                res.writeHead(500, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-                res.end(JSON.stringify({ message: 'Impossible d’enregistrer le temps de jeu.' }));
-            }
-        }, 1024);
-        return;
-    }
-    if (pathname === '/api/admin/free-games' &&
-        (req.method === 'GET' || req.method === 'POST')) {
-        if (!access.isAuthenticated(req) || !access.isAdmin(req)) {
-            res.writeHead(403, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ message: 'Accès réservé à un administrateur connecté.' }));
-            return;
-        }
-        if (req.method === 'GET') {
-            const date = getApplicationDate();
-            res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({
-                date,
-                defaultLimitMinutes: store.getFreeGameDefaultLimitMinutes(),
-                games: tiktokFreeGames.FREE_GAME_IDS.map(id => ({
-                    id,
-                    title: staticGameTitles[id] || id
-                })),
-                players: store.listTikTokFreeGamePlayers(date)
-            }));
-            return;
-        }
-        readJsonBody(req, res, body => {
-            try {
-                if (body.action === 'default-limit') {
-                    const limitMinutes = Number(body.limitMinutes);
-                    if (!Number.isSafeInteger(limitMinutes) || limitMinutes < 1 || limitMinutes > 1440) {
-                        throw invalidAdminInput('La limite quotidienne par défaut doit être comprise entre 1 et 1 440 minutes.');
-                    }
-                    store.setFreeGameDefaultLimitMinutes(limitMinutes);
-                } else if (body.action === 'player') {
-                    const id = typeof body.id === 'string' ? body.id : '';
-                    const limitMinutes = body.limitMinutes === null
-                        ? null
-                        : Number(body.limitMinutes);
-                    if (!/^[a-f0-9]{64}$/.test(id) || typeof body.banned !== 'boolean' ||
-                        (limitMinutes !== null &&
-                            (!Number.isSafeInteger(limitMinutes) || limitMinutes < 1 || limitMinutes > 1440))) {
-                        throw invalidAdminInput('Les réglages du pseudo TikTok sont invalides.');
-                    }
-                    if (!store.setTikTokFreeGamePlayerAccess(id, {
-                        banned: body.banned,
-                        limitMinutes
-                    })) {
-                        throw invalidAdminInput('Joueur TikTok introuvable.');
-                    }
-                } else {
-                    throw invalidAdminInput('Action de gestion des jeux gratuits inconnue.');
-                }
-                res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-                res.end(JSON.stringify({ success: true }));
-            } catch (error) {
-                const status = error.statusCode || 500;
-                if (status === 500) console.error('Échec de mise à jour des accès aux jeux gratuits :', error.message);
-                res.writeHead(status, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
-                res.end(JSON.stringify({
-                    message: status === 500
-                        ? 'Impossible d’enregistrer les réglages des jeux gratuits.'
-                        : error.message
-                }));
-            }
-        }, 4096);
         return;
     }
     if (handleMedia(req, res, pathname, requestUrl.searchParams)) return;
@@ -4160,8 +3996,6 @@ const server = http.createServer((req, res) => {
         ['/avatar-face-tracker/style.css', [path.join(__dirname, 'avatar-face-tracker', 'style.css'), 'text/css; charset=utf-8']],
         ['/arcade-presence.js', [presenceScriptFile, 'text/javascript; charset=utf-8']],
         ['/arcade-effects.js', [path.join(__dirname, 'arcade-effects.js'), 'text/javascript; charset=utf-8']],
-        ['/free-game-session.js', [freeGameSessionScriptFile, 'text/javascript; charset=utf-8']],
-        ['/free-games-admin.js', [freeGamesAdminScriptFile, 'text/javascript; charset=utf-8']],
         ['/masques-vocaux.html', [path.join(__dirname, 'masques-vocaux.html'), 'text/html; charset=utf-8']],
         ['/voice-mask-assets/iron-man/scene.gltf', [path.join(__dirname, 'voice-mask-assets', 'iron-man', 'scene.gltf'), 'model/gltf+json; charset=utf-8']],
         ['/voice-mask-assets/iron-man/scene.bin', [path.join(__dirname, 'voice-mask-assets', 'iron-man', 'scene.bin'), 'application/octet-stream']],
@@ -4657,35 +4491,15 @@ const server = http.createServer((req, res) => {
         });
         res.end();
     } else if (route) {
-        const hasArcadeGameAccess = access.canAccessGames(req);
-        if (tiktokFreeGames.requiresTikTokAccess(pathname, hasArcadeGameAccess)) {
-            const identity = tiktokFreeGames.getIdentity(req);
-            if (!identity) {
-                tiktokFreeGames.sendAccessPage(
-                    res,
-                    401,
-                    'unauthenticated',
-                    `${pathname}${requestUrl.search}`
-                );
-                return;
-            }
-            const status = store.getTikTokFreeGameStatus(identity.playerId, getApplicationDate());
-            if (!status || status.banned || !status.allowed) {
-                tiktokFreeGames.sendAccessPage(
-                    res,
-                    403,
-                    status?.banned ? 'banned' : 'limit'
-                );
-                return;
-            }
-        }
-        const gameId = gameRouteIds.get(pathname);
+        const gameId = gameRouteIds.get(pathname) ||
+            (pathname.startsWith('/coin-pusher-2000/') ? '/coin-pusher-2000.html' : undefined);
+        const isGameRoute = gameId !== undefined;
         if (gameId && store.getHiddenGames().includes(gameId) && !access.isAdmin(req)) {
             res.writeHead(404, { 'Cache-Control': 'no-store' });
             res.end('Jeu introuvable.');
             return;
         }
-        if (protectedRoutes.has(pathname) && !freeTrialRoutes.has(pathname) &&
+        if ((protectedRoutes.has(pathname) || isGameRoute) &&
             (!access.canAccessGames(req) ||
                 (gameId !== undefined && !access.canAccessGames(req, gameId)))) {
             res.writeHead(302, {
@@ -4730,7 +4544,7 @@ const server = http.createServer((req, res) => {
             }
             res.writeHead(200, headers);
             res.end(contentType.startsWith('text/html;')
-                ? injectArcadeScripts(content.toString('utf8'), pathname, hasArcadeGameAccess)
+                ? injectArcadeScripts(content.toString('utf8'), pathname)
                 : content);
         });
     } else {
@@ -4779,7 +4593,6 @@ const publicPachinkoConnectTimeouts = new WeakMap();
 const freeGameRelaySockets = new WeakSet();
 const freeGameRelayConnectedSockets = new WeakSet();
 const freeGameRelayGameIds = new WeakMap();
-const freeGameRelayUsernames = new WeakMap();
 const freeGameRelayConnectTimeouts = new WeakMap();
 const MAX_PUBLIC_PACHINKO_SESSIONS = 3;
 const liveTtsClientUsernames = new WeakMap();
@@ -5203,33 +5016,28 @@ server.on('upgrade', (req, socket, head) => {
     }
     const isFreeGameRelay = requestUrl.pathname === '/free-game-live-relay';
     const freeGameRelayGameId = isFreeGameRelay ? requestUrl.searchParams.get('gameId') || '' : '';
-    const freeGameRelayIdentity = isFreeGameRelay ? tiktokFreeGames.getIdentity(req) : null;
-    const freeGameRelayStatus = freeGameRelayIdentity
-        ? tiktokFreeGames.getPlayerStatus(req, store, getApplicationDate())
-        : null;
-    const freeGameRelayCreatorAccess = Boolean(
+    const canUseFreeGameRelay = Boolean(
         isFreeGameRelay &&
+        freeGameRelayGameId === '/monopoly-royal-tiktok-live.html' &&
         access.isAuthenticated(req) &&
         access.canAccessGames(req) &&
         access.canAccessGames(req, freeGameRelayGameId)
-    );
-    const freeGameRelayPlayerAccess = Boolean(
-        freeGameRelayIdentity &&
-        freeGameRelayStatus?.allowed &&
-        !freeGameRelayStatus.banned &&
-        freeGameRelayGameId
-    );
-    const canUseFreeGameRelay = Boolean(
-        isFreeGameRelay &&
-        tiktokFreeGames.FREE_GAME_IDS.includes(freeGameRelayGameId) &&
-        (freeGameRelayCreatorAccess || freeGameRelayPlayerAccess)
     );
     if (isFreeGameRelay && !canUseFreeGameRelay) {
         socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
         socket.destroy();
         return;
     }
-    const publicPachinkoAdmission = requestUrl.pathname === PUBLIC_PACHINKO_RELAY_PATH
+    const isPublicPachinkoRelay = requestUrl.pathname === PUBLIC_PACHINKO_RELAY_PATH;
+    if (isPublicPachinkoRelay &&
+        (!access.isAuthenticated(req) ||
+            !access.canAccessGames(req) ||
+            !access.canAccessGames(req, PUBLIC_PACHINKO_GAME_ID))) {
+        socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
+        socket.destroy();
+        return;
+    }
+    const publicPachinkoAdmission = isPublicPachinkoRelay
         ? publicPachinkoRelayGate.acquire(req, requestUrl)
         : null;
     if (publicPachinkoAdmission && !publicPachinkoAdmission.allowed) {
@@ -5338,9 +5146,6 @@ server.on('upgrade', (req, socket, head) => {
         if (canUseFreeGameRelay) {
             freeGameRelaySockets.add(webSocket);
             freeGameRelayGameIds.set(webSocket, freeGameRelayGameId);
-            if (freeGameRelayPlayerAccess) {
-                freeGameRelayUsernames.set(webSocket, freeGameRelayStatus.username.toLocaleLowerCase());
-            }
         }
         if (canUseVoiceMask) {
             const connection = {
@@ -6151,15 +5956,6 @@ wss.on('connection', (socket, req) => {
                 message: 'Pseudo TikTok invalide : saisis un pseudo de 1 à 32 caractères.'
             }));
             if (isPublicPachinkoSocket) socket.close(1008, 'Pseudo invalide');
-            return;
-        }
-        const freeGameRelayUsername = freeGameRelayUsernames.get(socket);
-        if (freeGameRelayUsername && username.toLocaleLowerCase() !== freeGameRelayUsername) {
-            socket.send(JSON.stringify({
-                type: 'STATUS',
-                message: 'Le pseudo doit correspondre au compte TikTok authentifié pour les jeux gratuits.'
-            }));
-            socket.close(1008, 'Pseudo non autorisé');
             return;
         }
         if (isPublicPachinkoSocket) {

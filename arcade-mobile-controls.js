@@ -1,5 +1,4 @@
-/* Option d'affichage mobile : masque les contrôles des 12 jeux gratuits.
-   Sans effet sur les autres jeux et sur ordinateur. */
+/* Masque certains contrôles de jeu sur mobile, sans effet sur ordinateur. */
 (function () {
     'use strict';
     var GAMES = {

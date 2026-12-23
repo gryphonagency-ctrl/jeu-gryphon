@@ -20,21 +20,13 @@ Les comptes administrateurs sont `gryphon.agency` (principal) et `mrbobo`. Chacu
 
 Utilise un mot de passe d'au moins 12 caractères et garde cette variable secrète. Les autres comptes configurés ou anciens comptes abonnés n'ont aucun droit d'administration; un compte non administrateur doit recevoir un accès explicite depuis l'application. `GAME_ADMIN_USERS` ne permet pas d'ajouter d'autres administrateurs.
 
-## Jeux gratuits : connexion TikTok et limite quotidienne
+## Accès aux jeux : compte obligatoire
 
-Les 19 jeux actuellement marqués gratuits dans la vitrine demandent une connexion TikTok Login Kit aux visiteurs sans session Griffon Arcade autorisée à accéder aux jeux. Un membre connecté avec cet accès n'a pas besoin de se connecter à TikTok et n'est pas soumis au suivi de temps TikTok. Pour les joueurs TikTok, la limite par défaut est de 60 minutes cumulées sur l'ensemble de ces jeux, remise à zéro à minuit (heure de Paris); les pages renvoient une réponse HTTP 403 une fois la limite atteinte ou si le pseudo est banni. Les autres jeux, notamment les jeux réservés aux membres, ne passent pas par ce contrôle.
+Tous les jeux, y compris les anciens jeux publics, les jeux importés et les pages internes de Coin Pusher 2000, nécessitent une session de compte Griffon Arcade autorisée. L'authentification TikTok ne donne aucun accès aux jeux. Les pages et leurs connexions de jeu sont vérifiées côté serveur; masquer un bouton dans la vitrine ne constitue pas le contrôle d'accès.
 
-La variante **Live Photo Printer Studio réaliste** est réservée aux comptes membres; le jeu **Live Photo Printer Studio** original reste ouvert aux joueurs TikTok selon les règles des jeux publics.
+Pour obtenir un accès, contacte **@gryphonagency sur Snapchat**. L'administrateur crée ou autorise le compte dans **Membres et accès aux jeux**, puis transmet l'identifiant et le mot de passe. L'accès peut être limité à certains jeux ou révoqué à tout moment depuis le panneau administrateur. Il n'existe plus de quota de jeu public ni de connexion TikTok Login Kit pour ouvrir les jeux.
 
-Pour activer Login Kit, crée ou configure une application sur [TikTok for Developers](https://developers.tiktok.com/), active **Login Kit** et autorise les scopes `user.info.basic` et `user.info.profile`. Le scope `user.info.profile` est requis pour recevoir le pseudo `username` vérifié. Dans la configuration de l'application, enregistre exactement cette redirect URI :
-
-```text
-https://jeu6boite.onrender.com/auth/tiktok/callback
-```
-
-Dans **Render > ton service > Environment**, définis `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` et `TIKTOK_REDIRECT_URI` avec les valeurs de l'application et l'URL ci-dessus. Ne saisis jamais le secret dans le dépôt, le navigateur ou une conversation. Redéploie ensuite le service. Si le scope du pseudo n'a pas été approuvé, la connexion échoue sans créer de session de jeu.
-
-L'administration distincte **Membres et jeux gratuits** permet de régler la limite par défaut et d'inspecter les jeux gratuits. La section **Pseudos TikTok** permet de bannir chaque compte ou de lui attribuer une limite quotidienne différente; laisser sa limite vide fait hériter la valeur par défaut. Les comptes des joueurs sont identifiés côté serveur par l'empreinte de leur identifiant TikTok immuable (`open_id`); le jeton OAuth n'est pas conservé. Le suivi du temps se fait par signaux réguliers pendant qu'un jeu gratuit est ouvert. Les sessions TikTok de jeu expirent au redémarrage du serveur; les réglages et temps quotidiens sont conservés dans le fichier de comptes, donc un Persistent Disk Render sur `/var/data` est requis pour une persistance fiable.
+Les anciennes données de suivi TikTok issues du mode public peuvent rester dans le stockage historique. Elles ne sont plus utilisées pour autoriser l'accès et ne sont plus mises à jour par le serveur.
 
 ## Comptes administrateurs et gestion des jeux
 
