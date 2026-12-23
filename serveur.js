@@ -5217,6 +5217,8 @@ setInterval(() => {
 
 const sessions = new Map();
 const clientSessions = new Map();
+const walletRunGameSockets = new WeakSet();
+const COIN_PUSHER_2000_GAME_ID = 'coin-pusher-2000';
 const balloonShotRates = new WeakMap();
 const MAX_BALLOON_GAME_PLAYERS = 30;
 function getPublicPachinkoSessionCount() {
@@ -5340,9 +5342,26 @@ function getSessionWalletOwners(session) {
     return [...owners];
 }
 
+function getWalletRunRecipient(session, owner) {
+    const ownerKey = owner.toLowerCase();
+    for (const client of session.clients) {
+        if (client.readyState === WebSocket.OPEN &&
+            walletRunGameSockets.has(client) &&
+            authenticatedClientUsernames.get(client)?.toLowerCase() === ownerKey) {
+            return client;
+        }
+    }
+    return null;
+}
+
 function sendWalletMessage(session, owner, messageData) {
     const ownerKey = owner.toLowerCase();
     const encoded = JSON.stringify(messageData);
+    if (messageData.type === 'WALLET_RUN') {
+        const recipient = getWalletRunRecipient(session, ownerKey);
+        if (recipient) recipient.send(encoded);
+        return;
+    }
     for (const client of session.clients) {
         if (client.readyState === WebSocket.OPEN &&
             !overlaySockets.has(client) &&
@@ -5354,7 +5373,6 @@ function sendWalletMessage(session, owner, messageData) {
 }
 
 const MIN_RUN_STARS = 1;
-const MAX_RUN_STARS = 44_000;
 
 function processTikTokWalletCommand(session, messageData, player) {
     if (messageData.type !== 'comment' || !player) return;
@@ -5388,9 +5406,17 @@ function processTikTokWalletCommand(session, messageData, player) {
             });
             continue;
         }
+        if (!getWalletRunRecipient(session, walletOwner)) {
+            sendWalletMessage(session, walletOwner, {
+                type: 'WALLET_RUN_REJECTED',
+                player: getPublicTikTokPlayer(player, walletOwner),
+                message: `@${player.username}, connecte Coin Pusher 2000 au live pour effectuer un RUN. Aucune étoile n’a été débitée.`
+            });
+            continue;
+        }
         const balance = store.getWalletBalance(player, walletOwner);
         const requestedAmount = requested > 0 ? Math.max(requested, MIN_RUN_STARS) : balance;
-        const amount = Math.min(requestedAmount, MAX_RUN_STARS, balance);
+        const amount = Math.min(requestedAmount, balance);
         if (amount < MIN_RUN_STARS) {
             sendWalletMessage(session, walletOwner, {
                 type: 'WALLET_RUN_REJECTED',
@@ -5403,7 +5429,7 @@ function processTikTokWalletCommand(session, messageData, player) {
             transactionId,
             playerId: player.id,
             delta: -amount,
-            gameId: 'all-games',
+            gameId: COIN_PUSHER_2000_GAME_ID,
             reason: 'run',
             owner: walletOwner
         });
@@ -5957,6 +5983,11 @@ wss.on('connection', (socket, req) => {
             }));
             if (isPublicPachinkoSocket) socket.close(1008, 'Pseudo invalide');
             return;
+        }
+        if (request.gameId === COIN_PUSHER_2000_GAME_ID && authenticatedClientUsernames.has(socket)) {
+            walletRunGameSockets.add(socket);
+        } else {
+            walletRunGameSockets.delete(socket);
         }
         if (isPublicPachinkoSocket) {
             publicPachinkoConnectedSockets.add(socket);

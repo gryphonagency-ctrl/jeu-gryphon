@@ -1,6 +1,6 @@
 # Portefeuilles d’étoiles TikTok
 
-Le serveur injecte automatiquement `arcade-stars.js` dans les pages de jeu Griffon Arcade, y compris les jeux importés. Les profils TikTok partagent une identité, mais les soldes sont séparés par compte de créateur : le même spectateur peut donc avoir un solde différent sur le live de chaque créateur. Ce script gère les commandes de chat `étoile`, `!étoile`, `*` et `run`. Une commande `run` débite le solde du créateur du live connecté en une fois, dans la limite de 44 000 étoiles par commande; un solde nul n’est pas débité.
+Le serveur injecte automatiquement `arcade-stars.js` dans les pages de jeu Griffon Arcade, y compris les jeux importés. Les profils TikTok partagent une identité, mais les soldes sont séparés par compte de créateur : le même spectateur peut donc avoir un solde différent sur le live de chaque créateur. Une commande `run` dépense le montant demandé, ou tout le solde sans montant, sans plafond fixe et dans la limite du solde disponible. Elle est transmise uniquement à Coin Pusher 2000 lorsqu’il est connecté au live; elle n’est pas comptabilisée dans les autres jeux. Si le jeu n’est pas connecté ou que le solde est insuffisant, aucune étoile n’est débitée.
 
 Pour créditer un gain réellement attribué en étoiles dans un jeu, appelez le portefeuille au moment précis où la victoire est confirmée :
 
