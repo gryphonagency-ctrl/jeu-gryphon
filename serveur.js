@@ -333,6 +333,7 @@ const protectedRoutes = new Set([
     '/vrai-ou-faux.html',
     '/course-de-billes.html',
     '/peche-aux-canards.html',
+    '/peche-aux-canards-tiktok.html',
     '/tir-aux-canards-fou.html',
     '/roue-du-cirque.html',
     '/roue-de-la-fortune-tiktok.html',
@@ -415,6 +416,7 @@ store.grantGameAccessToExistingCreators('/a-prendre-ou-a-laisser.html');
 store.grantGameAccessToExistingCreators('/vrai-ou-faux.html');
 store.grantGameAccessToExistingCreators('/course-de-billes.html');
 store.grantGameAccessToExistingCreators('/peche-aux-canards.html');
+store.grantGameAccessToExistingCreators('/peche-aux-canards-tiktok.html');
 store.grantGameAccessToExistingCreators('/tir-aux-canards-fou.html');
 store.grantGameAccessToExistingCreators('/roue-du-cirque.html');
 store.grantGameAccessToExistingCreators('/roue-de-la-fortune-tiktok.html');
@@ -531,6 +533,7 @@ const staticGameTitles = {
     '/vrai-ou-faux.html': 'Vrai ou Faux',
     '/course-de-billes.html': 'Course de Billes',
     '/peche-aux-canards.html': 'Pêche aux Canards',
+    '/peche-aux-canards-tiktok.html': 'Pêche aux Canards TikTok',
     '/tir-aux-canards-fou.html': 'Tir aux Canards Fou',
     '/roue-du-cirque.html': 'La Roue du Cirque',
     '/multirou.html': 'Le Multirou',
@@ -629,6 +632,7 @@ const gameRouteIds = new Map([
     ['/vrai-ou-faux.html', '/vrai-ou-faux.html'],
     ['/course-de-billes.html', '/course-de-billes.html'],
     ['/peche-aux-canards.html', '/peche-aux-canards.html'],
+    ['/peche-aux-canards-tiktok.html', '/peche-aux-canards-tiktok.html'],
     ['/tir-aux-canards-fou.html', '/tir-aux-canards-fou.html'],
     ['/squid-storm.html', '/squid-storm.html'],
     ['/tower-up.html', '/tower-up.html'],
@@ -4173,6 +4177,7 @@ const server = http.createServer((req, res) => {
         ['/course-de-billes.html', [marbleRaceGameFile, 'text/html; charset=utf-8']],
         ['/course-de-billes-controle.html', [marbleRaceControlFile, 'text/html; charset=utf-8']],
         ['/peche-aux-canards.html', [duckFishingGameFile, 'text/html; charset=utf-8']],
+        ['/peche-aux-canards-tiktok.html', [path.join(__dirname, 'peche-aux-canards-tiktok.html'), 'text/html; charset=utf-8']],
         ['/tir-aux-canards-fou.html', [duckShootingGameFile, 'text/html; charset=utf-8']],
         ['/roue-du-cirque.html', [circusWheelGameFile, 'text/html; charset=utf-8']],
         ['/multirou.html', [path.join(__dirname, 'multirou.html'), 'text/html; charset=utf-8']],
@@ -4293,6 +4298,7 @@ const server = http.createServer((req, res) => {
         ['/images-vitrine/course-de-billes-apercu.png', [path.join(__dirname, 'images-vitrine', 'course-de-billes-apercu.png'), 'image/png']],
         ['/images-vitrine/course-de-billes-apercu.webm', [path.join(__dirname, 'images-vitrine', 'course-de-billes-apercu.webm'), 'video/webm']],
         ['/images-vitrine/peche-aux-canards-apercu.png', [path.join(__dirname, 'images-vitrine', 'peche-aux-canards-apercu.png'), 'image/png']],
+        ['/images-vitrine/peche-aux-canards-tiktok.png', [path.join(__dirname, 'images-vitrine', 'peche-aux-canards-tiktok.png'), 'image/png']],
         ['/images-vitrine/tir-aux-canards-fou.png', [path.join(__dirname, 'images-vitrine', 'tir-aux-canards-fou.png'), 'image/png']],
         ['/images-vitrine/roue-du-cirque-apercu.png', [path.join(__dirname, 'images-vitrine', 'roue-du-cirque-apercu.png'), 'image/png']],
         ['/images-vitrine/roue-de-la-fortune-tiktok.png', [path.join(__dirname, 'images-vitrine', 'roue-de-la-fortune-tiktok.png'), 'image/png']],
