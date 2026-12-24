@@ -4,6 +4,30 @@ const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
 
+test('game rewards remain authorized briefly after LIVE_END for final settlement', () => {
+    const source = fs.readFileSync(path.join(__dirname, '..', 'serveur.js'), 'utf8');
+    const start = source.indexOf('const TIKTOK_LIVE_REWARD_GRACE_MS');
+    const end = source.indexOf('function processTikTokWalletCommand', start);
+    assert(start >= 0 && end > start, 'live reward presence helpers are present');
+
+    const context = {};
+    vm.runInNewContext(
+        `${source.slice(start, end)}; globalThis.livePresence = { hasTikTokWalletLivePresence, finishTikTokWalletLive };`,
+        context
+    );
+    const session = {
+        isLive: true,
+        liveSeenPlayerIds: new Set(['viewer-1', 'viewer-2'])
+    };
+
+    assert.equal(context.livePresence.hasTikTokWalletLivePresence(session, 'viewer-1', 1000), true);
+    context.livePresence.finishTikTokWalletLive(session, 1000);
+    assert.equal(session.isLive, false);
+    assert.equal(context.livePresence.hasTikTokWalletLivePresence(session, 'viewer-2', 1001), true);
+    assert.equal(context.livePresence.hasTikTokWalletLivePresence(session, 'viewer-3', 1001), false);
+    assert.equal(context.livePresence.hasTikTokWalletLivePresence(session, 'viewer-1', 601001), false);
+});
+
 test('star balances and RUN debits stay within each authenticated creator wallet', () => {
     const source = fs.readFileSync(path.join(__dirname, '..', 'serveur.js'), 'utf8');
     const start = source.indexOf('function getSessionWalletOwners(session)');

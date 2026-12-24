@@ -337,6 +337,7 @@ const protectedRoutes = new Set([
     '/tir-aux-canards-fou.html',
     '/roue-du-cirque.html',
     '/roue-de-la-fortune-tiktok.html',
+    '/roue_mystere_trou_realiste.html',
     '/juste-prix.html',
     '/multirou.html',
     '/araignee.html',
@@ -420,6 +421,7 @@ store.grantGameAccessToExistingCreators('/peche-aux-canards-tiktok.html');
 store.grantGameAccessToExistingCreators('/tir-aux-canards-fou.html');
 store.grantGameAccessToExistingCreators('/roue-du-cirque.html');
 store.grantGameAccessToExistingCreators('/roue-de-la-fortune-tiktok.html');
+store.grantGameAccessToExistingCreators('/roue_mystere_trou_realiste.html');
 store.grantGameAccessToExistingCreators('/juste-prix.html');
 store.grantGameAccessToExistingCreators('/multirou.html');
 store.grantGameAccessToExistingCreators('/squid-storm.html');
@@ -481,6 +483,7 @@ const staticGameTitles = {
     '/zombie-unter.html': 'Zombie Unter',
     '/aegis-city-meteorites.html': 'Aegis City — Pluie de Météorites',
     '/roue-de-la-fortune-tiktok.html': 'La Roue de la Fortune',
+    '/roue_mystere_trou_realiste.html': 'La Roue Myst?re ? Trou R?aliste',
     '/juste-prix.html': 'Le Juste Prix',
     '/le-rat-mutant.html': 'Le Rat Mutant',
     '/aquarium-tiktok-live.html': 'Aquarium Live',
@@ -581,6 +584,7 @@ const gameRouteIds = new Map([
     ['/zombie-unter.html', '/zombie-unter.html'],
     ['/aegis-city-meteorites.html', '/aegis-city-meteorites.html'],
     ['/roue-de-la-fortune-tiktok.html', '/roue-de-la-fortune-tiktok.html'],
+    ['/roue_mystere_trou_realiste.html', '/roue_mystere_trou_realiste.html'],
     ['/juste-prix.html', '/juste-prix.html'],
     ['/le-rat-mutant.html', '/le-rat-mutant.html'],
     ['/aquarium-tiktok-live.html', '/aquarium-tiktok-live.html'],
@@ -2444,8 +2448,7 @@ const server = http.createServer((req, res) => {
             const player = store.resolveTikTokPlayer(body.playerId || body.username);
             const accountName = access.usernameForRequest(req).toLowerCase();
             const appearedOnOwnerLive = player && [...sessions.values()].some(session =>
-                session.isLive &&
-                session.seenPlayerIds?.has(player.id) &&
+                hasTikTokWalletLivePresence(session, player.id) &&
                 [...session.clients].some(client =>
                     authenticatedClientUsernames.get(client)?.toLowerCase() === accountName));
             if (!appearedOnOwnerLive && access.isAdmin(req)) {
@@ -4223,6 +4226,7 @@ const server = http.createServer((req, res) => {
         ['/zombie-unter.html', [path.join(__dirname, 'zombie-unter.html'), 'text/html; charset=utf-8']],
         ['/aegis-city-meteorites.html', [path.join(__dirname, 'aegis-city-meteorites.html'), 'text/html; charset=utf-8']],
         ['/roue-de-la-fortune-tiktok.html', [path.join(__dirname, 'roue-de-la-fortune-tiktok.html'), 'text/html; charset=utf-8']],
+        ['/roue_mystere_trou_realiste.html', [path.join(__dirname, 'roue_mystere_trou_realiste.html'), 'text/html; charset=utf-8']],
         ['/juste-prix.html', [path.join(__dirname, 'juste-prix.html'), 'text/html; charset=utf-8']],
         ['/le-rat-mutant.html', [path.join(__dirname, 'le-rat-mutant.html'), 'text/html; charset=utf-8']],
         ['/images-vitrine/le-rat-mutant.png', [path.join(__dirname, 'images-vitrine', 'le-rat-mutant.png'), 'image/png']],
@@ -4302,6 +4306,7 @@ const server = http.createServer((req, res) => {
         ['/images-vitrine/tir-aux-canards-fou.png', [path.join(__dirname, 'images-vitrine', 'tir-aux-canards-fou.png'), 'image/png']],
         ['/images-vitrine/roue-du-cirque-apercu.png', [path.join(__dirname, 'images-vitrine', 'roue-du-cirque-apercu.png'), 'image/png']],
         ['/images-vitrine/roue-de-la-fortune-tiktok.png', [path.join(__dirname, 'images-vitrine', 'roue-de-la-fortune-tiktok.png'), 'image/png']],
+        ['/images-vitrine/roue-mystere-trou-realiste.svg', [path.join(__dirname, 'images-vitrine', 'roue-mystere-trou-realiste.svg'), 'image/svg+xml; charset=utf-8']],
         ['/images-vitrine/juste-prix.png', [path.join(__dirname, 'images-vitrine', 'juste-prix.png'), 'image/png']],
         ['/images-vitrine/araignee.png', [path.join(__dirname, 'images-vitrine', 'araignee.png'), 'image/png']],
         ['/images-vitrine/rallye-neon.png', [path.join(__dirname, 'images-vitrine', 'rallye-neon.png'), 'image/png']],
@@ -5308,6 +5313,7 @@ function updateSessionWalletProfile(session, messageData) {
         avatarSavedAt
     });
     session.seenPlayerIds.add(player.id);
+    if (session.isLive) session.liveSeenPlayerIds.add(player.id);
     messageData.walletPlayer = getPublicTikTokProfile(player);
     if (messageData.type === 'viewer' && messageData.viewer) {
         messageData.viewer.avatarUrl = messageData.walletPlayer.avatarUrl;
@@ -5361,6 +5367,19 @@ function sendWalletMessage(session, owner, messageData) {
 
 const MIN_RUN_STARS = 1;
 const MAX_RUN_STARS = 44_000;
+const TIKTOK_LIVE_REWARD_GRACE_MS = 10 * 60 * 1000;
+
+function hasTikTokWalletLivePresence(session, playerId, now = Date.now()) {
+    if (session.isLive) return session.liveSeenPlayerIds?.has(playerId) === true;
+    return session.endedLiveCreditUntil > now &&
+        session.endedLivePlayerIds?.has(playerId) === true;
+}
+
+function finishTikTokWalletLive(session, now = Date.now()) {
+    session.endedLivePlayerIds = new Set(session.liveSeenPlayerIds || []);
+    session.endedLiveCreditUntil = now + TIKTOK_LIVE_REWARD_GRACE_MS;
+    session.isLive = false;
+}
 
 function processTikTokWalletCommand(session, messageData, player) {
     if (messageData.type !== 'comment' || !player) return;
@@ -5497,6 +5516,11 @@ function startTikTokSession(session) {
     session.disconnect = createTikTokSession(messageData => {
         deliverTikTokMessage(session, messageData);
     }, session.username, ({ connected, roomId, avatarUrl }) => {
+        if (connected && !session.isLive) {
+            session.liveSeenPlayerIds = new Set();
+            session.endedLivePlayerIds = new Set();
+            session.endedLiveCreditUntil = 0;
+        }
         session.isLive = connected;
         session.roomId = roomId;
         session.avatarUrl = connected ? avatarUrl : null;
@@ -5540,7 +5564,7 @@ function deliverTikTokMessage(session, messageData) {
     }
     if (messageData.type === 'LIVE_END') {
         session.lastEndedRoomId = session.roomId || session.lastEndedRoomId || '';
-        session.isLive = false;
+        finishTikTokWalletLive(session);
         session.roomId = null;
         session.avatarUrl = null;
         session.viewerCount = null;
@@ -6045,6 +6069,9 @@ wss.on('connection', (socket, req) => {
                 balloonOwner: null,
                 balloonLastState: null,
                 seenPlayerIds: new Set(),
+                liveSeenPlayerIds: new Set(),
+                endedLivePlayerIds: new Set(),
+                endedLiveCreditUntil: 0,
                 walletProfiles: new Map(),
                 walletCommandsEnabled: false,
                 disconnect: null,
