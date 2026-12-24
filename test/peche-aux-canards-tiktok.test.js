@@ -105,6 +105,38 @@ test('met en file toutes les pêches demandées sans plafond et regroupe les act
     assert.equal(queue[0].remaining, 44000);
 });
 
+test('démarre immédiatement le cadeau simulé et limite le rendu à 30 images par seconde', () => {
+    const simulateTestGift = extractFunction('simulateTestGift');
+    let started = 0;
+    const giftContext = vm.createContext({
+        fish: () => true,
+        next: () => started++
+    });
+    vm.runInContext(`${simulateTestGift}\nthis.simulateTestGift = simulateTestGift;`, giftContext);
+    giftContext.simulateTestGift(1);
+    assert.equal(started, 1);
+
+    const loop = extractFunction('loop');
+    let steps = 0;
+    let frames = 0;
+    const loopContext = vm.createContext({
+        last: 0,
+        acc: 0,
+        renderAcc: 0,
+        renderInterval: 1000 / 30,
+        step: () => steps++,
+        draw: () => frames++,
+        requestAnimationFrame() {}
+    });
+    vm.runInContext(`${loop}\nthis.loop = loop;`, loopContext);
+    for (let frame = 1; frame <= 60; frame++) {
+        loopContext.loop(frame * 1000 / 60);
+    }
+
+    assert.ok(steps >= 60 && steps <= 64, `simulation steps: ${steps}`);
+    assert.ok(frames >= 29 && frames <= 30, `rendered frames: ${frames}`);
+});
+
 test('ne crédite le portefeuille que pour une pêche réelle avec un gain positif', () => {
     const step = extractFunction('step');
     function runCatch({ prize, simulation }) {
