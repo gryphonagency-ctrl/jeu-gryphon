@@ -337,6 +337,7 @@ const protectedRoutes = new Set([
     '/tir-aux-canards-fou.html',
     '/roue-du-cirque.html',
     '/roue-de-la-fortune-tiktok.html',
+    '/roue-des-donuts.html',
     '/roue_mystere_trou_realiste.html',
     '/juste-prix.html',
     '/multirou.html',
@@ -421,6 +422,7 @@ store.grantGameAccessToExistingCreators('/peche-aux-canards-tiktok.html');
 store.grantGameAccessToExistingCreators('/tir-aux-canards-fou.html');
 store.grantGameAccessToExistingCreators('/roue-du-cirque.html');
 store.grantGameAccessToExistingCreators('/roue-de-la-fortune-tiktok.html');
+store.grantGameAccessToExistingCreators('/roue-des-donuts.html');
 store.grantGameAccessToExistingCreators('/roue_mystere_trou_realiste.html');
 store.grantGameAccessToExistingCreators('/juste-prix.html');
 store.grantGameAccessToExistingCreators('/multirou.html');
@@ -483,6 +485,7 @@ const staticGameTitles = {
     '/zombie-unter.html': 'Zombie Unter',
     '/aegis-city-meteorites.html': 'Aegis City — Pluie de Météorites',
     '/roue-de-la-fortune-tiktok.html': 'La Roue de la Fortune',
+    '/roue-des-donuts.html': 'La Roue des Donuts',
     '/roue_mystere_trou_realiste.html': 'La Roue Myst?re ? Trou R?aliste',
     '/juste-prix.html': 'Le Juste Prix',
     '/le-rat-mutant.html': 'Le Rat Mutant',
@@ -647,6 +650,7 @@ const gameRouteIds = new Map([
     ['/morpion_live.html', '/morpion_live.html'],
     ['/pont-de-verre.html', '/pont-de-verre.html'],
     ['/roue-du-cirque.html', '/roue-du-cirque.html'],
+    ['/roue-des-donuts.html', '/roue-des-donuts.html'],
     ['/multirou.html', '/multirou.html'],
     ['/araignee.html', '/araignee.html'],
     ['/rallye-neon.html', '/rallye-neon.html'],
@@ -4226,6 +4230,8 @@ const server = http.createServer((req, res) => {
         ['/zombie-unter.html', [path.join(__dirname, 'zombie-unter.html'), 'text/html; charset=utf-8']],
         ['/aegis-city-meteorites.html', [path.join(__dirname, 'aegis-city-meteorites.html'), 'text/html; charset=utf-8']],
         ['/roue-de-la-fortune-tiktok.html', [path.join(__dirname, 'roue-de-la-fortune-tiktok.html'), 'text/html; charset=utf-8']],
+        ['/roue-des-donuts.html', [path.join(__dirname, 'roue-des-donuts.html'), 'text/html; charset=utf-8']],
+        ['/images-vitrine/roue-des-donuts.png', [path.join(__dirname, 'images-vitrine', 'roue-des-donuts.png'), 'image/png']],
         ['/roue_mystere_trou_realiste.html', [path.join(__dirname, 'roue_mystere_trou_realiste.html'), 'text/html; charset=utf-8']],
         ['/juste-prix.html', [path.join(__dirname, 'juste-prix.html'), 'text/html; charset=utf-8']],
         ['/le-rat-mutant.html', [path.join(__dirname, 'le-rat-mutant.html'), 'text/html; charset=utf-8']],
