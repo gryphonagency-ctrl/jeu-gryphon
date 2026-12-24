@@ -32,3 +32,10 @@ test('Le jeu traite les RUN réels, la sauvegarde et les simulateurs d’effets'
     assert.match(game, /ArcadeEffects\?\.simulateBigGift/);
     assert.match(game, /ArcadeEffects\?\.simulateShare/);
 });
+
+test('La sourdine coupe aussi la voix des annonces sans bloquer leur fin', () => {
+    const game = fs.readFileSync(path.join(root, 'roue-des-donuts.html'), 'utf8');
+
+    assert.match(game, /Voix narrative de Donny \(décochez pour couper\)/);
+    assert.match(game, /if\(!son\|\|!cfg\.voix\)\{if\(done\)done\(\);return\}/);
+});
