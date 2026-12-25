@@ -317,6 +317,7 @@ const protectedRoutes = new Set([
     '/lion-temple-maya.html',
     '/mots-associes.html',
     '/mot-du-live.html',
+    '/robot-aspirateur-live-3d.html',
     '/squid-storm.html',
     '/tower-up.html',
     '/tir-a-la-corde.html',
@@ -407,6 +408,7 @@ store.grantGameAccessToExistingCreators('/lancer-de-cerceaux.html');
 store.grantGameAccessToExistingCreators('/lion-temple-maya.html');
 store.grantGameAccessToExistingCreators('/mots-associes.html');
 store.grantGameAccessToExistingCreators('/mot-du-live.html');
+store.grantGameAccessToExistingCreators('/robot-aspirateur-live-3d.html');
 store.grantGameAccessToExistingCreators('/flipper-neon.html');
 store.grantGameAccessToExistingCreators('/gryphon-blackjack.html');
 store.grantGameAccessToExistingCreators('/machine-pusher.html');
@@ -528,6 +530,7 @@ const staticGameTitles = {
     '/lion-temple-maya.html': 'Lion dans la Savane',
     '/mots-associes.html': 'Mots Associés',
     '/mot-du-live.html': 'Le Mot du Live',
+    '/robot-aspirateur-live-3d.html': 'Robot Aspirateur Live',
     '/flipper-neon.html': 'Flipper Néon',
     '/gryphon-blackjack.html': 'Gryphon Blackjack',
     '/machine-pusher.html': 'Machine Pusher',
@@ -628,6 +631,7 @@ const gameRouteIds = new Map([
     ['/lion-temple-maya.html', '/lion-temple-maya.html'],
     ['/mots-associes.html', '/mots-associes.html'],
     ['/mot-du-live.html', '/mot-du-live.html'],
+    ['/robot-aspirateur-live-3d.html', '/robot-aspirateur-live-3d.html'],
     ['/flipper-neon.html', '/flipper-neon.html'],
     ['/gryphon-blackjack.html', '/gryphon-blackjack.html'],
     ['/machine-pusher.html', '/machine-pusher.html'],
@@ -4167,6 +4171,7 @@ const server = http.createServer((req, res) => {
         ['/lion-temple-maya.html', [path.join(__dirname, 'lion-temple-maya.html'), 'text/html; charset=utf-8']],
         ['/mots-associes.html', [path.join(__dirname, 'mots-associes.html'), 'text/html; charset=utf-8']],
         ['/mot-du-live.html', [path.join(__dirname, 'mot-du-live.html'), 'text/html; charset=utf-8']],
+        ['/robot-aspirateur-live-3d.html', [path.join(__dirname, 'robot-aspirateur-live-3d.html'), 'text/html; charset=utf-8']],
         ['/flipper-neon.html', [path.join(__dirname, 'flipper-neon.html'), 'text/html; charset=utf-8']],
         ['/gryphon-blackjack.html', [path.join(__dirname, 'gryphon-blackjack.html'), 'text/html; charset=utf-8']],
         ['/machine-pusher.html', [path.join(__dirname, 'machine-pusher.html'), 'text/html; charset=utf-8']],
