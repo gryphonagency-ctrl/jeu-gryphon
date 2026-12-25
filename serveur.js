@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const WebSocket = require('ws');
 const webPush = require('web-push');
 const { createTikTokSession } = require('./tiktok-session');
+const { startDailyRenderDeploy } = require('./daily-render-deploy');
 const access = require('./access-control');
 const {
     PUBLIC_PACHINKO_GAME_ID,
@@ -6144,6 +6145,7 @@ wss.on('connection', (socket, req) => {
 server.requestTimeout = 15 * 60 * 1000;
 
 server.listen(port, '0.0.0.0', () => {
+    startDailyRenderDeploy();
     restoreStarsFromSeed();
     dbSync.startBackups();
     void dbSync.loadTikTokGiftCatalog()
