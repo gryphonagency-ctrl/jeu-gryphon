@@ -295,6 +295,37 @@ test('reconnects after websocket frames stop arriving', async () => {
     }
 });
 
+test('reconnects when websocket frames continue but decoded TikTok data stops', async () => {
+    const harness = createHarness();
+    try {
+        await new Promise(resolve => setImmediate(resolve));
+        harness.now += 4 * 60_000;
+        harness.connection.emit('websocketData');
+        harness.connection.emit('decodedData', 'WebcastRoomUserSeqMessage', {});
+        harness.now += 4 * 60_000;
+        harness.connection.emit('websocketData');
+        harness.watchdog();
+        assert.equal(harness.connection.disconnectCalls, 0);
+
+        harness.now += 60_000;
+        harness.connection.emit('websocketData');
+        harness.watchdog();
+        await new Promise(resolve => setImmediate(resolve));
+
+        assert.equal(harness.connection.disconnectCalls, 1);
+        assert(harness.roomStates.some(state => state.connected === false));
+        assert(harness.messages.some(message =>
+            message.type === 'STATUS' && message.message.includes('Flux d’événements TikTok bloqué')
+        ));
+        harness.reconnect();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.notEqual(harness.currentConnection, harness.connection);
+        assert.equal(harness.roomStates[harness.roomStates.length - 1].connected, true);
+    } finally {
+        await harness.restore();
+    }
+});
+
 test('disconnects and reconnects after a websocket transport error', async () => {
     const harness = createHarness();
     const originalConnection = harness.connection;
@@ -389,6 +420,36 @@ test('replaces a connection whose connect attempt hangs and ignores its late res
         finishConnect({ roomId: 'stale-room' });
         await new Promise(resolve => setImmediate(resolve));
         assert(!harness.roomStates.some(state => state.roomId === 'stale-room'));
+    } finally {
+        finishConnect?.({ roomId: 'stale-room' });
+        await harness.restore();
+    }
+});
+
+test('replaces a reconnect attempt that hangs after the live ends', async () => {
+    const harness = createHarness();
+    let finishConnect;
+    try {
+        await new Promise(resolve => setImmediate(resolve));
+        harness.connection.emit('streamEnd', { action: 1 });
+        await new Promise(resolve => setImmediate(resolve));
+
+        const stalledConnection = harness.currentConnection;
+        stalledConnection.connectPromise = new Promise(resolve => {
+            finishConnect = resolve;
+        });
+        harness.reconnect();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(stalledConnection.connectCalls, 1);
+
+        harness.now += 90_000;
+        harness.watchdog();
+        await new Promise(resolve => setImmediate(resolve));
+
+        assert.notEqual(harness.currentConnection, stalledConnection);
+        assert(harness.messages.some(message =>
+            message.type === 'STATUS' && message.message.includes('Connexion TikTok bloquée')
+        ));
     } finally {
         finishConnect?.({ roomId: 'stale-room' });
         await harness.restore();

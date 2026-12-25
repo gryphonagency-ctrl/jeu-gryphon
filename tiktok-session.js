@@ -4,6 +4,7 @@ const getCachedAvatar = require('./tiktok-avatar-cache');
 const MAX_AVATAR_BYTES = 512 * 1024;
 const FAN_CLUB_LEVEL_UP_BARRAGE_TYPE = 10;
 const WEBSOCKET_IDLE_TIMEOUT_MS = 90_000;
+const DECODED_DATA_IDLE_TIMEOUT_MS = 5 * 60_000;
 const WEBSOCKET_WATCHDOG_INTERVAL_MS = 30_000;
 const DISCONNECT_TIMEOUT_MS = 10_000;
 
@@ -174,6 +175,7 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
     let retryTimer = null;
     let watchdogTimer = null;
     let lastWebSocketDataAt = 0;
+    let lastDecodedDataAt = 0;
     let streamEnded = false;
     let recoveryInProgress = false;
     let liveMatchActive = false;
@@ -197,6 +199,7 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
         connecting = false;
         connectingStartedAt = 0;
         lastWebSocketDataAt = 0;
+        lastDecodedDataAt = 0;
         for (const { event, handler } of connectionHandlers) {
             connection.on(event, handler);
         }
@@ -237,10 +240,15 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
         connecting = false;
         connectingStartedAt = 0;
         lastWebSocketDataAt = Date.now();
+        lastDecodedDataAt = lastWebSocketDataAt;
     });
 
     registerConnectionHandler('websocketData', () => {
         lastWebSocketDataAt = Date.now();
+    });
+
+    registerConnectionHandler('decodedData', () => {
+        lastDecodedDataAt = Date.now();
     });
 
     registerConnectionHandler('error', error => {
@@ -324,6 +332,7 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
         if (!active || recoveryInProgress) return;
         recoveryInProgress = true;
         lastWebSocketDataAt = 0;
+        lastDecodedDataAt = 0;
         currentRoomId = '';
         onRoomState({ connected: false, roomId: null, avatarUrl: null });
         send({ type: 'STATUS', message: statusMessage });
@@ -339,7 +348,7 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
     };
 
     watchdogTimer = setInterval(() => {
-        if (!active || streamEnded || recoveryInProgress) return;
+        if (!active || recoveryInProgress) return;
         if (connecting) {
             const attemptDurationMs = Date.now() - connectingStartedAt;
             if (attemptDurationMs < WEBSOCKET_IDLE_TIMEOUT_MS) return;
@@ -355,17 +364,33 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
             );
             return;
         }
+        if (streamEnded) return;
         if (!lastWebSocketDataAt) return;
         const inactiveMs = Date.now() - lastWebSocketDataAt;
-        if (inactiveMs < WEBSOCKET_IDLE_TIMEOUT_MS) return;
+        if (inactiveMs >= WEBSOCKET_IDLE_TIMEOUT_MS) {
+            logDiagnostic('connexion', {
+                account: username,
+                state: 'flux-inactif',
+                inactiveMs,
+                timestamp: new Date().toISOString()
+            });
+            disconnectAndReconnect(`Flux TikTok silencieux · reconnexion en cours · @${username}`);
+            return;
+        }
 
+        const decodedInactiveMs = Date.now() - lastDecodedDataAt;
+        if (decodedInactiveMs < DECODED_DATA_IDLE_TIMEOUT_MS) return;
         logDiagnostic('connexion', {
             account: username,
-            state: 'flux-inactif',
+            state: 'flux-decode-silencieux',
+            decodedInactiveMs,
             inactiveMs,
             timestamp: new Date().toISOString()
         });
-        disconnectAndReconnect(`Flux TikTok silencieux · reconnexion en cours · @${username}`);
+        disconnectAndReconnect(
+            `Flux d’événements TikTok bloqué · reconnexion en cours · @${username}`,
+            { replaceAfterDisconnect: true }
+        );
     }, WEBSOCKET_WATCHDOG_INTERVAL_MS);
     watchdogTimer.unref?.();
 
@@ -383,6 +408,12 @@ function createTikTokSession(sendToClients, username, onRoomState = () => {}, { 
         teamMemberLevels.clear();
         notifiedTeamMemberLevels.clear();
         currentRoomId = '';
+        logDiagnostic('connexion', {
+            account: username,
+            state: 'direct-termine',
+            action: Number(event?.action) || null,
+            timestamp: new Date().toISOString()
+        });
         send({ type: 'STATUS', message: `Direct TikTok terminé · @${username}` });
         send({
             type: 'LIVE_END',
